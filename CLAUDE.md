@@ -1,0 +1,57 @@
+# Monorepo
+
+Mr. Levine's products, in one place. They share one way of working, written here once. Each app's own rules are in its folder's `CLAUDE.md`, which Claude reads when it works there.
+
+## Apps
+
+| Folder | Product | What it is |
+|---|---|---|
+| `apps/heyyy` | heyyy.website | An AI site builder. People sign in with GitHub, it makes a repo for their site, and they change the site with plain-English requests. |
+| `apps/mytextmate` | MyTextMate | One text a day with what's coming up, for people who would otherwise forget. |
+| `apps/mrlevine` | mrlevine.com | The fun side of computer science: games and lessons other CS teachers can use. |
+| `apps/park` | The park | Mr. Levine's admin portal for every app: a cozy pixel town that grows from real production data. Behind Cloudflare Access, so the code is public and the numbers stay private. |
+
+Shared code goes in `packages/`, only once two apps need it.
+
+## Start of Every Session
+
+1. Invoke the `i-have-adhd` skill, say "ADHD mode is on for the rest of the session", and follow its rules in every message.
+2. Read this file and the `CLAUDE.md` of the app you're working in.
+3. Say what you understand, where things stand, and any questions.
+
+## How We Work
+
+- **Define, Plan, Try, Reflect.** Define is the docs. Plan happens in chats. Try means real people use what was built. Reflect compares what they did with Define, and changes Define.
+- **Mr. Levine makes every decision.** Claude prepares it as a click-quiz: 2 to 4 options, a recommendation marked, and a one-line trade-off for each.
+- **Claude handles priority.** Something flagged mid-slice that isn't urgent goes on the roadmap, and the slice continues. Urgent means users are affected now, or a deadline is close.
+- **Small slices.** Each slice takes 30 minutes or less and ends with something Mr. Levine can try.
+- **Claude does what it can alone first,** so his steps stay small: under 10 minutes each, saying up front what he needs ready (a login, a password).
+- **Ask before changing anything live:** production data, DNS, Cloudflare, GitHub settings, payments. Reads need no approval.
+- **Claude never sends email.** It writes drafts, and Mr. Levine sends them.
+
+## Commits and Merges
+
+- **One branch per slice.** `main` changes only through a pull request, squash-merged, so each slice is one commit on `main`.
+- **Conventional Commits:** `type(scope): summary`. Checked on every commit and every pull request.
+  - **type:** `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
+  - **scope:** the app or package (`heyyy`, `mytextmate`, `mrlevine`, `canvas`), or none for the whole repo.
+  - **summary:** starts lowercase, says what changed, no period. The whole line is 72 characters at most. Example: `feat(mytextmate): add MORE reply to capped lists`.
+- The pull request title is the commit message on `main`, so it follows the same rule.
+- No AI attribution lines ("Co-Authored-By", "Generated with") anywhere.
+
+## Docs
+
+- **This repo will be public.** Never commit a secret, a student's data, anyone's phone number or email, or a private deal. Secrets live in `~/secrets/` and in Cloudflare.
+- **Each app has a `GLOSSARY.md`:** its few nouns, used the same way in code, the database and chat.
+- **Decisions go in `docs/adr/`**, one short page each: what was decided, why, and the date. The whole repo's live in the root `docs/adr/`, and an app's in its own.
+- **`CLAUDE.md` stays short:** how things work and the rules. History lives in git and ADRs, never as a diary here.
+
+## Shared Values
+
+- **ADHD-first.** Lead with the action, one step at a time, visible wins.
+- **Accessible.** Every page meets WCAG 2.1 AA and is checked before it ships.
+- **Built on Cloudflare** (Workers, D1, Workers AI) and written in TypeScript, except where an app says otherwise.
+
+## Model and Effort
+
+At the start of each slice, Claude suggests a model and effort in one line, picking the cheapest that will do the job well, to save tokens, cost and carbon: for example a smaller model or lower effort for routine edits, Opus at high effort for a hard bug, a security review or a design decision. Mr. Levine switches; Claude never assumes which one he's on.
