@@ -23,7 +23,7 @@ Shared code goes in `packages/`, only once two apps need it.
 
 - **Define, Plan, Try, Reflect.** Define is the docs. Plan happens in chats. Try means real people use what was built. Reflect compares what they did with Define, and changes Define.
 - **Mr. Levine makes every decision.** Claude prepares it as a click-quiz: 2 to 4 options, a recommendation marked, and a one-line trade-off for each.
-- **Claude handles priority.** Something flagged mid-slice that isn't urgent goes on the roadmap, and the slice continues. Urgent means users are affected now, or a deadline is close.
+- **Claude handles priority.** Something flagged mid-slice that isn't urgent goes on the roadmap, as a GitHub issue, and the slice continues. Urgent means users are affected now, or a deadline is close.
 - **Small slices.** Each slice takes 30 minutes or less and ends with something Mr. Levine can try.
 - **Claude does what it can alone first,** so his steps stay small: under 10 minutes each, saying up front what he needs ready (a login, a password).
 - **Ask before changing anything live:** production data, DNS, Cloudflare, GitHub settings, payments. Reads need no approval.
