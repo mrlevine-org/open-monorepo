@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses a commit whose message breaks the rule in CLAUDE.md (Commits and Merges).
+exec node scripts/check-commit.mjs "$1"
