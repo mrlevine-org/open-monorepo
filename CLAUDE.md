@@ -31,11 +31,12 @@ Shared code goes in `packages/`, only once two apps need it.
 
 ## Commits and Merges
 
-- **One branch per slice.** `main` changes only through a pull request, squash-merged, so each slice is one commit on `main`.
+- **One change per commit: one issue, one branch, one pull request.** Working on several things at once means several branches. `main` changes only through a pull request, squash-merged, so each issue is one commit on `main`.
+- **Each pull request closes exactly one issue** (`Closes #12` in its description). Claude makes the issue when there isn't one.
 - **Conventional Commits:** `type(scope): summary`. Checked on every commit and every pull request.
   - **type:** `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
-  - **scope:** the app or package (`heyyy`, `mytextmate`, `mrlevine`, `canvas`), or none for the whole repo.
-  - **summary:** starts lowercase, says what changed, no period. The whole line is 72 characters at most. Example: `feat(mytextmate): add MORE reply to capped lists`.
+  - **scope:** the app or package folder it changes (`heyyy`, `mytextmate`, `mrlevine`, `park`, `canvas`), or none for files outside `apps/` and `packages/`. Only `package-lock.json` is shared. A package change and the app change that uses it are two pull requests, package first.
+  - **summary:** starts lowercase, says what changed, no period, no "and" (that's two commits). The whole line is 72 characters at most. Example: `feat(mytextmate): add MORE reply to capped lists`.
 - The pull request title is the commit message on `main`, so it follows the same rule.
 - No AI attribution lines ("Co-Authored-By", "Generated with") anywhere.
 

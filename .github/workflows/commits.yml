@@ -1,5 +1,5 @@
-# Checks a pull request's title (which becomes its one squashed commit on main) and every commit in it,
-# by the rule in CLAUDE.md (Commits and Merges). Titles and messages are read from env, never pasted into the script.
+# Checks a pull request (its title becomes its one squashed commit on main, and it closes one issue) and every commit in it,
+# by the rule in CLAUDE.md (Commits and Merges). Titles and descriptions are read from env, never pasted into the script.
 name: commits
 on:
   pull_request:
@@ -17,10 +17,13 @@ jobs:
         with:
           node-version: 22
       - run: npm test
-      - name: Title
+      - name: Pull request
         env:
           TITLE: ${{ github.event.pull_request.title }}
-        run: node scripts/check-commit.mjs --text "$TITLE"
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-commit.mjs --pull-request
       - name: Commits
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -28,7 +31,6 @@ jobs:
         run: |
           status=0
           for sha in $(git rev-list "$BASE..$HEAD"); do
-            git log -1 --format=%B "$sha" > /tmp/message
-            node scripts/check-commit.mjs /tmp/message || status=1
+            node scripts/check-commit.mjs --commit "$sha" || status=1
           done
           exit $status
