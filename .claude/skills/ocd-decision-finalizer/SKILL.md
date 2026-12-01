@@ -35,7 +35,7 @@ It does not apply, and you answer normally, when:
 
 Look in this order and stop at the first match:
 
-1. ADRs: `docs/adr/` and `apps/*/docs/adr/`.
+1. ADRs: `docs/adr/` and `apps/*/docs/adr/`. An ADR marked "Replaced by" points to the current one; quote that one.
 2. GitHub issues, open or closed, and merged pull requests: `gh issue list --state all --search "<words>"` and `gh pr list --state merged --search "<words>"`. An open issue counts only for what it marks as decided, with a date.
 3. This session: a choice the reader made earlier in the conversation.
 
@@ -59,6 +59,14 @@ Rules for that reply:
 - Always include the override line, so the reader stays in charge.
 - Don't re-argue it in the same reply: no new pros and cons, no "though you could also...".
 - Don't remark on the asking itself: no "you've asked this before", no "try to let it go".
+
+## When an override changes it
+
+If the reader overrides and decides differently, the old record is now wrong, so it gets fixed in the same piece of work:
+
+1. Write a new ADR with the new decision, its reason and date, and the line "Replaces [000N](...)".
+2. Add one line under the old ADR's title: "Replaced by [000M](...) on <date>."
+3. If the old record was an issue, comment on it with a link to the new ADR.
 
 ## Nothing on record
 
