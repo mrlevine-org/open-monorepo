@@ -1,5 +1,7 @@
 # 0001. heyyy is a GitHub App, not an OAuth App
 
+Replaced by [0002](0002-sites-in-cloudflare-artifacts.md) on 2026-12-01.
+
 Date: 2026-11-30. Decided by Mr. Levine.
 
 ## Decision
