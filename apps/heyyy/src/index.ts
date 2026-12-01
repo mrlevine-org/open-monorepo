@@ -19,6 +19,11 @@ const API = "https://api.github.com";
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    // GitHub only accepts the registered https:// return address, so every visit moves to https first.
+    if (url.protocol === "http:") {
+      url.protocol = "https:";
+      return Response.redirect(url.toString(), 301);
+    }
     if (request.method !== "GET") return text("Method not allowed", 405);
     switch (url.pathname) {
       case "/":

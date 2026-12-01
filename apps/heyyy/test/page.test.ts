@@ -104,6 +104,12 @@ test("with no installation yet, people get a link to install heyyy", async () =>
   assert.match(html, /href="https:\/\/github.com\/apps\/heyyy-website\/installations\/new"/);
 });
 
+test("an http visit moves to https, so GitHub gets the registered return address", async () => {
+  const response = await worker.fetch(new Request("http://heyyy.website/auth/login?x=1"), env);
+  assert.equal(response.status, 301);
+  assert.equal(response.headers.get("location"), "https://heyyy.website/auth/login?x=1");
+});
+
 test("any other path is not found", async () => {
   assert.equal((await get("/nope")).status, 404);
 });
