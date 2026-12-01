@@ -33,6 +33,7 @@ Shared code goes in `packages/`, only once two apps need it.
 
 - **One change per commit: one issue, one branch, one pull request.** Working on several things at once means several branches. `main` changes only through a pull request, squash-merged, so each issue is one commit on `main`.
 - **Each pull request closes exactly one issue** (`Closes #12` in its description). Claude makes the issue when there isn't one.
+- **Claude merges its own pull requests** once the checks pass, then says what Mr. Levine can try.
 - **Conventional Commits:** `type(scope): summary`. Checked on every commit and every pull request.
   - **type:** `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
   - **scope:** the app or package folder it changes (`heyyy`, `mytextmate`, `mrlevine`, `park`, `canvas`), or none for files outside `apps/` and `packages/`. Only `package-lock.json` is shared. A package change and the app change that uses it are two pull requests, package first.
