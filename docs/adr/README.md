@@ -13,7 +13,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 
 Recorded in closed issues instead, all 2026-11-30:
 
-- One change per commit, checked by the hook and GitHub: [#3](https://github.com/mrlevine-com/monorepo/issues/3)
-- The roadmap is GitHub Issues: [#7](https://github.com/mrlevine-com/monorepo/issues/7)
-- The whole repo is AGPL-3.0-or-later: [#10](https://github.com/mrlevine-com/monorepo/issues/10)
-- No AI attribution lines: [#12](https://github.com/mrlevine-com/monorepo/issues/12)
+- One change per commit, checked by the hook and GitHub: [#3](https://github.com/mrlevine-org/monorepo/issues/3)
+- The roadmap is GitHub Issues: [#7](https://github.com/mrlevine-org/monorepo/issues/7)
+- The whole repo is AGPL-3.0-or-later: [#10](https://github.com/mrlevine-org/monorepo/issues/10)
+- No AI attribution lines: [#12](https://github.com/mrlevine-org/monorepo/issues/12)
