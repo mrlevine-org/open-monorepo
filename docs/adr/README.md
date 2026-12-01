@@ -1,0 +1,18 @@
+# Decisions
+
+Decisions for the whole repo, one short page each: what was decided, why, and the date. An app's own decisions live in its folder's `docs/adr/`.
+
+| # | Decision | Date |
+|---|---|---|
+| [0001](0001-one-monorepo.md) | One monorepo for every product | 2026-11-30 |
+| [0002](0002-private-now-public-once-clean.md) | Private now, public once clean | 2026-11-30 |
+| [0003](0003-fresh-start-per-app.md) | Each app moves in fresh, without its old history | 2026-11-30 |
+| [0004](0004-customer-sites-in-own-repos.md) | Customer sites stay in their own repos | 2026-11-30 |
+| [0005](0005-park-is-the-admin-portal.md) | The park becomes the admin portal for every app | 2026-11-30 |
+
+Recorded in closed issues instead, all 2026-11-30:
+
+- One change per commit, checked by the hook and GitHub: [#3](https://github.com/mrlevine-com/monorepo/issues/3)
+- The roadmap is GitHub Issues: [#7](https://github.com/mrlevine-com/monorepo/issues/7)
+- The whole repo is AGPL-3.0-or-later: [#10](https://github.com/mrlevine-com/monorepo/issues/10)
+- No AI attribution lines: [#12](https://github.com/mrlevine-com/monorepo/issues/12)
