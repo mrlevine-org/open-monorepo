@@ -6,7 +6,7 @@ Mr. Levine's products, in one place. They share one way of working, written here
 
 | Folder | Product | What it is |
 |---|---|---|
-| `apps/heyyy` | heyyy.website | An AI site builder. People sign in with GitHub, it makes a repo for their site, and they change the site with plain-English requests. |
+| `apps/heyyy` | heyyy.website | An AI site builder. People sign in with an email link, it keeps a git repo for their site, and they change the site with plain-English requests. |
 | `apps/mytextmate` | MyTextMate | One text a day with what's coming up, for people who would otherwise forget. |
 | `apps/mrlevine` | mrlevine.com | The fun side of computer science: games and lessons other CS teachers can use. |
 | `apps/park` | The park | Mr. Levine's admin portal for every app: a cozy pixel town that grows from real production data. Behind Cloudflare Access, so the code is public and the numbers stay private. |
