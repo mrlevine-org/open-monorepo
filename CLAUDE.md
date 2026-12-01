@@ -22,6 +22,7 @@ Shared code goes in `packages/`, only once two apps need it.
 ## How We Work
 
 - **Define, Plan, Try, Reflect.** Define is the docs. Plan happens in chats. Try means real people use what was built. Reflect compares what they did with Define, and changes Define.
+- **Grill before building.** When a slice's Define isn't settled (a new feature, unclear terms or scope), Claude starts the `grilling` and `domain-modeling` skills (what `/grill-with-docs` does) before planning, and records the outcome in the app's `GLOSSARY.md` and an ADR.
 - **Mr. Levine makes every decision.** Claude prepares it as a click-quiz: 2 to 4 options, a recommendation marked, and a one-line trade-off for each.
 - **Claude handles priority.** Something flagged mid-slice that isn't urgent goes on the roadmap, as a GitHub issue, and the slice continues. Urgent means users are affected now, or a deadline is close.
 - **Small slices.** Each slice takes 30 minutes or less and ends with something Mr. Levine can try.
