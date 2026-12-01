@@ -3,7 +3,11 @@
   "name": "heyyy",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  // isomorphic-git's hashing (sha.js) imports Node's `buffer`.
+  "compatibility_flags": ["nodejs_compat"],
   "routes": [{ "pattern": "heyyy.website", "custom_domain": true }],
+  // Each site is a repo here (ADR 0002). `remote` makes `wrangler dev` use the real repos, not a local copy.
+  "artifacts": [{ "binding": "ARTIFACTS", "namespace": "sites", "remote": true }],
   "observability": { "enabled": true },
   // Not secret. GITHUB_CLIENT_SECRET is a Worker secret, set with `wrangler secret put`.
   "vars": { "GITHUB_CLIENT_ID": "Iv23liSqUDpF0ciuJYso", "GITHUB_APP_SLUG": "heyyy-website" }

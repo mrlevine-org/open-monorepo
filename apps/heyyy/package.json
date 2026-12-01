@@ -14,5 +14,8 @@
     "@types/node": "^18.19.130",
     "typescript": "^7.0.2",
     "wrangler": "^4.170.0"
+  },
+  "dependencies": {
+    "isomorphic-git": "^1.44.20"
   }
 }

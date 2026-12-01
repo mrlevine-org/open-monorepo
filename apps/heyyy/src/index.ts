@@ -1,10 +1,15 @@
 // heyyy.website: sign in with GitHub, see the repos heyyy can reach (issue #56).
 // No sessions yet: the user token is used once to draw the page, then dropped.
 
+import { createSite, type Artifacts } from "./sites.ts";
+
 export interface Env {
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
   GITHUB_APP_SLUG: string;
+  ARTIFACTS: Artifacts;
+  // "on" only in local `.dev.vars`, never in production: turns on routes for trying things before sign-in exists.
+  DEV_ROUTES?: string;
 }
 
 interface Repo {
@@ -24,6 +29,9 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
+    if (url.pathname === "/dev/sites" && env.DEV_ROUTES === "on" && request.method === "POST") {
+      return devCreateSite(request, env);
+    }
     if (request.method !== "GET") return text("Method not allowed", 405);
     switch (url.pathname) {
       case "/":
@@ -37,6 +45,17 @@ export default {
     }
   },
 };
+
+// Dev only (issue #65): creates one site before email sign-in (#64) exists to say whose it is.
+async function devCreateSite(request: Request, env: Env): Promise<Response> {
+  const { name, title } = (await request.json()) as { name?: string; title?: string };
+  if (!name || !title) return text("Send JSON with a name and a title.", 400);
+  try {
+    return Response.json(await createSite(env.ARTIFACTS, name, title));
+  } catch (error) {
+    return text(error instanceof Error ? error.message : String(error), 500);
+  }
+}
 
 function home(): Response {
   return html(

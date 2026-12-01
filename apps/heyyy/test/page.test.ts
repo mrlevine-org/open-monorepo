@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import worker, { type Env } from "../src/index.ts";
 
-const env: Env = { GITHUB_CLIENT_ID: "client-id", GITHUB_CLIENT_SECRET: "client-secret", GITHUB_APP_SLUG: "heyyy-website" };
+const env = { GITHUB_CLIENT_ID: "client-id", GITHUB_CLIENT_SECRET: "client-secret", GITHUB_APP_SLUG: "heyyy-website", ARTIFACTS: { create: async () => { throw new Error("unused"); }, delete: async () => false } } satisfies Env;
 const get = (path: string, headers: Record<string, string> = {}) =>
   worker.fetch(new Request(`https://heyyy.website${path}`, { headers }), env);
 
