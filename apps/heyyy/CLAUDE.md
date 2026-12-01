@@ -8,6 +8,7 @@ heyyy.website: an AI site builder. People sign in with an email link, heyyy make
 - **Sites live in Cloudflare Artifacts, and sign-in is an email link** ([ADR 0002](docs/adr/0002-sites-in-cloudflare-artifacts.md)). No GitHub account needed. Secrets live in Cloudflare, never in the repo.
 - **Every site can leave as a plain git repo, any time.** A "Move my site to GitHub" export comes later.
 - Sites start from shared Hugo boilerplate, versioned: each site pins one version, and upgrades arrive as changes the owner accepts.
+- **One theme, at `themes/heyyy` in every site; heyyy changes everything but that folder, and commits a change only if it passes the WCAG 2.1 AA check** ([ADR 0004](docs/adr/0004-default-site-format.md)).
 - Use the words in [GLOSSARY.md](GLOSSARY.md), the same way in code, the database and chat.
 
 ## Rules
