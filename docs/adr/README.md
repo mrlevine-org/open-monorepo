@@ -10,6 +10,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0004](0004-customer-sites-in-own-repos.md) | Customer sites stay in their own repos | 2026-11-30 |
 | [0005](0005-park-is-the-admin-portal.md) | The park becomes the admin portal for every app | 2026-11-30 |
 | [0006](0006-merge-live-apps-when-checks-pass.md) | Claude merges live-app pull requests when the checks pass | 2026-12-01 |
+| [0007](0007-products-live-in-mrlevine-org.md) | The products live in the mrlevine-org organization | 2026-12-01 |
 
 Recorded in closed issues instead, all 2026-11-30:
 
