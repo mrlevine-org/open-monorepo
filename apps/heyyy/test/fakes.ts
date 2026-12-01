@@ -23,6 +23,9 @@ export function testDatabase(): Database {
             async first<T>() {
               return (statement.get(...args) as T | undefined) ?? null;
             },
+            async all<T>() {
+              return { results: statement.all(...args) as T[] };
+            },
             async run() {
               return { meta: { changes: Number(statement.run(...args).changes) } };
             },

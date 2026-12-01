@@ -13,8 +13,10 @@ import {
   type Database,
   type Mailer,
 } from "./auth.ts";
+import type { Owner } from "./auth.ts";
+import { createOwnerSite, MAX_SITES, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
-import { createSite, type Artifacts } from "./sites.ts";
+import type { Artifacts } from "./sites.ts";
 
 export interface Env {
   GITHUB_CLIENT_ID: string;
@@ -23,8 +25,6 @@ export interface Env {
   ARTIFACTS: Artifacts;
   DB: Database;
   EMAIL: Mailer;
-  // "on" only in local `.dev.vars`, never in production: turns on routes for trying things before sign-in exists.
-  DEV_ROUTES?: string;
 }
 
 interface Repo {
@@ -44,11 +44,10 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
-    if (url.pathname === "/dev/sites" && env.DEV_ROUTES === "on" && request.method === "POST") {
-      return devCreateSite(request, env);
-    }
     if (request.method === "POST") {
       switch (url.pathname) {
+        case "/sites":
+          return newSite(request, env);
         case "/auth/email":
           return emailLink(request, url, env);
         case "/auth/email/verify":
@@ -75,33 +74,51 @@ export default {
   },
 };
 
-// Dev only (issue #65): creates one site before email sign-in (#64) exists to say whose it is.
-async function devCreateSite(request: Request, env: Env): Promise<Response> {
-  const { name, title } = (await request.json()) as { name?: string; title?: string };
-  if (!name || !title) return text("Send JSON with a name and a title.", 400);
-  try {
-    return Response.json(await createSite(env.ARTIFACTS, name, title));
-  } catch (error) {
-    return text(error instanceof Error ? error.message : String(error), 500);
-  }
-}
-
 async function home(request: Request, env: Env): Promise<Response> {
   const owner = await ownerFor(env.DB, request);
-  if (owner) {
-    return html(
-      "heyyy",
-      `<h1>heyyy</h1>
-<p>Signed in as <strong>${escape(owner.email)}</strong>.</p>
-<form method="post" action="/auth/sign-out"><button type="submit">Sign out</button></form>`,
-    );
-  }
+  if (owner) return dashboard(env, owner);
   return html(
     "heyyy",
     `<h1>heyyy</h1>
 <p>Build your website by asking for changes in plain English.</p>
 ${emailForm()}`,
   );
+}
+
+async function dashboard(env: Env, owner: Owner, message = "", status = 200): Promise<Response> {
+  const sites = await sitesFor(env.DB, owner);
+  const list = sites.length
+    ? `<ul>
+${sites.map((site) => `<li><strong>${escape(site.title)}</strong> (${escape(site.name)})</li>`).join("\n")}
+</ul>`
+    : `<p>You don't have a site yet. Name it, and heyyy will make it.</p>`;
+  const form =
+    sites.length < MAX_SITES
+      ? `<form method="post" action="/sites">
+<label for="title">Site name</label>
+<input id="title" name="title" type="text" maxlength="80" required placeholder="Grandma's Bakery">
+<button type="submit">Create my site</button>
+</form>`
+      : `<p>You have ${MAX_SITES} sites, the most for now.</p>`;
+  const alert = message ? `<p role="alert"><strong>${escape(message)}</strong></p>\n` : "";
+  return html(
+    sites.length ? "Your sites" : "heyyy",
+    `<h1>${sites.length ? "Your sites" : "Welcome to heyyy"}</h1>
+${alert}<p>Signed in as <strong>${escape(owner.email)}</strong>.</p>
+${list}
+${form}
+<form method="post" action="/auth/sign-out"><button type="submit">Sign out</button></form>`,
+    status,
+  );
+}
+
+async function newSite(request: Request, env: Env): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (!owner) return new Response(null, { status: 303, headers: { location: "/" } });
+  const title = String((await request.formData()).get("title") ?? "");
+  const result = await createOwnerSite(env.DB, env.ARTIFACTS, owner, title);
+  if (!result.ok) return dashboard(env, owner, result.reason, 400);
+  return new Response(null, { status: 303, headers: { location: "/" } });
 }
 
 function emailForm(value = ""): string {

@@ -2,10 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import git from "isomorphic-git";
 import { BOILERPLATE_VERSION } from "../src/boilerplate.ts";
-import worker, { type Env } from "../src/index.ts";
 import type { MemoryFS } from "../src/memory-fs.ts";
 import { createSite, type Artifacts, type Push } from "../src/sites.ts";
-import { testDatabase, testMailer } from "./fakes.ts";
 
 // Stands in for the Artifacts binding, and remembers what heyyy asked of it.
 function fakeArtifacts() {
@@ -69,14 +67,5 @@ test("if the push fails, the empty repo is deleted", async () => {
 test("a bad site name is refused before anything is created", async () => {
   const { artifacts, calls } = fakeArtifacts();
   await assert.rejects(createSite(artifacts, "Bad Name!", "Test", capturePush().push), /site name/);
-  assert.deepEqual(calls, []);
-});
-
-test("the dev route doesn't exist unless DEV_ROUTES is on", async () => {
-  const { artifacts, calls } = fakeArtifacts();
-  const env = { GITHUB_CLIENT_ID: "", GITHUB_CLIENT_SECRET: "", GITHUB_APP_SLUG: "", ARTIFACTS: artifacts, DB: testDatabase(), EMAIL: testMailer().mailer } satisfies Env;
-  const request = new Request("https://heyyy.website/dev/sites", { method: "POST", body: JSON.stringify({ name: "x1", title: "X" }) });
-  const response = await worker.fetch(request, env);
-  assert.equal(response.status, 404);
   assert.deepEqual(calls, []);
 });
