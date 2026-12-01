@@ -44,7 +44,7 @@ Shared code goes in `packages/`, only once two apps need it.
 ## Docs
 
 - **This repo will be public.** Never commit a secret, a student's data, anyone's phone number or email, or a private deal. Secrets live in `~/secrets/` and in Cloudflare.
-- **Each app has a `GLOSSARY.md`:** its few nouns, used the same way in code, the database and chat.
+- **Each app has a `GLOSSARY.md`:** its few nouns, used the same way in code, the database and chat. The root `GLOSSARY-MAP.md` lists them; there's no root glossary.
 - **Decisions go in `docs/adr/`**, one short page each: what was decided, why, and the date. The whole repo's live in the root `docs/adr/`, and an app's in its own. A choice with a real trade-off gets an ADR; a small rule lives in the closed issue that made it.
 - **`CLAUDE.md` stays short:** how things work and the rules. History lives in git and ADRs, never as a diary here.
 
@@ -57,3 +57,17 @@ Shared code goes in `packages/`, only once two apps need it.
 ## Model and Effort
 
 At the start of each slice, Claude suggests a model and effort in one line, picking the cheapest that will do the job well, to save tokens, cost and carbon: for example a smaller model or lower effort for routine edits, Opus at high effort for a hard bug, a security review or a design decision. Mr. Levine switches; Claude never assumes which one he's on.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `mrlevine-org/monorepo`, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Multi-context: one glossary per app, listed in `GLOSSARY-MAP.md`. See `docs/agents/domain.md`.
