@@ -36,7 +36,7 @@ It does not apply, and you answer normally, when:
 Look in this order and stop at the first match:
 
 1. ADRs: `docs/adr/` and `apps/*/docs/adr/`.
-2. Closed GitHub issues and merged pull requests: `gh issue list --state closed --search "<words>"` and `gh pr list --state merged --search "<words>"`.
+2. GitHub issues, open or closed, and merged pull requests: `gh issue list --state all --search "<words>"` and `gh pr list --state merged --search "<words>"`. An open issue counts only for what it marks as decided, with a date.
 3. This session: a choice the reader made earlier in the conversation.
 
 ## What to say
