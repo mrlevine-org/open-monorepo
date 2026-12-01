@@ -17,4 +17,4 @@ heyyy.website: an AI site builder. People sign in with an email link, heyyy make
 
 ## Still open
 
-Who hosts the sites (Artifacts can feed Cloudflare's builds), which AI model, and pricing. Each becomes an ADR when decided.
+Which AI model, and pricing. Each becomes an ADR when decided. Hosting is decided: [ADR 0003](docs/adr/0003-hosting-workers-for-platforms.md).
