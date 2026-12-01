@@ -1,6 +1,19 @@
-// heyyy.website: sign in with GitHub, see the repos heyyy can reach (issue #56).
-// No sessions yet: the user token is used once to draw the page, then dropped.
+// heyyy.website. People sign in with an email link (#64, ADR 0002).
+// The GitHub sign-in routes below are unlinked and go away in #66.
 
+import {
+  clearSessionCookie,
+  cookie,
+  endSession,
+  normalizeEmail,
+  ownerFor,
+  redeemSignInLink,
+  sendSignInLink,
+  sessionCookie,
+  type Database,
+  type Mailer,
+} from "./auth.ts";
+import { escape, html, text } from "./page.ts";
 import { createSite, type Artifacts } from "./sites.ts";
 
 export interface Env {
@@ -8,6 +21,8 @@ export interface Env {
   GITHUB_CLIENT_SECRET: string;
   GITHUB_APP_SLUG: string;
   ARTIFACTS: Artifacts;
+  DB: Database;
+  EMAIL: Mailer;
   // "on" only in local `.dev.vars`, never in production: turns on routes for trying things before sign-in exists.
   DEV_ROUTES?: string;
 }
@@ -32,10 +47,24 @@ export default {
     if (url.pathname === "/dev/sites" && env.DEV_ROUTES === "on" && request.method === "POST") {
       return devCreateSite(request, env);
     }
+    if (request.method === "POST") {
+      switch (url.pathname) {
+        case "/auth/email":
+          return emailLink(request, url, env);
+        case "/auth/email/verify":
+          return verify(request, env);
+        case "/auth/sign-out":
+          return signOut(request, env);
+        default:
+          return text("Not found", 404);
+      }
+    }
     if (request.method !== "GET") return text("Method not allowed", 405);
     switch (url.pathname) {
       case "/":
-        return home();
+        return home(request, env);
+      case "/auth/email/verify":
+        return confirm(url);
       case "/auth/login":
         return login(url, env);
       case "/auth/callback":
@@ -57,13 +86,74 @@ async function devCreateSite(request: Request, env: Env): Promise<Response> {
   }
 }
 
-function home(): Response {
+async function home(request: Request, env: Env): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (owner) {
+    return html(
+      "heyyy",
+      `<h1>heyyy</h1>
+<p>Signed in as <strong>${escape(owner.email)}</strong>.</p>
+<form method="post" action="/auth/sign-out"><button type="submit">Sign out</button></form>`,
+    );
+  }
   return html(
     "heyyy",
     `<h1>heyyy</h1>
 <p>Build your website by asking for changes in plain English.</p>
-<p><a class="button" href="/auth/login">Sign in with GitHub</a></p>`,
+${emailForm()}`,
   );
+}
+
+function emailForm(value = ""): string {
+  return `<form method="post" action="/auth/email">
+<label for="email">Your email</label>
+<input id="email" name="email" type="email" autocomplete="email" required value="${escape(value)}">
+<button type="submit">Email me a sign-in link</button>
+</form>`;
+}
+
+async function emailLink(request: Request, url: URL, env: Env): Promise<Response> {
+  const raw = String((await request.formData()).get("email") ?? "");
+  const email = normalizeEmail(raw);
+  if (!email) {
+    return html("Check your email address", `<h1>Check your email address</h1>\n<p>That doesn't look like an email address.</p>\n${emailForm(raw)}`, 400);
+  }
+  await sendSignInLink(env.DB, env.EMAIL, email, url.origin);
+  // The same page whether or not a link went out, so no one can probe for accounts.
+  return html(
+    "Check your email",
+    `<h1>Check your email</h1>
+<p>If <strong>${escape(email)}</strong> can sign in, a link is on its way. It works once, for 15 minutes.</p>
+<p>Nothing after a minute? Check your spam folder, or <a href="/">try again</a>.</p>`,
+  );
+}
+
+// The emailed link opens this page instead of signing in straight away:
+// email scanners open links before people do, and that would use up a one-time link.
+function confirm(url: URL): Response {
+  const token = url.searchParams.get("token") ?? "";
+  return html(
+    "Sign in to heyyy",
+    `<h1>Sign in to heyyy</h1>
+<form method="post" action="/auth/email/verify">
+<input type="hidden" name="token" value="${escape(token)}">
+<button type="submit">Sign in</button>
+</form>`,
+  );
+}
+
+async function verify(request: Request, env: Env): Promise<Response> {
+  const token = String((await request.formData()).get("token") ?? "");
+  const session = token ? await redeemSignInLink(env.DB, token) : null;
+  if (!session) {
+    return html("Link expired", `<h1>Link expired</h1>\n<p>That sign-in link was already used or is more than 15 minutes old.</p>\n${emailForm()}`, 400);
+  }
+  return new Response(null, { status: 303, headers: { location: "/", "set-cookie": sessionCookie(session) } });
+}
+
+async function signOut(request: Request, env: Env): Promise<Response> {
+  await endSession(env.DB, request);
+  return new Response(null, { status: 303, headers: { location: "/", "set-cookie": clearSessionCookie } });
 }
 
 function login(url: URL, env: Env): Response {
@@ -174,45 +264,3 @@ async function github<T>(path: string, token: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-function cookie(request: Request, name: string): string | null {
-  for (const part of (request.headers.get("cookie") ?? "").split(";")) {
-    const [key, ...rest] = part.trim().split("=");
-    if (key === name) return rest.join("=");
-  }
-  return null;
-}
-
-function escape(value: string): string {
-  return value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-}
-
-function text(body: string, status: number): Response {
-  return new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
-}
-
-function html(title: string, main: string, status = 200): Response {
-  const page = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(title)}</title>
-<style>
-  body { font: 1.125rem/1.6 system-ui, sans-serif; color: #1a1a1a; background: #fff; margin: 0; }
-  main { max-width: 36rem; margin: 0 auto; padding: 4rem 1rem; }
-  h1 { font-size: 2.5rem; margin: 0 0 1rem; }
-  a { color: #0a3d91; }
-  a:focus-visible { outline: 3px solid #0a3d91; outline-offset: 3px; }
-  .button { display: inline-block; padding: 0.75rem 1.25rem; background: #0a3d91; color: #fff; border-radius: 0.5rem; text-decoration: none; }
-  ul { padding-left: 1.25rem; }
-</style>
-</head>
-<body>
-<main>
-${main}
-</main>
-</body>
-</html>
-`;
-  return new Response(page, { status, headers: { "content-type": "text/html; charset=utf-8" } });
-}

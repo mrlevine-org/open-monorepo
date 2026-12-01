@@ -8,6 +8,10 @@
   "routes": [{ "pattern": "heyyy.website", "custom_domain": true }],
   // Each site is a repo here (ADR 0002). `remote` makes `wrangler dev` use the real repos, not a local copy.
   "artifacts": [{ "binding": "ARTIFACTS", "namespace": "sites", "remote": true }],
+  // Owners, one-time sign-in links and sessions (migrations/).
+  "d1_databases": [{ "binding": "DB", "database_name": "heyyy", "database_id": "7d090278-5436-4d3e-8e48-b8caa7db2b5a", "migrations_dir": "migrations" }],
+  // Sign-in emails, only ever from this one address.
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["signin@heyyy.website"] }],
   "observability": { "enabled": true },
   // Not secret. GITHUB_CLIENT_SECRET is a Worker secret, set with `wrangler secret put`.
   "vars": { "GITHUB_CLIENT_ID": "Iv23liSqUDpF0ciuJYso", "GITHUB_APP_SLUG": "heyyy-website" }

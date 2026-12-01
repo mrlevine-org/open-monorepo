@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import worker, { type Env } from "../src/index.ts";
+import { testDatabase, testMailer, unusedArtifacts } from "./fakes.ts";
 
-const env = { GITHUB_CLIENT_ID: "client-id", GITHUB_CLIENT_SECRET: "client-secret", GITHUB_APP_SLUG: "heyyy-website", ARTIFACTS: { create: async () => { throw new Error("unused"); }, delete: async () => false } } satisfies Env;
+const env = { GITHUB_CLIENT_ID: "client-id", GITHUB_CLIENT_SECRET: "client-secret", GITHUB_APP_SLUG: "heyyy-website", ARTIFACTS: unusedArtifacts, DB: testDatabase(), EMAIL: testMailer().mailer } satisfies Env;
 const get = (path: string, headers: Record<string, string> = {}) =>
   worker.fetch(new Request(`https://heyyy.website${path}`, { headers }), env);
 
@@ -31,12 +32,11 @@ function accessible(html: string) {
   assert.equal(html.match(/<h1>/g)?.length, 1);
 }
 
-test("the home page offers sign-in, with what a screen reader needs", async () => {
+test("the home page has what a screen reader needs", async () => {
   const response = await get("/");
   assert.equal(response.status, 200);
   const html = await response.text();
   accessible(html);
-  assert.match(html, /href="\/auth\/login">Sign in with GitHub</);
 });
 
 test("sign-in sends people to GitHub with a state that matches its cookie", async () => {
