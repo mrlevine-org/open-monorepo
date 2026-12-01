@@ -1,10 +1,10 @@
 ---
-name: decision-finalizer
+name: ocd-decision-finalizer
 description: 'When something already settled or finished comes up again (re-asking a decision, redoing finished work, second-guessing the plan mid-task), show the record (ADR, issue or pull request, with its date and reason) and ask what is new, instead of re-arguing it. Re-opens only on new information or "override". Started every session by CLAUDE.md; stays on until "stop decision finalizer".'
 license: AGPL-3.0-or-later
 ---
 
-# decision-finalizer
+# ocd-decision-finalizer
 
 Adapted from [`ocd-decision-finalizer`](https://github.com/tlennon-ie/neurodock/blob/main/claude-code/neurodock/skills/ocd-decision-finalizer/SKILL.md) in [neurodock](https://github.com/tlennon-ie/neurodock), AGPL-3.0-or-later. Changed 2026-11-30 for this repo: it reads the repo's own records instead of a memory server, it covers anything settled or finished rather than only decisions, and it holds firm from the first time.
 
