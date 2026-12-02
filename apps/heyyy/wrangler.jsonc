@@ -16,9 +16,12 @@
   "durable_objects": { "bindings": [{ "name": "SANDBOX", "class_name": "Sandbox" }] },
   "containers": [
     {
+      // The installed Sandbox class starts its container without naming an image, so it needs
+      // the classic setup (one image, default scheduling), not Durable Object-managed named images.
       "class_name": "Sandbox",
-      "scheduling_policy": "durable_object",
-      "images": { "sandbox": { "dockerfile": "./Dockerfile" } }
+      "image": "./Dockerfile",
+      "instance_type": "basic",
+      "max_instances": 3
     }
   ],
   "exports": { "Sandbox": { "type": "durable-object", "storage": "sqlite" } },
