@@ -7,5 +7,6 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0001](0001-github-app.md) | heyyy is a GitHub App, not an OAuth App (replaced by 0002) | 2026-11-30 |
 | [0002](0002-sites-in-cloudflare-artifacts.md) | heyyy keeps sites in Cloudflare Artifacts, with email sign-in (replaces 0001) | 2026-12-01 |
 | [0003](0003-hosting-workers-for-platforms.md) | Each site is its own Worker in Workers for Platforms, at name.heyyy.website (replaced by 0005) | 2026-12-01 |
-| [0004](0004-default-site-format.md) | Every site carries heyyy's one theme, and changes ship only if they pass the check | 2026-12-01 |
+| [0004](0004-default-site-format.md) | Every site carries heyyy's one theme, and changes ship only if they pass the check (replaced by 0006) | 2026-12-01 |
 | [0005](0005-hosting-one-worker-and-r2.md) | One Worker serves every site's built files from R2, at name.heyyy.website (replaces 0003) | 2026-12-02 |
+| [0006](0006-theme-fork-vendored-modules.md) | Sites import heyyy's fork of PaperMod as a vendored Hugo Module, and heyyy's AI approves other modules and embeds (replaces 0004) | 2026-12-02 |

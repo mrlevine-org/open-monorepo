@@ -9,5 +9,7 @@ heyyy's nouns. Use them the same way in code, the database and chat.
 | **Request** | What an owner asks for, in plain English. |
 | **Change** | One commit heyyy makes to a site to answer a request. Undo is a revert. |
 | **Miss** | A request heyyy couldn't answer at all. The owner is told plainly that heyyy can't do that yet, and the miss is saved for the roadmap. Not "failure", "limitation" or "error". |
-| **Boilerplate** | The shared, versioned starting point a site is made from: the theme plus starter content. Each site pins one version. |
-| **Theme** | heyyy's one accessible base design, kept inside every site and shared by all of them. Its settings vary the look, and a site can override any part of it. Not "template" or "skin". |
+| **Boilerplate** | The shared, versioned starting point a site is made from: settings that import the theme, plus starter content. Each site pins one version. |
+| **Theme** | heyyy's one accessible base design, its own fork of PaperMod, which every site imports. Its settings vary the look, and a site can override any part of it. Not "template" or "skin". |
+| **Module** | A piece of someone else's Hugo code a site imports besides the theme. Only modules heyyy has approved. |
+| **Embed** | An outside script on a site's pages, such as a video or map player. Only embeds heyyy has approved. |

@@ -2,6 +2,8 @@
 
 Date: 2026-12-01. Decided by Mr. Levine.
 
+Replaced by [0006](0006-theme-fork-vendored-modules.md) on 2026-12-02.
+
 ## Decision
 
 - **One theme, inside every site.** heyyy's theme lives at `themes/heyyy` in each site's repo. Its settings vary the look, and the site's own `layouts/` can override any part of it, through Hugo's normal lookup order. It is part of the boilerplate, so each site pins a version, and upgrades arrive as changes the owner accepts.
