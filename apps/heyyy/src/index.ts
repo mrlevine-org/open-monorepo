@@ -14,18 +14,30 @@ import {
   type Mailer,
 } from "./auth.ts";
 import type { Owner } from "./auth.ts";
-import { createOwnerSite, MAX_SITES, sitesFor } from "./owner-sites.ts";
+import type { Sandbox } from "@cloudflare/sandbox";
+import { buildSite, type BuildBox, type BuildResult, type SiteRepos } from "./build.ts";
+import { createOwnerSite, MAX_SITES, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import type { Artifacts } from "./sites.ts";
+
+// The build container. worker.ts plugs in the real Sandbox; tests plug in a fake.
+export const builder: { box(env: Env, name: string): BuildBox } = {
+  box: () => {
+    throw new Error("No build container here: the Sandbox only runs on Workers.");
+  },
+};
 
 export interface Env {
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
   GITHUB_APP_SLUG: string;
-  ARTIFACTS: Artifacts;
+  ARTIFACTS: Artifacts & SiteRepos;
   DB: Database;
   EMAIL: Mailer;
+  SANDBOX: DurableObjectNamespace<Sandbox>;
 }
+
+const BUILD_PATH = /^\/sites\/([a-z0-9-]+)\/build$/;
 
 interface Repo {
   full_name: string;
@@ -45,6 +57,8 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     if (request.method === "POST") {
+      const build = BUILD_PATH.exec(url.pathname);
+      if (build) return buildPage(request, env, build[1]);
       switch (url.pathname) {
         case "/sites":
           return newSite(request, env);
@@ -89,7 +103,12 @@ async function dashboard(env: Env, owner: Owner, message = "", status = 200): Pr
   const sites = await sitesFor(env.DB, owner);
   const list = sites.length
     ? `<ul>
-${sites.map((site) => `<li><strong>${escape(site.title)}</strong> (${escape(site.name)})</li>`).join("\n")}
+${sites
+  .map(
+    (site) => `<li><strong>${escape(site.title)}</strong> (${escape(site.name)})
+<form method="post" action="/sites/${escape(site.name)}/build"><button type="submit" aria-label="Build ${escape(site.title)}">Build</button></form></li>`,
+  )
+  .join("\n")}
 </ul>`
     : `<p>You don't have a site yet. Name it, and heyyy will make it.</p>`;
   const form =
@@ -119,6 +138,42 @@ async function newSite(request: Request, env: Env): Promise<Response> {
   const result = await createOwnerSite(env.DB, env.ARTIFACTS, owner, title);
   if (!result.ok) return dashboard(env, owner, result.reason, 400);
   return new Response(null, { status: 303, headers: { location: "/" } });
+}
+
+// Builds one of the owner's sites and shows what came out (#75). Publishing comes in #76 and #77.
+async function buildPage(request: Request, env: Env, name: string): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (!owner) return new Response(null, { status: 303, headers: { location: "/" } });
+  if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
+  let result: BuildResult;
+  try {
+    result = await buildSite(env.ARTIFACTS, builder.box(env, name), name);
+  } catch (error) {
+    console.error("Build crashed", name, error);
+    result = { ok: false, name, reason: "heyyy couldn't start the build. Please try again in a minute.", log: "" };
+  }
+  return html(result.ok ? `Built ${name}` : `Build failed: ${name}`, buildReport(result), result.ok ? 200 : 502);
+}
+
+function buildReport(result: BuildResult): string {
+  const back = `<p><a href="/">Back to your sites</a></p>`;
+  if (!result.ok) {
+    console.error("Build failed", result.name, result.log);
+    return `<h1>Build failed</h1>
+<p role="alert"><strong>${escape(result.reason)}</strong></p>
+${result.log ? `<details><summary>What Hugo said</summary><pre>${escape(result.log)}</pre></details>` : ""}
+${back}`;
+  }
+  const seconds = (result.ms / 1000).toFixed(1);
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  return `<h1>Built ${escape(result.name)}</h1>
+<p><strong>${plural(result.pages, "page")}, ${plural(result.files.length, "file")}, in ${seconds} seconds.</strong></p>
+<p>From commit <code>${escape(result.commit.slice(0, 7))}</code>. Next, heyyy will publish it at ${escape(result.name)}.heyyy.website.</p>
+<h2>Built files</h2>
+<ul>
+${result.files.map((file) => `<li><code>${escape(file.path)}</code> (${file.size.toLocaleString("en-US")} bytes)</li>`).join("\n")}
+</ul>
+${back}`;
 }
 
 function emailForm(value = ""): string {

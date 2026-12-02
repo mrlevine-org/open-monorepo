@@ -4,6 +4,8 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import type { Database, Mailer } from "../src/auth.ts";
+import type { SiteRepos } from "../src/build.ts";
+import type { Env } from "../src/index.ts";
 import type { Artifacts } from "../src/sites.ts";
 
 // A D1-shaped database on Node's built-in SQLite, with heyyy's real migrations applied.
@@ -54,3 +56,23 @@ export const unusedArtifacts: Artifacts = {
   },
   delete: async () => false,
 };
+
+export const unusedRepos: SiteRepos = {
+  get: async () => {
+    throw new Error("unused");
+  },
+};
+
+// A whole Worker env of stand-ins; pass only the parts a test cares about.
+export function testEnv(parts: Partial<Omit<Env, "ARTIFACTS">> & { ARTIFACTS?: Artifacts & Partial<SiteRepos> } = {}): Env {
+  return {
+    GITHUB_CLIENT_ID: "",
+    GITHUB_CLIENT_SECRET: "",
+    GITHUB_APP_SLUG: "",
+    DB: testDatabase(),
+    EMAIL: testMailer().mailer,
+    SANDBOX: {} as Env["SANDBOX"],
+    ...parts,
+    ARTIFACTS: { ...unusedRepos, ...unusedArtifacts, ...parts.ARTIFACTS },
+  };
+}

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import worker, { type Env } from "../src/index.ts";
-import { testDatabase, testMailer, unusedArtifacts } from "./fakes.ts";
+import worker from "../src/index.ts";
+import { testEnv, testMailer } from "./fakes.ts";
 
-const env = { GITHUB_CLIENT_ID: "client-id", GITHUB_CLIENT_SECRET: "client-secret", GITHUB_APP_SLUG: "heyyy-website", ARTIFACTS: unusedArtifacts, DB: testDatabase(), EMAIL: testMailer().mailer } satisfies Env;
+const env = testEnv({ GITHUB_CLIENT_ID: "client-id", GITHUB_CLIENT_SECRET: "client-secret", GITHUB_APP_SLUG: "heyyy-website" });
 const get = (path: string, headers: Record<string, string> = {}) =>
   worker.fetch(new Request(`https://heyyy.website${path}`, { headers }), env);
 

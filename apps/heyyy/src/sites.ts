@@ -53,8 +53,12 @@ export async function createSite(artifacts: Artifacts, name: string, title: stri
 }
 
 // Artifacts tokens look like `<secret>?expires=<unix seconds>`; git's Basic auth takes only the secret.
+export function gitPassword(token: string): string {
+  return token.split("?expires=")[0];
+}
+
 async function pushWithGit({ fs, dir, url, token }: Parameters<Push>[0]): Promise<void> {
-  const password = token.split("?expires=")[0];
+  const password = gitPassword(token);
   const result = await git.push({ fs, http, dir, url, ref: "main", onAuth: () => ({ username: "x", password }) });
   if (!result.ok) throw new Error(`Push to ${url} failed: ${result.error ?? "unknown error"}`);
 }

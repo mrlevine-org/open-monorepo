@@ -1,18 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import worker, { type Env } from "../src/index.ts";
-import { testDatabase, testMailer, unusedArtifacts } from "./fakes.ts";
+import worker from "../src/index.ts";
+import { testEnv, testMailer } from "./fakes.ts";
 
 function setup() {
   const { mailer, sent } = testMailer();
-  const env = {
-    GITHUB_CLIENT_ID: "",
-    GITHUB_CLIENT_SECRET: "",
-    GITHUB_APP_SLUG: "",
-    ARTIFACTS: unusedArtifacts,
-    DB: testDatabase(),
-    EMAIL: mailer,
-  } satisfies Env;
+  const env = testEnv({ EMAIL: mailer });
   const call = (path: string, init: RequestInit = {}) => worker.fetch(new Request(`https://heyyy.website${path}`, init), env);
   const post = (path: string, fields: Record<string, string>, cookie = "") =>
     call(path, { method: "POST", body: new URLSearchParams(fields), headers: cookie ? { cookie } : {} });

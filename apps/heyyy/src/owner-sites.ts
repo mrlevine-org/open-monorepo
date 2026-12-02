@@ -35,6 +35,11 @@ export function slugify(title: string): string {
   return slug.length >= 2 ? slug : `site-${slug || "new"}`.slice(0, 50);
 }
 
+export async function ownsSite(db: Database, owner: Owner, name: string): Promise<boolean> {
+  const row = await db.prepare("SELECT 1 AS yes FROM sites WHERE name = ? AND owner_id = ?").bind(name, owner.id).first<{ yes: number }>();
+  return row !== null;
+}
+
 export async function createOwnerSite(db: Database, artifacts: Artifacts, owner: Owner, rawTitle: string, now = Date.now()): Promise<CreateResult> {
   const title = rawTitle.trim().replace(/\s+/g, " ");
   if (!title) return { ok: false, reason: "Give your site a name." };

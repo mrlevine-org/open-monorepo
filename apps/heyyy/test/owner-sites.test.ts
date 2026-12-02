@@ -1,14 +1,43 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import worker, { type Env } from "../src/index.ts";
+import type { BuildBox } from "../src/build.ts";
+import worker, { builder } from "../src/index.ts";
 import { slugify } from "../src/owner-sites.ts";
 import { transport, type Artifacts } from "../src/sites.ts";
-import { testDatabase, testMailer } from "./fakes.ts";
+import { testEnv, testMailer } from "./fakes.ts";
 
 const realPush = transport.push;
+const realBox = builder.box;
 afterEach(() => {
   transport.push = realPush;
+  builder.box = realBox;
 });
+
+// A build container that "builds" one page, and remembers which site it was made for.
+function fakeBuilder() {
+  const boxes: string[] = [];
+  builder.box = (_env, name): BuildBox => {
+    boxes.push(name);
+    return {
+      clone: async () => {},
+      run: async (argv) => ({ exitCode: 0, stdout: argv[0] === "git" ? "abc1234def\n" : "", stderr: "" }),
+      list: async () => [{ path: "index.html", size: 1200 }],
+    };
+  };
+  return boxes;
+}
+
+// Artifacts that can also hand out a read token, as the build needs.
+function buildableArtifacts() {
+  const { artifacts } = fakeArtifacts();
+  return {
+    ...artifacts,
+    get: async (name: string) => ({
+      info: async () => ({ remote: `https://acct.artifacts.cloudflare.net/git/sites/${name}.git` }),
+      createToken: async () => ({ plaintext: "t?expires=1" }),
+    }),
+  };
+}
 
 // Artifacts stand-in: `taken` names already exist there, like the real `test-site`.
 function fakeArtifacts(taken: string[] = []) {
@@ -30,7 +59,7 @@ function fakeArtifacts(taken: string[] = []) {
 async function signedIn(artifacts: Artifacts) {
   transport.push = async () => {};
   const { mailer, sent } = testMailer();
-  const env = { GITHUB_CLIENT_ID: "", GITHUB_CLIENT_SECRET: "", GITHUB_APP_SLUG: "", ARTIFACTS: artifacts, DB: testDatabase(), EMAIL: mailer } satisfies Env;
+  const env = testEnv({ ARTIFACTS: artifacts, EMAIL: mailer });
   const call = (path: string, init: RequestInit = {}) => worker.fetch(new Request(`https://heyyy.website${path}`, init), env);
   const post = (path: string, fields: Record<string, string>, cookie = "") =>
     call(path, { method: "POST", body: new URLSearchParams(fields), headers: cookie ? { cookie } : {} });
@@ -43,6 +72,7 @@ async function signedIn(artifacts: Artifacts) {
     env,
     home: async () => (await call("/", { headers: { cookie } })).text(),
     create: (title: string) => post("/sites", { title }, cookie),
+    build: (name: string) => post(`/sites/${name}/build`, {}, cookie),
     post,
   };
 }
@@ -119,4 +149,42 @@ test("creating a site without signing in makes nothing", async () => {
   const response = await owner.post("/sites", { title: "Sneaky" });
   assert.equal(response.status, 303);
   assert.equal(created.length, 0);
+});
+
+test("each site has its own Build button, named for the site", async () => {
+  const owner = await signedIn(buildableArtifacts());
+  await owner.create("Potato");
+  const html = await owner.home();
+  assert.match(html, /<form method="post" action="\/sites\/potato\/build"><button type="submit" aria-label="Build Potato">Build<\/button><\/form>/);
+});
+
+test("building a site shows its pages, files and commit", async () => {
+  const boxes = fakeBuilder();
+  const owner = await signedIn(buildableArtifacts());
+  await owner.create("Potato");
+  const response = await owner.build("potato");
+  const html = await response.text();
+  assert.equal(response.status, 200);
+  assert.deepEqual(boxes, ["potato"]);
+  assert.match(html, /<h1>Built potato<\/h1>/);
+  assert.match(html, /1 page, 1 file, in \d+\.\d seconds\./);
+  assert.match(html, /<code>abc1234<\/code>/);
+  assert.match(html, /<li><code>index\.html<\/code> \(1,200 bytes\)<\/li>/);
+});
+
+test("nobody can build a site that isn't theirs", async () => {
+  const boxes = fakeBuilder();
+  const owner = await signedIn(buildableArtifacts());
+  const response = await owner.build("someone-elses-site");
+  assert.equal(response.status, 404);
+  assert.deepEqual(boxes, []);
+});
+
+test("building without signing in builds nothing", async () => {
+  const boxes = fakeBuilder();
+  const owner = await signedIn(buildableArtifacts());
+  await owner.create("Potato");
+  const response = await owner.post("/sites/potato/build", {});
+  assert.equal(response.status, 303);
+  assert.deepEqual(boxes, []);
 });

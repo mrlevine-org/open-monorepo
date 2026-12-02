@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "heyyy",
-  "main": "src/index.ts",
+  "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
   // isomorphic-git's hashing (sha.js) imports Node's `buffer`.
   "compatibility_flags": ["nodejs_compat"],
@@ -12,6 +12,16 @@
   "d1_databases": [{ "binding": "DB", "database_name": "heyyy", "database_id": "7d090278-5436-4d3e-8e48-b8caa7db2b5a", "migrations_dir": "migrations" }],
   // Sign-in emails, only ever from this one address.
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["signin@heyyy.website"] }],
+  // Hugo builds run in a Sandbox container (#75, ADR 0005), built from ./Dockerfile.
+  "durable_objects": { "bindings": [{ "name": "SANDBOX", "class_name": "Sandbox" }] },
+  "containers": [
+    {
+      "class_name": "Sandbox",
+      "scheduling_policy": "durable_object",
+      "images": { "sandbox": { "dockerfile": "./Dockerfile" } }
+    }
+  ],
+  "exports": { "Sandbox": { "type": "durable-object", "storage": "sqlite" } },
   "observability": { "enabled": true },
   // Not secret. GITHUB_CLIENT_SECRET is a Worker secret, set with `wrangler secret put`.
   "vars": { "GITHUB_CLIENT_ID": "Iv23liSqUDpF0ciuJYso", "GITHUB_APP_SLUG": "heyyy-website" }
