@@ -161,7 +161,7 @@ function buildReport(result: BuildResult): string {
     console.error("Build failed", result.name, result.log);
     return `<h1>Build failed</h1>
 <p role="alert"><strong>${escape(result.reason)}</strong></p>
-${result.log ? `<details><summary>What Hugo said</summary><pre>${escape(result.log)}</pre></details>` : ""}
+${result.log ? `<details><summary>Details</summary><pre>${escape(result.log)}</pre></details>` : ""}
 ${back}`;
   }
   const seconds = (result.ms / 1000).toFixed(1);

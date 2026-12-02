@@ -1,24 +1,28 @@
 // The real build container: a Cloudflare Sandbox with a pinned Hugo (Dockerfile).
 // Kept apart from build.ts because the Sandbox SDK only loads on Workers, not in Node's tests.
 import { getSandbox, type Sandbox } from "@cloudflare/sandbox";
-import { withGit } from "@cloudflare/sandbox/git";
 import type { BuildBox } from "./build.ts";
 
 // One container per site, reused while warm (it sleeps after 10 idle minutes by default).
-// The git extension injects the read token into git's requests from the Worker, so it never sits in the container.
 export function sandboxBox(namespace: DurableObjectNamespace<Sandbox>, name: string): BuildBox {
   const sandbox = getSandbox(namespace, `build-${name}`);
+
+  async function run(argv: [string, ...string[]], cwd: string, env?: Record<string, string>) {
+    const process = await sandbox.exec(argv, { cwd, env, timeout: 120_000 });
+    const output = await process.output({ encoding: "utf8" });
+    return { exitCode: output.exitCode, stdout: output.stdout, stderr: output.stderr };
+  }
+
   return {
+    // The read token (2 minutes, this repo only) goes to this one git process as an HTTP header,
+    // never into the command line, .git/config, or the environment Hugo runs in.
     async clone(remote, password, dir) {
-      const host = new URL(remote).host;
-      const git = withGit(sandbox, { auth: { hosts: { [host]: { token: password, username: "x", type: "basic" } } } });
-      await git.checkout(remote, { targetDir: dir, depth: 1, cloneTimeoutMs: 60_000 });
+      const header = `Authorization: Basic ${btoa(`x:${password}`)}`;
+      const env = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.extraHeader", GIT_CONFIG_VALUE_0: header, GIT_TERMINAL_PROMPT: "0" };
+      const result = await run(["git", "clone", "--depth", "1", "--quiet", remote, dir], "/workspace", env);
+      if (result.exitCode !== 0) throw new Error(`git clone exited ${result.exitCode}: ${result.stderr.trim()}`);
     },
-    async run(argv, cwd) {
-      const process = await sandbox.exec(argv, { cwd, timeout: 120_000 });
-      const output = await process.output({ encoding: "utf8" });
-      return { exitCode: output.exitCode, stdout: output.stdout, stderr: output.stderr };
-    },
+    run: (argv, cwd) => run(argv, cwd),
     async list(dir) {
       const { files } = await sandbox.listFiles(dir, { recursive: true, includeHidden: true });
       return files.filter((file) => file.type === "file").map((file) => ({ path: file.relativePath, size: file.size }));
