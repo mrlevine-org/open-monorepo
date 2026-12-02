@@ -5,6 +5,7 @@ heyyy's nouns. Use them the same way in code, the database and chat.
 | Noun | Means |
 |---|---|
 | **Owner** | A person who signed in with their email and has sites. |
+| **Student** | An owner whose school email is on Mr. Levine's Canvas roster. Their sites are unlisted, and their AI requests have a daily cap. |
 | **Site** | A website heyyy built for an owner. Its source is a git repo heyyy keeps in Cloudflare Artifacts, which the owner can take with them. |
 | **Request** | What an owner asks for, in plain English. |
 | **Change** | One commit heyyy makes to a site to answer a request. Undo is a revert. |

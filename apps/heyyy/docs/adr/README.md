@@ -10,3 +10,4 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0004](0004-default-site-format.md) | Every site carries heyyy's one theme, and changes ship only if they pass the check (replaced by 0006) | 2026-12-01 |
 | [0005](0005-hosting-one-worker-and-r2.md) | One Worker serves every site's built files from R2, at name.heyyy.website (replaces 0003) | 2026-12-02 |
 | [0006](0006-theme-fork-vendored-modules.md) | Sites import heyyy's fork of PaperMod as a vendored Hugo Module, and heyyy's AI approves other modules and embeds (replaces 0004) | 2026-12-02 |
+| [0007](0007-students-on-heyyy.md) | Mr. Levine's students build unlisted sites on heyyy, with a daily AI cap | 2026-12-02 |
