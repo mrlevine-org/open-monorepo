@@ -25,6 +25,8 @@
     }
   ],
   "exports": { "Sandbox": { "type": "durable-object", "storage": "sqlite" } },
+  // Built sites: `<site>/<version>/...` plus `<site>/live.json`, which names the version visitors get (#76).
+  "r2_buckets": [{ "binding": "SITES", "bucket_name": "heyyy-sites" }],
   "observability": { "enabled": true },
   // Not secret. GITHUB_CLIENT_SECRET is a Worker secret, set with `wrangler secret put`.
   "vars": { "GITHUB_CLIENT_ID": "Iv23liSqUDpF0ciuJYso", "GITHUB_APP_SLUG": "heyyy-website" }

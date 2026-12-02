@@ -43,6 +43,9 @@ function fakeBox(options: { hugoExit?: number; cloneFails?: boolean; files?: Bui
         { path: "404.html", size: 400 },
       ];
     },
+    async read() {
+      throw new Error("builds don't read files");
+    },
   };
   return { box, ran, clones };
 }

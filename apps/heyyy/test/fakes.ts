@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import type { Database, Mailer } from "../src/auth.ts";
 import type { SiteRepos } from "../src/build.ts";
+import type { SiteStore } from "../src/publish.ts";
 import type { Env } from "../src/index.ts";
 import type { Artifacts } from "../src/sites.ts";
 
@@ -72,7 +73,36 @@ export function testEnv(parts: Partial<Omit<Env, "ARTIFACTS">> & { ARTIFACTS?: A
     DB: testDatabase(),
     EMAIL: testMailer().mailer,
     SANDBOX: {} as Env["SANDBOX"],
+    SITES: {} as Env["SITES"],
     ...parts,
     ARTIFACTS: { ...unusedRepos, ...unusedArtifacts, ...parts.ARTIFACTS },
   };
+}
+
+// An R2-shaped store in memory. `failOn` makes uploads of matching keys fail, like a dropped connection.
+export function memoryStore(failOn?: RegExp) {
+  const objects = new Map<string, { text: string; contentType: string }>();
+  const store: SiteStore = {
+    async put(key, body, _size, contentType) {
+      if (failOn?.test(key)) throw new Error(`upload failed: ${key}`);
+      const text = typeof body === "string" ? body : await new Response(body).text();
+      objects.set(key, { text, contentType });
+    },
+    async getText(key) {
+      return objects.get(key)?.text ?? null;
+    },
+    async list(prefix) {
+      return [...objects.keys()].filter((key) => key.startsWith(prefix));
+    },
+    async delete(keys) {
+      for (const key of keys) objects.delete(key);
+    },
+  };
+  return { store, objects };
+}
+
+// A built file's body, as the build container would stream it.
+export function streamOf(text: string): { body: ReadableStream<Uint8Array>; size: number } {
+  const bytes = new TextEncoder().encode(text);
+  return { body: new Response(bytes).body!, size: bytes.length };
 }

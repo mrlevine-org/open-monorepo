@@ -15,6 +15,7 @@ export interface BuildBox {
   clone(remote: string, password: string, dir: string): Promise<void>;
   run(argv: [string, ...string[]], cwd: string): Promise<{ exitCode: number; stdout: string; stderr: string }>;
   list(dir: string): Promise<BuiltFile[]>;
+  read(path: string): Promise<{ body: ReadableStream<Uint8Array>; size: number }>;
 }
 
 export interface BuiltFile {
@@ -27,7 +28,7 @@ export type BuildResult =
   | { ok: false; name: string; reason: string; log: string };
 
 const SOURCE = "/workspace/site";
-const OUTPUT = "/workspace/public";
+export const OUTPUT = "/workspace/public";
 const TOKEN_TTL_SECONDS = 120; // Artifacts' minimum is 60; a clone takes seconds.
 const LOG_TAIL = 2000;
 

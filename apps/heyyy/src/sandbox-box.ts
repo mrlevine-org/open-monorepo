@@ -27,5 +27,9 @@ export function sandboxBox(namespace: DurableObjectNamespace<Sandbox>, name: str
       const { files } = await sandbox.listFiles(dir, { recursive: true, includeHidden: true });
       return files.filter((file) => file.type === "file").map((file) => ({ path: file.relativePath, size: file.size }));
     },
+    async read(path) {
+      const file = await sandbox.readFile(path, { encoding: "none" });
+      return { body: file.content, size: file.size };
+    },
   };
 }

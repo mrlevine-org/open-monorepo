@@ -18,13 +18,16 @@ import type { Sandbox } from "@cloudflare/sandbox";
 import { buildSite, type BuildBox, type BuildResult, type SiteRepos } from "./build.ts";
 import { createOwnerSite, MAX_SITES, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
+import { publishSite, type Published, type SiteStore } from "./publish.ts";
+import { r2Store } from "./r2-store.ts";
 import type { Artifacts } from "./sites.ts";
 
-// The build container. worker.ts plugs in the real Sandbox; tests plug in a fake.
-export const builder: { box(env: Env, name: string): BuildBox } = {
+// The build container and the store for built sites. worker.ts plugs in the real Sandbox; tests plug in fakes.
+export const builder: { box(env: Env, name: string): BuildBox; store(env: Env): SiteStore } = {
   box: () => {
     throw new Error("No build container here: the Sandbox only runs on Workers.");
   },
+  store: (env) => r2Store(env.SITES),
 };
 
 export interface Env {
@@ -35,6 +38,7 @@ export interface Env {
   DB: Database;
   EMAIL: Mailer;
   SANDBOX: DurableObjectNamespace<Sandbox>;
+  SITES: R2Bucket;
 }
 
 const BUILD_PATH = /^\/sites\/([a-z0-9-]+)\/build$/;
@@ -140,22 +144,32 @@ async function newSite(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 303, headers: { location: "/" } });
 }
 
-// Builds one of the owner's sites and shows what came out (#75). Publishing comes in #76 and #77.
+// Builds one of the owner's sites and stores the result as its live version (#75, #76). Serving comes in #77.
 async function buildPage(request: Request, env: Env, name: string): Promise<Response> {
   const owner = await ownerFor(env.DB, request);
   if (!owner) return new Response(null, { status: 303, headers: { location: "/" } });
   if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
+  const box = builder.box(env, name);
   let result: BuildResult;
   try {
-    result = await buildSite(env.ARTIFACTS, builder.box(env, name), name);
+    result = await buildSite(env.ARTIFACTS, box, name);
   } catch (error) {
     console.error("Build crashed", name, error);
     result = { ok: false, name, reason: "heyyy couldn't start the build. Please try again in a minute.", log: "" };
   }
-  return html(result.ok ? `Built ${name}` : `Build failed: ${name}`, buildReport(result), result.ok ? 200 : 502);
+  if (!result.ok) return html(`Build failed: ${name}`, buildReport(result), 502);
+  let published: Published;
+  try {
+    published = await publishSite(builder.store(env), box, name, result.commit, result.files);
+  } catch (error) {
+    console.error("Publish failed", name, error);
+    const failed: BuildResult = { ok: false, name, reason: "heyyy built the site but couldn't store it. The last stored version is unchanged.", log: String(error) };
+    return html(`Build failed: ${name}`, buildReport(failed), 502);
+  }
+  return html(`Built ${name}`, buildReport(result, published));
 }
 
-function buildReport(result: BuildResult): string {
+function buildReport(result: BuildResult, published?: Published): string {
   const back = `<p><a href="/">Back to your sites</a></p>`;
   if (!result.ok) {
     console.error("Build failed", result.name, result.log);
@@ -168,7 +182,8 @@ ${back}`;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   return `<h1>Built ${escape(result.name)}</h1>
 <p><strong>${plural(result.pages, "page")}, ${plural(result.files.length, "file")}, in ${seconds} seconds.</strong></p>
-<p>From commit <code>${escape(result.commit.slice(0, 7))}</code>. Next, heyyy will publish it at ${escape(result.name)}.heyyy.website.</p>
+<p>From commit <code>${escape(result.commit.slice(0, 7))}</code>.</p>
+${published ? `<p><strong>Stored ${plural(published.files, "file")} as the live version.</strong> Next, heyyy will serve it at ${escape(result.name)}.heyyy.website.</p>` : ""}
 <h2>Built files</h2>
 <ul>
 ${result.files.map((file) => `<li><code>${escape(file.path)}</code> (${file.size.toLocaleString("en-US")} bytes)</li>`).join("\n")}

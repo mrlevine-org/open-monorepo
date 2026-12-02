@@ -4,24 +4,29 @@ import type { BuildBox } from "../src/build.ts";
 import worker, { builder } from "../src/index.ts";
 import { slugify } from "../src/owner-sites.ts";
 import { transport, type Artifacts } from "../src/sites.ts";
-import { testEnv, testMailer } from "./fakes.ts";
+import { memoryStore, streamOf, testEnv, testMailer } from "./fakes.ts";
 
 const realPush = transport.push;
 const realBox = builder.box;
+const realStore = builder.store;
 afterEach(() => {
   transport.push = realPush;
   builder.box = realBox;
+  builder.store = realStore;
 });
 
 // A build container that "builds" one page, and remembers which site it was made for.
 function fakeBuilder() {
   const boxes: string[] = [];
+  const { store } = memoryStore();
+  builder.store = () => store;
   builder.box = (_env, name): BuildBox => {
     boxes.push(name);
     return {
       clone: async () => {},
       run: async (argv) => ({ exitCode: 0, stdout: argv[0] === "git" ? "abc1234def\n" : "", stderr: "" }),
       list: async () => [{ path: "index.html", size: 1200 }],
+      read: async () => streamOf("<h1>Potato</h1>"),
     };
   };
   return boxes;
@@ -170,6 +175,7 @@ test("building a site shows its pages, files and commit", async () => {
   assert.match(html, /1 page, 1 file, in \d+\.\d seconds\./);
   assert.match(html, /<code>abc1234<\/code>/);
   assert.match(html, /<li><code>index\.html<\/code> \(1,200 bytes\)<\/li>/);
+  assert.match(html, /Stored 1 file as the live version\./);
 });
 
 test("nobody can build a site that isn't theirs", async () => {
