@@ -1,0 +1,49 @@
+# Deploys each app whose files a merge into main changed (#33, ADR 0009). Never from a laptop.
+# One job per app; add a job when an app moves into apps/.
+# Secrets: CLOUDFLARE_API_TOKEN (Workers and Containers deploy rights) and CLOUDFLARE_ACCOUNT_ID.
+name: deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      heyyy: ${{ steps.diff.outputs.heyyy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: diff
+        env:
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          changed=$(git diff --name-only HEAD~1 HEAD)
+          if [ "$MANUAL" = "true" ] || echo "$changed" | grep -qE '^(apps/heyyy/|package-lock\.json$)'; then
+            echo "heyyy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  heyyy:
+    needs: changes
+    if: needs.changes.outputs.heyyy == 'true'
+    runs-on: ubuntu-latest
+    # One heyyy deploy at a time, in merge order.
+    concurrency:
+      group: deploy-heyyy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test --workspace apps/heyyy
+      # The runner has Docker, which Wrangler uses to build heyyy's Sandbox image (apps/heyyy/Dockerfile).
+      - run: npx wrangler deploy
+        working-directory: apps/heyyy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
