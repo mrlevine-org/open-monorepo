@@ -2,6 +2,8 @@
 
 Date: 2026-12-01. Decided by Mr. Levine.
 
+Replaced by [0005](0005-hosting-one-worker-and-r2.md) on 2026-12-02.
+
 ## Decision
 
 - After a site's repo changes, heyyy builds it with a pinned Hugo version in a Cloudflare Sandbox.
