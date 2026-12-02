@@ -175,7 +175,7 @@ test("building a site shows its pages, files and commit", async () => {
   assert.match(html, /1 page, 1 file, in \d+\.\d seconds\./);
   assert.match(html, /<code>abc1234<\/code>/);
   assert.match(html, /<li><code>index\.html<\/code> \(1,200 bytes\)<\/li>/);
-  assert.match(html, /Stored 1 file as the live version\./);
+  assert.match(html, /Live at <a href="https:\/\/potato\.heyyy\.website\/">potato\.heyyy\.website<\/a><\/strong> \(1 file\)/);
 });
 
 test("nobody can build a site that isn't theirs", async () => {

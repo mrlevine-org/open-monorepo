@@ -20,14 +20,16 @@ import { createOwnerSite, MAX_SITES, ownsSite, sitesFor } from "./owner-sites.ts
 import { escape, html, text } from "./page.ts";
 import { publishSite, type Published, type SiteStore } from "./publish.ts";
 import { r2Store } from "./r2-store.ts";
+import { isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
 
 // The build container and the store for built sites. worker.ts plugs in the real Sandbox; tests plug in fakes.
-export const builder: { box(env: Env, name: string): BuildBox; store(env: Env): SiteStore } = {
+export const builder: { box(env: Env, name: string): BuildBox; store(env: Env): SiteStore; files(env: Env): SiteFiles } = {
   box: () => {
     throw new Error("No build container here: the Sandbox only runs on Workers.");
   },
   store: (env) => r2Store(env.SITES),
+  files: (env) => r2Store(env.SITES),
 };
 
 export interface Env {
@@ -60,6 +62,10 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
+    // <name>.heyyy.website is that owner's site (#77); www goes to heyyy itself.
+    const site = siteName(url.hostname);
+    if (site && isReserved(site)) return Response.redirect(`https://heyyy.website${url.pathname}${url.search}`, 301);
+    if (site) return serveSite(builder.files(env), site, request);
     if (request.method === "POST") {
       const build = BUILD_PATH.exec(url.pathname);
       if (build) return buildPage(request, env, build[1]);
@@ -183,7 +189,7 @@ ${back}`;
   return `<h1>Built ${escape(result.name)}</h1>
 <p><strong>${plural(result.pages, "page")}, ${plural(result.files.length, "file")}, in ${seconds} seconds.</strong></p>
 <p>From commit <code>${escape(result.commit.slice(0, 7))}</code>.</p>
-${published ? `<p><strong>Stored ${plural(published.files, "file")} as the live version.</strong> Next, heyyy will serve it at ${escape(result.name)}.heyyy.website.</p>` : ""}
+${published ? `<p><strong>Live at <a href="https://${escape(result.name)}.heyyy.website/">${escape(result.name)}.heyyy.website</a></strong> (${plural(published.files, "file")}).</p>` : ""}
 <h2>Built files</h2>
 <ul>
 ${result.files.map((file) => `<li><code>${escape(file.path)}</code> (${file.size.toLocaleString("en-US")} bytes)</li>`).join("\n")}

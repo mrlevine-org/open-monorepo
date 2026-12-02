@@ -1,0 +1,78 @@
+// Serves built sites at <name>.heyyy.website from R2 (#77, ADR 0005). Each visit reads `<name>/live.json`
+// to find the live version, then that version's file. Hugo's pretty URLs map /about/ to about/index.html.
+import { liveKey, parseLive, versionKey } from "./publish.ts";
+
+// Reading built files. The real one is `r2Store`; tests use a fake.
+export interface SiteFiles {
+  getText(key: string): Promise<string | null>;
+  getFile(key: string): Promise<{ body: ReadableStream<Uint8Array>; contentType: string; etag: string } | null>;
+}
+
+const APEX = "heyyy.website";
+const NAME = /^[a-z0-9][a-z0-9-]{1,62}$/;
+const RESERVED = new Set(["www"]);
+
+// "potato.heyyy.website" -> "potato". null for heyyy.website itself, or any address that isn't one site.
+export function siteName(hostname: string): string | null {
+  if (!hostname.endsWith(`.${APEX}`)) return null;
+  const label = hostname.slice(0, -APEX.length - 1);
+  return NAME.test(label) ? label : null;
+}
+
+export function isReserved(name: string): boolean {
+  return RESERVED.has(name);
+}
+
+export async function serveSite(files: SiteFiles, name: string, request: Request): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
+  }
+  const live = parseLive(await files.getText(liveKey(name)));
+  if (!live) return noSite();
+
+  const url = new URL(request.url);
+  let path: string;
+  try {
+    path = decodeURIComponent(url.pathname).replace(/^\/+/, "");
+  } catch {
+    return notFound(files, name, live.version, request);
+  }
+  if (path.split("/").some((part) => part === "..")) return notFound(files, name, live.version, request);
+
+  const key = (p: string) => versionKey(name, live.version, p);
+  const wanted = path === "" || path.endsWith("/") ? `${path}index.html` : path;
+  const file = await files.getFile(key(wanted));
+  if (file) return send(file, 200, request);
+
+  // /about -> /about/ when about/index.html exists, as Hugo's links expect.
+  if (!path.endsWith("/") && (await files.getFile(key(`${path}/index.html`)))) {
+    url.pathname = `${url.pathname}/`;
+    return Response.redirect(url.toString(), 301);
+  }
+  return notFound(files, name, live.version, request);
+}
+
+async function notFound(files: SiteFiles, name: string, version: string, request: Request): Promise<Response> {
+  const page = await files.getFile(versionKey(name, version, "404.html"));
+  if (page) return send(page, 404, request);
+  return new Response("Page not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+}
+
+function noSite(): Response {
+  return new Response("There's no site at this address yet.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+}
+
+function send(file: { body: ReadableStream<Uint8Array>; contentType: string; etag: string }, status: number, request: Request): Response {
+  const html = file.contentType.startsWith("text/html");
+  const headers = {
+    "content-type": file.contentType,
+    etag: file.etag,
+    // Pages update on every build, so browsers check back; other files can be kept a little longer.
+    "cache-control": html ? "public, max-age=0, must-revalidate" : "public, max-age=300",
+    "x-content-type-options": "nosniff",
+  };
+  if (request.headers.get("if-none-match") === file.etag && status === 200) {
+    return new Response(null, { status: 304, headers });
+  }
+  return new Response(request.method === "HEAD" ? null : file.body, { status, headers });
+}

@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import worker, { builder } from "../src/index.ts";
+import { siteName } from "../src/serve.ts";
+import { memoryStore, testEnv } from "./fakes.ts";
+
+const realFiles = builder.files;
+afterEach(() => {
+  builder.files = realFiles;
+});
+
+// potato's live version, as #76 stores it.
+async function potato(extra: Record<string, string> = {}) {
+  const { store } = memoryStore();
+  const put = (path: string, text: string, type: string) => store.put(`potato/v1/${path}`, text, text.length, type);
+  await store.put("potato/live.json", JSON.stringify({ version: "v1", commit: "abc", publishedAt: "", files: 3 }), 0, "application/json");
+  await put("index.html", "<h1>Potato</h1>", "text/html; charset=utf-8");
+  await put("about/index.html", "<h1>About</h1>", "text/html; charset=utf-8");
+  await put("css/site.css", "body{}", "text/css; charset=utf-8");
+  for (const [path, text] of Object.entries(extra)) await put(path, text, "text/html; charset=utf-8");
+  // Ready to swap in an older version, to check old files never leak.
+  await store.put("potato/v0/secret.html", "old", 3, "text/html; charset=utf-8");
+  builder.files = () => store;
+  const env = testEnv();
+  return (path: string, init: RequestInit = {}, host = "potato.heyyy.website") => worker.fetch(new Request(`https://${host}${path}`, init), env);
+}
+
+test("only one-level names under heyyy.website are sites", () => {
+  assert.equal(siteName("potato.heyyy.website"), "potato");
+  assert.equal(siteName("heyyy.website"), null);
+  assert.equal(siteName("a.b.heyyy.website"), null);
+  assert.equal(siteName("potato.heyyy.website.evil.com"), null);
+  assert.equal(siteName("Potato_.heyyy.website"), null);
+});
+
+test("a site's home page comes from its live version", async () => {
+  const visit = await potato();
+  const response = await visit("/");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(await response.text(), "<h1>Potato</h1>");
+});
+
+test("pretty URLs: /about/ is about/index.html, and /about moves to /about/", async () => {
+  const visit = await potato();
+  assert.equal(await (await visit("/about/")).text(), "<h1>About</h1>");
+  const moved = await visit("/about?x=1");
+  assert.equal(moved.status, 301);
+  assert.equal(moved.headers.get("location"), "https://potato.heyyy.website/about/?x=1");
+});
+
+test("files keep their type and can be cached a little", async () => {
+  const visit = await potato();
+  const response = await visit("/css/site.css");
+  assert.equal(response.headers.get("content-type"), "text/css; charset=utf-8");
+  assert.equal(response.headers.get("cache-control"), "public, max-age=300");
+});
+
+test("a missing page uses the site's own 404.html when it has one", async () => {
+  const plain = await potato();
+  assert.equal((await plain("/nope")).status, 404);
+  const themed = await potato({ "404.html": "<h1>Lost?</h1>" });
+  const response = await themed("/nope");
+  assert.equal(response.status, 404);
+  assert.equal(await response.text(), "<h1>Lost?</h1>");
+});
+
+test("only the live version is reachable, and paths can't climb out of it", async () => {
+  const visit = await potato();
+  assert.equal((await visit("/../v0/secret.html")).status, 404);
+  assert.equal((await visit("/%2e%2e/v0/secret.html")).status, 404);
+  assert.equal((await visit("/%E0%A4%A")).status, 404);
+});
+
+test("an address with no site says so", async () => {
+  const visit = await potato();
+  const response = await visit("/", {}, "nobody.heyyy.website");
+  assert.equal(response.status, 404);
+  assert.match(await response.text(), /no site at this address yet/);
+});
+
+test("sites are read-only, and a repeat visit can reuse what the browser has", async () => {
+  const visit = await potato();
+  assert.equal((await visit("/", { method: "POST" })).status, 405);
+  const first = await visit("/");
+  const again = await visit("/", { headers: { "if-none-match": first.headers.get("etag")! } });
+  assert.equal(again.status, 304);
+});
+
+test("www.heyyy.website goes to heyyy itself", async () => {
+  const visit = await potato();
+  const response = await visit("/pricing", {}, "www.heyyy.website");
+  assert.equal(response.status, 301);
+  assert.equal(response.headers.get("location"), "https://heyyy.website/pricing");
+});

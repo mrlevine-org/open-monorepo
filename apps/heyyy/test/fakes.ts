@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { Database, Mailer } from "../src/auth.ts";
 import type { SiteRepos } from "../src/build.ts";
 import type { SiteStore } from "../src/publish.ts";
+import type { SiteFiles } from "../src/serve.ts";
 import type { Env } from "../src/index.ts";
 import type { Artifacts } from "../src/sites.ts";
 
@@ -82,7 +83,12 @@ export function testEnv(parts: Partial<Omit<Env, "ARTIFACTS">> & { ARTIFACTS?: A
 // An R2-shaped store in memory. `failOn` makes uploads of matching keys fail, like a dropped connection.
 export function memoryStore(failOn?: RegExp) {
   const objects = new Map<string, { text: string; contentType: string }>();
-  const store: SiteStore = {
+  const store: SiteStore & SiteFiles = {
+    async getFile(key) {
+      const object = objects.get(key);
+      if (!object) return null;
+      return { body: new Response(object.text).body!, contentType: object.contentType, etag: `"${object.text.length}"` };
+    },
     async put(key, body, _size, contentType) {
       if (failOn?.test(key)) throw new Error(`upload failed: ${key}`);
       const text = typeof body === "string" ? body : await new Response(body).text();
