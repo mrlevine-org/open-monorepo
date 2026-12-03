@@ -4,6 +4,7 @@ import type { BuildBox } from "../src/build.ts";
 import type { Brain, EditBox, ToolCall } from "../src/change.ts";
 import worker, { builder } from "../src/index.ts";
 import { slugify } from "../src/owner-sites.ts";
+import { FIRST_DRAFT } from "../src/quiz.ts";
 import { transport, type Artifacts } from "../src/sites.ts";
 import { memoryStore, streamOf, testEnv, testMailer } from "./fakes.ts";
 
@@ -511,11 +512,18 @@ test("the AI writes each question's options once, from the site's name and earli
   assert.deepEqual(asked[1], { ask: "Who visits it?", earlier: ["Selling potatoes"] });
 });
 
-test("three answers become the brief's About section, and then the request box shows", async () => {
+test("three answers become the brief's About section, then build the site's first draft", async () => {
   fakeBuilder();
   const owner = await signedIn(fakeArtifacts().artifacts);
   await owner.start("Potato");
-  const { pushes, files } = fakeChanger([]);
+  const { pushes, files } = fakeChanger([
+    { calls: [callOf("write_file", { path: "content/_index.md", contents: "---\ntitle: Potato\n---\nPhotos of what I grow, for my neighbours.\n" })] },
+    { calls: [callOf("done", { summary: "Wrote a home page about your garden.", commit: "feat: write the first draft of the home page" })] },
+  ]);
+  // Remember what the AI was shown for the draft.
+  const scripted = builder.brain(owner.env);
+  const shown: string[] = [];
+  builder.brain = () => ({ next: async (messages, tools) => (shown.push(JSON.stringify(messages)), scripted.next(messages, tools)) });
   await owner.get("/sites/potato");
   // Picking an option.
   assert.equal((await answer(owner, "potato", { question: "0", choice: "1" })).headers.get("location"), "/sites/potato");
@@ -525,17 +533,42 @@ test("three answers become the brief's About section, and then the request box s
   const second = await (await owner.get("/sites/potato")).text();
   assert.match(second, /<span class="step">3 of 3<\/span> What should visitors do there\?/);
   assert.equal(pushes.length, 0, "nothing is committed until the last answer");
-  const done = await owner.follow(await answer(owner, "potato", { question: "2", choice: "0" }));
-  const html = await done.text();
-  assert.match(html, /<strong>Done!<\/strong> Thanks! heyyy knows what your site is for now\. Ask for your first change below\./);
-  assert.match(html, /<label for="request">What should change\?<\/label>/);
-  assert.doesNotMatch(html, /class="quiz"/);
-  assert.equal(pushes.length, 1);
+
+  // The last answer opens the first draft's waiting page.
+  const last = await answer(owner, "potato", { question: "2", choice: "0" });
+  assert.match(last.headers.get("location")!, /^\/sites\/potato\/requests\/[0-9a-f-]{36}$/);
+  // Two commits: the brief, then the draft.
+  assert.equal(pushes.length, 2);
   const brief = files.get("/workspace/site/AGENTS.md")!;
   assert.match(brief, /^# Potato\n\n## About\n\n- For: Showing my work or hobby\n- Visitors: Neighbours on my street\n- Visitors should: Get in touch with me\n\n## Rules\n/);
   assert.match(brief, /## How to work here[\s\S]*## Ideas[\s\S]*## Up next/);
-  // Answers aren't requests, so they never count toward a cap.
-  assert.equal((await owner.env.DB.prepare("SELECT COUNT(*) AS n FROM requests").bind().first<{ n: number }>())!.n, 0);
+  // The AI wrote the draft knowing the answers.
+  assert.match(shown[0], /Visitors: Neighbours on my street/);
+  assert.match(files.get("/workspace/site/content/_index.md")!, /for my neighbours/);
+
+  const html = await (await owner.follow(last)).text();
+  assert.match(html, /<strong>Done!<\/strong> Wrote a home page about your garden\./);
+  assert.match(html, /<label for="request">What should change\?<\/label>/);
+  assert.doesNotMatch(html, /class="quiz"/);
+  assert.match(html, /<h2>Recent changes<\/h2>\n<ul>\n<li>Wrote a home page about your garden\./);
+  // Answering made no requests; the draft is the one heyyy made for the owner.
+  const rows = await owner.env.DB.prepare("SELECT request, outcome FROM requests").bind().all<{ request: string; outcome: string }>();
+  assert.deepEqual(rows.results.map((row) => ({ ...row })), [{ request: FIRST_DRAFT, outcome: "done" }]);
+});
+
+test("if the first draft misses, the quiz is still done and the owner can ask", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.start("Potato");
+  fakeChanger([{ calls: [callOf("cannot_do", { reason: "heyyy couldn't tell what to write." })] }]);
+  for (const question of ["0", "1"]) {
+    await owner.get("/sites/potato");
+    await answer(owner, "potato", { question, choice: "0" });
+  }
+  await owner.get("/sites/potato");
+  const html = await (await owner.follow(await answer(owner, "potato", { question: "2", choice: "0" }))).text();
+  assert.match(html, /<strong>heyyy can't do that yet\.<\/strong> heyyy couldn&#39;t tell what to write\./);
+  assert.match(html, /<label for="request">What should change\?<\/label>/);
 });
 
 test("the quiz asks again when nothing is picked, and ignores an old tab's answer", async () => {

@@ -24,7 +24,7 @@ import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
 import { finishRequest, getRequest, result, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
 import { backToSite, clearFlash, readFlash, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
-import { contextFor, MAX_ANSWER, optionsFor, QUESTIONS, quizFor, saveAnswers, saveOptions, writeBrief, type QuizBrain } from "./quiz.ts";
+import { contextFor, FIRST_DRAFT, MAX_ANSWER, optionsFor, QUESTIONS, quizFor, saveAnswers, saveOptions, writeBrief, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
 import { isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
@@ -200,7 +200,8 @@ async function quizBlock(env: Env, owner: Owner, site: { name: string; title: st
   });
 }
 
-// One answer to the start quiz. After the third, the answers are committed as the brief's About section.
+// One answer to the start quiz. After the third, the answers are committed as the brief's About section, then
+// they build the site's first draft.
 async function answerQuiz(request: Request, env: Env, name: string): Promise<Response> {
   const owner = await ownerFor(env.DB, request);
   if (!owner) return toHome();
@@ -224,7 +225,8 @@ async function answerQuiz(request: Request, env: Env, name: string): Promise<Res
     return backToSite(name, { kind: "error", text: "heyyy couldn't save your answers just now. Please send the last one again." });
   }
   await saveAnswers(env.DB, name, answers, Date.now());
-  return backToSite(name, { kind: "done", text: "Thanks! heyyy knows what your site is for now. Ask for your first change below." });
+  // The answers build the first draft (#170): the owner watches the steps tick and lands on a site that says what it's for.
+  return startInBackground(env, name, owner.id, FIRST_DRAFT);
 }
 
 // The banner for a finished request of this owner's, on this site; nothing for anyone else's.
@@ -245,8 +247,13 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   const asked = String((await request.formData()).get("request") ?? "").replace(/\s+/g, " ").trim();
   if (!asked) return backToSite(name, { kind: "error", text: "Say what you'd like to change." });
   if (asked.length > MAX_REQUEST) return backToSite(name, { kind: "error", text: `Keep the request to ${MAX_REQUEST} characters or fewer.` });
-  // The work runs in the background (#162), so closing the tab doesn't stop a change halfway.
-  const id = await startRequest(env.DB, name, owner.id, asked);
+  return startInBackground(env, name, owner.id, asked);
+}
+
+// Starts a request and opens its waiting page. The work runs in the background (#162), so closing the tab
+// doesn't stop a change halfway.
+async function startInBackground(env: Env, name: string, ownerId: string, asked: string): Promise<Response> {
+  const id = await startRequest(env.DB, name, ownerId, asked);
   try {
     await env.REQUESTS.create({ id, params: { id } });
   } catch (error) {
