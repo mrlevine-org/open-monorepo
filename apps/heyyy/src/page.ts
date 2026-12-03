@@ -41,10 +41,37 @@ const STYLE = `
   [role="alert"] { background: var(--card); border-left: 6px solid var(--coral); border-radius: 0.75rem; padding: 0.9rem 1rem; }
   code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); padding: 0.75rem; border-radius: 0.75rem; }
+  .top form { margin: 0; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .banner { background: var(--card); border-left: 6px solid var(--coral); border-radius: 0.75rem; padding: 0.9rem 1rem 0.1rem; margin: 0 0 1.25rem; }
+  .banner form { margin: 0 0 0.9rem; }
+  .preview iframe { display: block; width: 100%; height: 20rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--card); }
+  .preview p { margin: 0.5rem 0 1.25rem; }
+  .ask button { width: 100%; }
+  .ask { margin-bottom: 1.5rem; }
+  .sites { list-style: none; padding: 0; }
+  main.wide { max-width: 72rem; }
+  .top.wide { max-width: 72rem; }
   @media (min-width: 48rem) { body { font-size: 1.1875rem; } h1 { font-size: 2.5rem; } }
+  @media (min-width: 64rem) {
+    .site { display: grid; grid-template-columns: 3fr 2fr; gap: 2rem; align-items: start; }
+    .site .preview { grid-column: 1; grid-row: 1; }
+    .site .ask { grid-column: 2; grid-row: 1; }
+    .preview iframe { height: 36rem; }
+  }
 `;
 
-export function html(title: string, main: string, status = 200): Response {
+export interface PageOptions {
+  // Signed-in pages get Sign out in the header.
+  signedIn?: boolean;
+  // The site page uses the full width on a laptop, with the preview beside the request box.
+  wide?: boolean;
+  headers?: Record<string, string>;
+}
+
+export function html(title: string, main: string, status = 200, options: PageOptions = {}): Response {
+  const wide = options.wide ? " wide" : "";
+  const signOut = options.signedIn ? `<form method="post" action="/auth/sign-out"><button type="submit" class="quiet">Sign out</button></form>` : "";
   const page = `<!doctype html>
 <html lang="en">
 <head>
@@ -55,12 +82,12 @@ export function html(title: string, main: string, status = 200): Response {
 <style>${STYLE}</style>
 </head>
 <body>
-<header class="top"><a class="wordmark" href="/">heyyy</a></header>
-<main>
+<header class="top${wide}"><a class="wordmark" href="/">heyyy</a>${signOut}</header>
+<main${wide ? ` class="wide"` : ""}>
 ${main}
 </main>
 </body>
 </html>
 `;
-  return new Response(page, { status, headers: { "content-type": "text/html; charset=utf-8" } });
+  return new Response(page, { status, headers: { "content-type": "text/html; charset=utf-8", ...options.headers } });
 }

@@ -15,11 +15,12 @@ import type { Owner } from "./auth.ts";
 import type { Sandbox } from "@cloudflare/sandbox";
 import { workersBrain, type Ai } from "./ai.ts";
 import { buildSite, type BuildBox, type BuildResult, type SiteRepos } from "./build.ts";
-import { checkSite, type CheckResult } from "./check.ts";
+import { checkSite } from "./check.ts";
 import { makeChange, MAX_REQUEST, type Brain, type ChangeResult, type EditBox } from "./change.ts";
 import { createOwnerSite, MAX_SITES, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
-import { publishSite, type Published, type SiteStore } from "./publish.ts";
+import { publishSite, type SiteStore } from "./publish.ts";
+import { backToSite, clearFlash, readFlash, sitePage, sitePicker } from "./site-page.ts";
 import { r2Store } from "./r2-store.ts";
 import { isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
@@ -46,8 +47,9 @@ export interface Env {
   SITES: R2Bucket;
 }
 
-const BUILD_PATH = /^\/sites\/([a-z0-9-]+)\/build$/;
+const SITE_PATH = /^\/sites\/([a-z0-9-]+)$/;
 const CHANGE_PATH = /^\/sites\/([a-z0-9-]+)\/change$/;
+const PUBLISH_PATH = /^\/sites\/([a-z0-9-]+)\/publish$/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -62,10 +64,10 @@ export default {
     if (site && isReserved(site)) return Response.redirect(`https://heyyy.website${url.pathname}${url.search}`, 301);
     if (site) return serveSite(builder.files(env), site, request);
     if (request.method === "POST") {
-      const build = BUILD_PATH.exec(url.pathname);
-      if (build) return buildPage(request, env, build[1]);
       const change = CHANGE_PATH.exec(url.pathname);
-      if (change) return changePage(request, env, change[1]);
+      if (change) return changeSite(request, env, change[1]);
+      const publish = PUBLISH_PATH.exec(url.pathname);
+      if (publish) return republish(request, env, publish[1]);
       switch (url.pathname) {
         case "/sites":
           return newSite(request, env);
@@ -80,6 +82,8 @@ export default {
       }
     }
     if (request.method !== "GET") return text("Method not allowed", 405);
+    const page = SITE_PATH.exec(url.pathname);
+    if (page) return showSite(request, env, page[1]);
     switch (url.pathname) {
       case "/":
         return home(request, env);
@@ -91,9 +95,11 @@ export default {
   },
 };
 
+const toHome = () => new Response(null, { status: 303, headers: { location: "/" } });
+
 async function home(request: Request, env: Env): Promise<Response> {
   const owner = await ownerFor(env.DB, request);
-  if (owner) return dashboard(env, owner);
+  if (owner) return sitesHome(env, owner);
   return html(
     "heyyy",
     `<h1>Hey! Let's make your website.</h1>
@@ -102,62 +108,92 @@ ${emailForm()}`,
   );
 }
 
-async function dashboard(env: Env, owner: Owner, message = "", status = 200): Promise<Response> {
+// Signed in: straight to the one site, a choice of several, or a box to name the first (heyyy ADR 0010).
+async function sitesHome(env: Env, owner: Owner, message = "", status = 200): Promise<Response> {
   const sites = await sitesFor(env.DB, owner);
-  const list = sites.length
-    ? `<ul>
-${sites
-  .map(
-    (site) => `<li><strong>${escape(site.title)}</strong> (${escape(site.name)})
-<form method="post" action="/sites/${escape(site.name)}/build"><button type="submit" aria-label="Build ${escape(site.title)}">Build</button></form>
-<form method="post" action="/sites/${escape(site.name)}/change">
-<label for="request-${escape(site.name)}">What should change on ${escape(site.title)}?</label>
-<input id="request-${escape(site.name)}" name="request" type="text" maxlength="${MAX_REQUEST}" required placeholder="Change the title to Hello">
-<button type="submit">Ask heyyy</button>
-</form></li>`,
-  )
-  .join("\n")}
-</ul>`
-    : `<p>You don't have a site yet. Name it, and heyyy will make it.</p>`;
+  if (sites.length === 1 && !message) return new Response(null, { status: 303, headers: { location: `/sites/${sites[0].name}` } });
+  const alert = message ? `<p role="alert"><strong>${escape(message)}</strong></p>\n` : "";
   const form =
     sites.length < MAX_SITES
       ? `<form method="post" action="/sites">
-<label for="title">Site name</label>
+<label for="title">${sites.length ? "Make another site" : "What's your site called?"}</label>
 <input id="title" name="title" type="text" maxlength="80" required placeholder="Grandma's Bakery">
-<button type="submit">Create my site</button>
+<button type="submit">${sites.length ? "Make it" : "Make my site"}</button>
 </form>`
-      : `<p>You have ${MAX_SITES} sites, the most for now.</p>`;
-  const alert = message ? `<p role="alert"><strong>${escape(message)}</strong></p>\n` : "";
-  return html(
-    sites.length ? "Your sites" : "heyyy",
-    `<h1>${sites.length ? "Your sites" : "Welcome to heyyy"}</h1>
-${alert}<p>Signed in as <strong>${escape(owner.email)}</strong>.</p>
-${list}
-${form}
-<form method="post" action="/auth/sign-out"><button type="submit" class="quiet">Sign out</button></form>`,
-    status,
-  );
+      : "";
+  if (sites.length === 0) {
+    return html(
+      "Welcome to heyyy",
+      `<h1>Welcome! Let's make your site.</h1>
+${alert}<p>Give it a name. You can change anything about it later, just by asking.</p>
+${form}`,
+      status,
+      { signedIn: true },
+    );
+  }
+  return html("Your sites", `${sitePicker(sites)}\n${alert}${form}`, status, { signedIn: true });
 }
 
 async function newSite(request: Request, env: Env): Promise<Response> {
   const owner = await ownerFor(env.DB, request);
-  if (!owner) return new Response(null, { status: 303, headers: { location: "/" } });
+  if (!owner) return toHome();
   const title = String((await request.formData()).get("title") ?? "");
   const result = await createOwnerSite(env.DB, env.ARTIFACTS, owner, title);
-  if (!result.ok) return dashboard(env, owner, result.reason, 400);
-  return new Response(null, { status: 303, headers: { location: "/" } });
+  if (!result.ok) return sitesHome(env, owner, result.reason, 400);
+  // Publish the starting site straight away, so its page has something to preview.
+  const live = await publish(env, result.site.name);
+  return backToSite(
+    result.site.name,
+    live ? { kind: "done", text: "Your site is ready. Ask for your first change below." } : { kind: "notlive", text: "heyyy made your site but couldn't put it online yet." },
+  );
 }
 
-// Builds one of the owner's sites and stores the result as its live version (#75, #76). Serving comes in #77.
-async function buildPage(request: Request, env: Env, name: string): Promise<Response> {
+async function showSite(request: Request, env: Env, name: string): Promise<Response> {
   const owner = await ownerFor(env.DB, request);
-  if (!owner) return new Response(null, { status: 303, headers: { location: "/" } });
-  if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
-  return buildAndPublish(env, name);
+  if (!owner) return toHome();
+  const sites = await sitesFor(env.DB, owner);
+  const site = sites.find((s) => s.name === name);
+  if (!site) return text("Not found", 404);
+  const flash = readFlash(request);
+  return html(site.title, sitePage(site, flash, sites.length), 200, {
+    signedIn: true,
+    wide: true,
+    headers: flash ? { "set-cookie": clearFlash(name) } : {},
+  });
 }
 
-// `saved` is what a change just did, so a failed build still says it is saved (#139).
-async function buildAndPublish(env: Env, name: string, saved = ""): Promise<Response> {
+// Answers one request for an owner's site: the AI changes the files, then the site goes live (#130, #131).
+async function changeSite(request: Request, env: Env, name: string): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (!owner) return toHome();
+  if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
+  const asked = String((await request.formData()).get("request") ?? "").replace(/\s+/g, " ").trim();
+  if (!asked) return backToSite(name, { kind: "error", text: "Say what you'd like to change." });
+  if (asked.length > MAX_REQUEST) return backToSite(name, { kind: "error", text: `Keep the request to ${MAX_REQUEST} characters or fewer.` });
+  let result: ChangeResult;
+  try {
+    result = await makeChange(env.ARTIFACTS, builder.editor(env, name), builder.brain(env), name, asked);
+  } catch (error) {
+    console.error("Change crashed", name, error);
+    result = { ok: false, name, kind: "error", reason: "heyyy couldn't start on that. Please try again in a minute." };
+  }
+  if (!result.ok) return backToSite(name, { kind: result.kind, text: result.reason });
+  console.log("Change committed", name, result.commit, result.files.join(", "));
+  const live = await publish(env, name);
+  return backToSite(name, live ? { kind: "done", text: result.summary } : { kind: "notlive", text: result.summary });
+}
+
+// Try again, when a saved change didn't go live.
+async function republish(request: Request, env: Env, name: string): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (!owner) return toHome();
+  if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
+  const live = await publish(env, name);
+  return backToSite(name, live ? { kind: "done", text: "Your site is up to date." } : { kind: "notlive", text: "heyyy still couldn't put it online. Please try again in a few minutes." });
+}
+
+// Builds what's committed and makes it the live version (#75, #76). Details go to the logs, not the owner.
+async function publish(env: Env, name: string): Promise<boolean> {
   const box = builder.box(env, name);
   let result: BuildResult;
   try {
@@ -166,101 +202,28 @@ async function buildAndPublish(env: Env, name: string, saved = ""): Promise<Resp
     if (!result.ok && result.log.includes("StaleProcessHandleError")) result = await buildSite(env.ARTIFACTS, box, name);
   } catch (error) {
     console.error("Build crashed", name, error);
-    result = { ok: false, name, reason: "heyyy couldn't start the build. Please try again in a minute.", log: "" };
+    return false;
   }
-  if (!result.ok) return html(`Build failed: ${name}`, buildReport(result, undefined, saved), 502);
-  // Reported here, not enforced: a change is checked before it's committed (change.ts, #131), and a build
-  // only publishes what's already committed.
-  let check: CheckResult;
+  if (!result.ok) {
+    console.error("Build failed", name, result.reason, result.log);
+    return false;
+  }
+  // Logged, not enforced: a change is checked before it's committed (change.ts, #131).
   try {
-    check = await checkSite(box, name);
+    const check = await checkSite(box, name);
+    if (!check.ok) console.error("Check failed", name, check.log);
+    else console.log("Check", name, `${check.checked}/${check.pages} pages`, check.violations.length ? JSON.stringify(check.violations) : "all pass");
   } catch (error) {
     console.error("Check crashed", name, error);
-    check = { ok: false, reason: "heyyy couldn't run the accessibility check.", log: String(error) };
   }
-  if (!check.ok) console.error("Check failed", name, check.log);
-  let published: Published;
   try {
-    published = await publishSite(builder.store(env), box, name, result.commit, result.files);
+    const published = await publishSite(builder.store(env), box, name, result.commit, result.files);
+    console.log("Published", name, result.commit, `${published.files} files`, `${result.ms} ms`);
+    return true;
   } catch (error) {
     console.error("Publish failed", name, error);
-    const failed: BuildResult = { ok: false, name, reason: "heyyy built the site but couldn't store it. The last stored version is unchanged.", log: String(error) };
-    return html(`Build failed: ${name}`, buildReport(failed, undefined, saved), 502);
+    return false;
   }
-  return html(`Built ${name}`, buildReport(result, published, saved, check));
-}
-
-// Answers one request for an owner's site: the AI changes the files, then the site is rebuilt and goes live (#130).
-async function changePage(request: Request, env: Env, name: string): Promise<Response> {
-  const owner = await ownerFor(env.DB, request);
-  if (!owner) return new Response(null, { status: 303, headers: { location: "/" } });
-  if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
-  const asked = String((await request.formData()).get("request") ?? "").replace(/\s+/g, " ").trim();
-  if (!asked) return dashboard(env, owner, "Say what you'd like to change.", 400);
-  if (asked.length > MAX_REQUEST) return dashboard(env, owner, `Keep the request to ${MAX_REQUEST} characters or fewer.`, 400);
-  let result: ChangeResult;
-  try {
-    result = await makeChange(env.ARTIFACTS, builder.editor(env, name), builder.brain(env), name, asked);
-  } catch (error) {
-    console.error("Change crashed", name, error);
-    result = { ok: false, name, kind: "error", reason: "heyyy couldn't start on that. Please try again in a minute." };
-  }
-  if (!result.ok) {
-    const title = result.kind === "miss" ? "heyyy can't do that yet" : "That didn't work";
-    return html(
-      title,
-      `<h1>${title}</h1>
-<p role="alert"><strong>${escape(result.reason)}</strong></p>
-<p>Nothing on your site changed.</p>
-<p><a href="/">Back to your sites</a></p>`,
-      result.kind === "miss" ? 200 : 502,
-    );
-  }
-  return buildAndPublish(env, name, result.summary);
-}
-
-function buildReport(result: BuildResult, published?: Published, saved = "", check?: CheckResult): string {
-  const back = `<p><a href="/">Back to your sites</a></p>`;
-  if (!result.ok) {
-    console.error("Build failed", result.name, result.log);
-    return `<h1>Build failed</h1>
-${saved ? `<p>Your change is saved: ${escape(saved)} Go back and press Build to publish it.</p>\n` : ""}<p role="alert"><strong>${escape(result.reason)}</strong></p>
-${result.log ? `<details><summary>Details</summary><pre>${escape(result.log)}</pre></details>` : ""}
-${back}`;
-  }
-  const seconds = (result.ms / 1000).toFixed(1);
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  return `<h1>Built ${escape(result.name)}</h1>
-${saved ? `<p><strong>${escape(saved)}</strong></p>\n` : ""}<p><strong>${plural(result.pages, "page")}, ${plural(result.files.length, "file")}, in ${seconds} seconds.</strong></p>
-<p>From commit <code>${escape(result.commit.slice(0, 7))}</code>.</p>
-${published ? `<p><strong>Live at <a href="https://${escape(result.name)}.heyyy.website/">${escape(result.name)}.heyyy.website</a></strong> (${plural(published.files, "file")}).</p>` : ""}
-${check ? accessibilityReport(check) : ""}<h2>Built files</h2>
-<ul>
-${result.files.map((file) => `<li><code>${escape(file.path)}</code> (${file.size.toLocaleString("en-US")} bytes)</li>`).join("\n")}
-</ul>
-${back}`;
-}
-
-// What the accessibility check found, in words an owner can act on.
-function accessibilityReport(check: CheckResult): string {
-  const heading = "<h2>Accessibility (WCAG 2.1 AA)</h2>";
-  if (!check.ok) return `${heading}
-<p><strong>${escape(check.reason)}</strong></p>
-`;
-  const pages = `${check.checked} ${check.checked === 1 ? "page" : "pages"}`;
-  const skipped = check.checked < check.pages ? ` (the first ${check.checked} of ${check.pages})` : "";
-  if (check.violations.length === 0) return `${heading}
-<p><strong>All ${pages} pass${skipped}.</strong></p>
-`;
-  const items = check.violations
-    .map((v) => `<li><strong>${escape(v.help)}</strong> on <code>${escape(v.page)}</code>${v.nodes > 1 ? ` (${v.nodes} places)` : ""}${v.example ? `, at <code>${escape(v.example)}</code>` : ""}</li>`)
-    .join("\n");
-  return `${heading}
-<p><strong>${check.violations.length} ${check.violations.length === 1 ? "problem" : "problems"} on ${pages}${skipped}:</strong></p>
-<ul>
-${items}
-</ul>
-`;
 }
 
 function emailForm(value = ""): string {

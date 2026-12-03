@@ -45,7 +45,7 @@ test("signing in: email, link, confirm button, then signed in", async () => {
   assert.match(confirmed.headers.get("set-cookie") ?? "", /HttpOnly; Secure; SameSite=Lax/);
 
   const home = await call("/", { headers: { cookie: `heyyy_session=${session}` } });
-  assert.match(await home.text(), /Signed in as <strong>owner@example.com<\/strong>/);
+  assert.match(await home.text(), /<h1>Welcome! Let's make your site\.<\/h1>/);
 });
 
 test("a sign-in link works only once", async () => {
@@ -79,7 +79,7 @@ test("signing out ends the session", async () => {
   const out = await post("/auth/sign-out", {}, cookie);
   assert.equal(out.status, 303);
   assert.match(out.headers.get("set-cookie") ?? "", /Max-Age=0/);
-  assert.doesNotMatch(await (await call("/", { headers: { cookie } })).text(), /Signed in as/);
+  assert.doesNotMatch(await (await call("/", { headers: { cookie } })).text(), /Welcome! Let's make your site/);
 });
 
 test("the same email signs in to the same owner every time", async () => {

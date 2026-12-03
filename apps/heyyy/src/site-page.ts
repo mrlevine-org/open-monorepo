@@ -1,0 +1,90 @@
+// What an owner sees (heyyy ADR 0010): their site page, and the banner that says how a request went.
+// No plumbing here: builds, commits and check reports go to the logs.
+import { cookie } from "./auth.ts";
+import { MAX_REQUEST } from "./change.ts";
+import type { Site } from "./owner-sites.ts";
+import { escape } from "./page.ts";
+
+// How the last request went, shown once on the site page after a redirect.
+export type Flash =
+  | { kind: "done"; text: string }
+  | { kind: "miss"; text: string }
+  | { kind: "error"; text: string }
+  | { kind: "notlive"; text: string };
+
+const FLASH_COOKIE = "heyyy_flash";
+const KINDS = new Set(["done", "miss", "error", "notlive"]);
+
+export function siteUrl(name: string): string {
+  return `https://${name}.heyyy.website/`;
+}
+
+// A 303 back to the site page, carrying how it went. The cookie only reaches that site's page, for two minutes.
+export function backToSite(name: string, flash: Flash): Response {
+  const value = encodeURIComponent(JSON.stringify(flash));
+  return new Response(null, {
+    status: 303,
+    headers: { location: `/sites/${name}`, "set-cookie": `${FLASH_COOKIE}=${value}; Path=/sites/${name}; HttpOnly; Secure; SameSite=Lax; Max-Age=120` },
+  });
+}
+
+export function readFlash(request: Request): Flash | null {
+  const raw = cookie(request, FLASH_COOKIE);
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(decodeURIComponent(raw)) as { kind?: unknown; text?: unknown };
+    if (typeof value.kind !== "string" || !KINDS.has(value.kind) || typeof value.text !== "string") return null;
+    return { kind: value.kind, text: value.text.slice(0, 500) } as Flash;
+  } catch {
+    return null;
+  }
+}
+
+export function clearFlash(name: string): string {
+  return `${FLASH_COOKIE}=; Path=/sites/${name}; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+}
+
+function banner(site: Site, flash: Flash | null): string {
+  if (!flash) return "";
+  const live = `<a href="${siteUrl(site.name)}" target="_blank" rel="noopener">See it live<span class="visually-hidden"> (opens in a new tab)</span></a>`;
+  switch (flash.kind) {
+    case "done":
+      return `<div class="banner" role="status"><p><strong>Done!</strong> ${escape(flash.text)}</p><p>${live}</p></div>`;
+    case "miss":
+      return `<div class="banner" role="alert"><p><strong>heyyy can't do that yet.</strong> ${escape(flash.text)}</p><p>Nothing on your site changed.</p></div>`;
+    case "error":
+      return `<div class="banner" role="alert"><p><strong>That didn't work.</strong> ${escape(flash.text)}</p></div>`;
+    case "notlive":
+      return `<div class="banner" role="alert"><p><strong>Your change is saved, but it isn't live yet.</strong> ${escape(flash.text)}</p>
+<form method="post" action="/sites/${escape(site.name)}/publish"><button type="submit">Try again</button></form></div>`;
+  }
+}
+
+// The site page: one box to ask for a change, then the site itself. The box comes first so a phone shows it
+// without scrolling; on a laptop the preview sits on the left (page.ts).
+export function sitePage(site: Site, flash: Flash | null, siteCount: number): string {
+  const others = siteCount > 1 ? `<p><a href="/">All your sites</a></p>\n` : "";
+  return `<h1>${escape(site.title)}</h1>
+${banner(site, flash)}
+<div class="site">
+<form method="post" action="/sites/${escape(site.name)}/change" class="ask">
+<label for="request">What should change?</label>
+<input id="request" name="request" type="text" maxlength="${MAX_REQUEST}" required placeholder="Add our opening hours" autocomplete="off">
+<button type="submit">Ask heyyy</button>
+<p class="muted">It takes about a minute. heyyy checks that everyone can read the change before it goes live.</p>
+</form>
+<div class="preview">
+<iframe src="${siteUrl(site.name)}" title="Preview of ${escape(site.title)}" loading="lazy"></iframe>
+<p><a href="${siteUrl(site.name)}" target="_blank" rel="noopener">${escape(site.name)}.heyyy.website<span class="visually-hidden"> (opens in a new tab)</span></a></p>
+</div>
+</div>
+${others}`;
+}
+
+// Owners with two or more sites pick one.
+export function sitePicker(sites: Site[]): string {
+  return `<h1>Your sites</h1>
+<ul class="sites">
+${sites.map((site) => `<li class="card"><a href="/sites/${escape(site.name)}"><strong>${escape(site.title)}</strong></a><br><span class="muted">${escape(site.name)}.heyyy.website</span></li>`).join("\n")}
+</ul>`;
+}
