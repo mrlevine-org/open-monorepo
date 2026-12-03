@@ -55,6 +55,12 @@ const STYLE = `
   .history li { padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
   .history .muted { display: block; font-size: 0.9rem; }
   .sites { list-style: none; padding: 0; }
+  .steps { list-style: none; padding: 0; margin: 1.5rem 0; }
+  .steps li { display: flex; gap: 0.75rem; align-items: baseline; padding: 0.6rem 0; font-size: 1.2rem; }
+  .steps .mark { width: 1.5rem; text-align: center; color: var(--coral); font-weight: 800; }
+  .steps .now { font-weight: 700; }
+  .steps .next { color: var(--muted); }
+  .steps .next .mark { color: var(--muted); }
   main.wide { max-width: 72rem; }
   .top.wide { max-width: 72rem; }
   @media (min-width: 48rem) { body { font-size: 1.1875rem; } h1 { font-size: 2.5rem; } }

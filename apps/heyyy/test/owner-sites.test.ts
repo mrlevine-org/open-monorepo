@@ -287,7 +287,13 @@ test("the waiting page shows the current step, and its JSON says when to move on
   assert.equal(html.match(/<h1>/g)?.length, 1);
   assert.match(html, /<h1>Working on it<\/h1>/);
   assert.match(html, /You asked: “Add our hours”/);
-  assert.match(html, /<p class="banner" role="status" aria-live="polite"><strong id="step">Checking everyone can read it…<\/strong><\/p>/);
+  // All four steps, in order: two done, one now, one next, each saying its state to a screen reader.
+  assert.match(
+    html,
+    /<ol class="steps" id="steps">\n<li data-step="reading" class="done"><span class="mark" aria-hidden="true">✓<\/span> Reading your site<span class="state visually-hidden">, done<\/span><\/li>\n<li data-step="changing" class="done">.*Making the change.*, done.*<\/li>\n<li data-step="checking" class="now" aria-current="step"><span class="mark" aria-hidden="true">●<\/span> Checking everyone can read it<span class="state visually-hidden">, happening now<\/span><\/li>\n<li data-step="publishing" class="next"><span class="mark" aria-hidden="true">○<\/span> Putting it live<span class="state visually-hidden"><\/span><\/li>\n<\/ol>/,
+  );
+  // The current step is announced once, from a live region.
+  assert.match(html, /<p class="visually-hidden" role="status" aria-live="polite" id="step">Checking everyone can read it…<\/p>/);
   assert.match(html, /<noscript><meta http-equiv="refresh" content="5"><\/noscript>/);
   const running = await (await owner.get(`/sites/potato/requests/${id}.json`)).json();
   assert.deepEqual(running, { finished: false, step: "checking", label: "Checking everyone can read it", next: `/sites/potato?request=${id}` });

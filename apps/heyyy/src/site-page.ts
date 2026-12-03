@@ -122,25 +122,62 @@ export function waitingBody(row: RequestRow, next: string): string {
   const json = `/sites/${escape(row.site_name)}/requests/${escape(row.id)}.json`;
   return `<h1>Working on it</h1>
 <p class="muted">You asked: “${escape(row.request)}”</p>
-<p class="banner" role="status" aria-live="polite"><strong id="step">${escape(label)}…</strong></p>
+<ol class="steps" id="steps">
+${STEPS.map((step) => stepItem(step, row.step)).join("\n")}
+</ol>
+<p class="visually-hidden" role="status" aria-live="polite" id="step">${escape(label)}…</p>
 <p>This takes about a minute. You can close this page; heyyy keeps going, and your site page will show how it went.</p>
 <p><a href="${escape(next)}">Back to your site</a></p>
 <noscript><meta http-equiv="refresh" content="5"></noscript>
 <script>
 (async () => {
-  const step = document.getElementById("step");
+  const order = ${JSON.stringify(STEPS)};
+  const marks = ${JSON.stringify(MARKS)};
+  const status = document.getElementById("step");
+  const show = (current) => {
+    const at = order.indexOf(current);
+    for (const item of document.querySelectorAll("#steps li")) {
+      const i = order.indexOf(item.dataset.step);
+      const state = i < at ? "done" : i === at ? "now" : "next";
+      if (item.className === state) continue;
+      item.className = state;
+      item.querySelector(".mark").textContent = marks[state].mark;
+      item.querySelector(".state").textContent = marks[state].said;
+      if (state === "now") item.setAttribute("aria-current", "step");
+      else item.removeAttribute("aria-current");
+    }
+  };
   for (;;) {
     await new Promise((wait) => setTimeout(wait, 2000));
     try {
       const now = await (await fetch(${JSON.stringify(json)}, { cache: "no-store" })).json();
       if (now.finished) return location.replace(now.next);
-      if (step.textContent !== now.label + "…") step.textContent = now.label + "…";
+      show(now.step);
+      // Announced once per step, not on every check.
+      if (status.textContent !== now.label + "…") status.textContent = now.label + "…";
     } catch {
       // A dropped connection: try again on the next tick.
     }
   }
 })();
 </script>`;
+}
+
+const STEPS = ["reading", "changing", "checking", "publishing"] as const;
+
+// What each state looks like, and what a screen reader hears after the step's name.
+const MARKS = {
+  done: { mark: "✓", said: ", done" },
+  now: { mark: "●", said: ", happening now" },
+  next: { mark: "○", said: "" },
+};
+
+function stepItem(step: (typeof STEPS)[number], current: Step): string {
+  const at = STEPS.indexOf(current as (typeof STEPS)[number]);
+  const i = STEPS.indexOf(step);
+  const state = current === "finished" || i < at ? "done" : i === at ? "now" : "next";
+  const mark = MARKS[state];
+  return `<li data-step="${step}" class="${state}"${state === "now" ? ` aria-current="step"` : ""}><span class="mark" aria-hidden="true">${mark.mark}</span> ${STEP_LABELS[step]}<span class="state visually-hidden">${mark.said}</span></li>`;
 }
 
 // Owners with two or more sites pick one.
