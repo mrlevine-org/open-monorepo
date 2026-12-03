@@ -17,6 +17,7 @@ import { workersBrain, type Ai } from "./ai.ts";
 import { buildSite, type BuildBox, type BuildResult, type SiteRepos } from "./build.ts";
 import { checkSite } from "./check.ts";
 import { makeChange, MAX_REQUEST, type Brain, type ChangeResult, type EditBox } from "./change.ts";
+import { recentChanges, recordChange } from "./history.ts";
 import { createOwnerSite, MAX_SITES, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
@@ -155,7 +156,7 @@ async function showSite(request: Request, env: Env, name: string): Promise<Respo
   const site = sites.find((s) => s.name === name);
   if (!site) return text("Not found", 404);
   const flash = readFlash(request);
-  return html(site.title, sitePage(site, flash, sites.length), 200, {
+  return html(site.title, sitePage(site, flash, sites.length, await recentChanges(env.DB, name)), 200, {
     signedIn: true,
     wide: true,
     headers: flash ? { "set-cookie": clearFlash(name) } : {},
@@ -179,6 +180,12 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   }
   if (!result.ok) return backToSite(name, { kind: result.kind, text: result.reason });
   console.log("Change committed", name, result.commit, result.files.join(", "));
+  // The change is in the repo now, so it's history even if it doesn't go live this time.
+  try {
+    await recordChange(env.DB, name, asked, result.summary, result.commit);
+  } catch (error) {
+    console.error("Couldn't record change", name, error);
+  }
   const live = await publish(env, name);
   return backToSite(name, live ? { kind: "done", text: result.summary } : { kind: "notlive", text: result.summary });
 }

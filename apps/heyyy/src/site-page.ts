@@ -2,6 +2,7 @@
 // No plumbing here: builds, commits and check reports go to the logs.
 import { cookie } from "./auth.ts";
 import { MAX_REQUEST } from "./change.ts";
+import { ago, type ChangeRecord } from "./history.ts";
 import type { Site } from "./owner-sites.ts";
 import { escape } from "./page.ts";
 
@@ -62,7 +63,7 @@ function banner(site: Site, flash: Flash | null): string {
 
 // The site page: one box to ask for a change, then the site itself. The box comes first so a phone shows it
 // without scrolling; on a laptop the preview sits on the left (page.ts).
-export function sitePage(site: Site, flash: Flash | null, siteCount: number): string {
+export function sitePage(site: Site, flash: Flash | null, siteCount: number, changes: ChangeRecord[] = [], now = Date.now()): string {
   const others = siteCount > 1 ? `<p><a href="/">All your sites</a></p>\n` : "";
   return `<h1>${escape(site.title)}</h1>
 ${banner(site, flash)}
@@ -76,8 +77,19 @@ ${banner(site, flash)}
 <iframe src="${siteUrl(site.name)}" title="Preview of ${escape(site.title)}" loading="lazy"></iframe>
 <p><a href="${siteUrl(site.name)}" target="_blank" rel="noopener">${escape(site.name)}.heyyy.website<span class="visually-hidden"> (opens in a new tab)</span></a></p>
 </div>
+${history(changes, now)}
 </div>
 ${others}`;
+}
+
+function history(changes: ChangeRecord[], now: number): string {
+  if (changes.length === 0) return "";
+  return `<div class="history">
+<h2>Recent changes</h2>
+<ul>
+${changes.map((change) => `<li>${escape(change.summary)} <span class="muted">${ago(change.created_at, now)}</span></li>`).join("\n")}
+</ul>
+</div>`;
 }
 
 // Owners with two or more sites pick one.

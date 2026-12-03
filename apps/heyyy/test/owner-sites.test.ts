@@ -323,8 +323,31 @@ test("a banner cookie that's been tampered with is ignored", async () => {
   await owner.create("Potato");
   for (const bad of ["heyyy_flash=not-json", `heyyy_flash=${encodeURIComponent(JSON.stringify({ kind: "evil", text: "<script>" }))}`]) {
     const html = await (await owner.get("/sites/potato", bad)).text();
-    assert.doesNotMatch(html, /class="banner"|<script>/);
+    assert.doesNotMatch(html, /class="banner"|<script>|&#60;script&#62;/);
   }
   const escaped = await (await owner.get("/sites/potato", `heyyy_flash=${encodeURIComponent(JSON.stringify({ kind: "done", text: "<b>hi</b>" }))}`)).text();
   assert.match(escaped, /&#60;b&#62;hi&#60;\/b&#62;/);
+});
+
+test("each change is listed under Recent changes, newest first", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  for (const summary of ["Changed the title to Hello.", "Made the welcome text grey."]) {
+    fakeChanger([{ calls: [callOf("write_file", { path: "content/_index.md", contents: summary })] }, { calls: [callOf("done", { summary })] }]);
+    await owner.ask("potato", "do it");
+  }
+  const html = await (await owner.get("/sites/potato")).text();
+  assert.match(html, /<h2>Recent changes<\/h2>\n<ul>\n<li>Made the welcome text grey\. <span class="muted">just now<\/span><\/li>\n<li>Changed the title to Hello\. <span class="muted">just now<\/span><\/li>/);
+  const rows = await owner.env.DB.prepare("SELECT request, commit_sha FROM changes").bind().all<{ request: string; commit_sha: string }>();
+  assert.deepEqual({ ...rows.results[0] }, { request: "do it", commit_sha: "abc1234def" });
+});
+
+test("a miss isn't listed as a change", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  fakeChanger([{ calls: [callOf("cannot_do", { reason: "Can't." })] }]);
+  await owner.ask("potato", "Add a checkout");
+  assert.doesNotMatch(await (await owner.get("/sites/potato")).text(), /Recent changes/);
 });

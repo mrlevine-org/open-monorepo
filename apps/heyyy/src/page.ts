@@ -49,14 +49,18 @@ const STYLE = `
   .preview p { margin: 0.5rem 0 1.25rem; }
   .ask button { width: 100%; }
   .ask { margin-bottom: 1.5rem; }
+  .history ul { list-style: none; padding: 0; }
+  .history li { padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+  .history .muted { display: block; font-size: 0.9rem; }
   .sites { list-style: none; padding: 0; }
   main.wide { max-width: 72rem; }
   .top.wide { max-width: 72rem; }
   @media (min-width: 48rem) { body { font-size: 1.1875rem; } h1 { font-size: 2.5rem; } }
   @media (min-width: 64rem) {
-    .site { display: grid; grid-template-columns: 3fr 2fr; gap: 2rem; align-items: start; }
-    .site .preview { grid-column: 1; grid-row: 1; }
+    .site { display: grid; grid-template-columns: 3fr 2fr; grid-template-rows: auto 1fr; column-gap: 2rem; align-items: start; }
+    .site .preview { grid-column: 1; grid-row: 1 / span 2; }
     .site .ask { grid-column: 2; grid-row: 1; }
+    .site .history { grid-column: 2; grid-row: 2; }
     .preview iframe { height: 36rem; }
   }
 `;
