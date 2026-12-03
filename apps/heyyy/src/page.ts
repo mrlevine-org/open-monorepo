@@ -51,6 +51,20 @@ const STYLE = `
   .ask { margin-bottom: 1.5rem; }
   .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1rem; }
   .chip { background: var(--card); color: var(--coral); border: 2px solid var(--coral); font-weight: 600; font-size: 0.95rem; padding: 0.4rem 0.9rem; min-height: 2.75rem; }
+  .quiz fieldset { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; }
+  .quiz legend { font-weight: 700; font-size: 1.35rem; line-height: 1.3; padding: 0; margin: 0 0 0.75rem; }
+  .quiz .step { display: block; font-size: 0.95rem; font-weight: 600; color: var(--muted); }
+  .option { display: flex; gap: 0.6rem; align-items: flex-start; background: var(--card); border: 2px solid var(--line); border-radius: 1rem; padding: 0.75rem 1rem; margin: 0 0 0.5rem; font-weight: 400; cursor: pointer; }
+  .option:has(input:checked), .option.other:has(input:not(:placeholder-shown)) { border-color: var(--coral); }
+  .option input[type="radio"] { width: 1.25rem; height: 1.25rem; margin: 0.2rem 0 0; flex: none; accent-color: var(--coral); }
+  .option .number { color: var(--muted); font-weight: 600; min-width: 1.25rem; }
+  .option > span:last-child { flex: 1; min-width: 0; }
+  .option-label { display: inline; font-weight: 700; margin: 0; }
+  .option-description { display: block; color: var(--muted); font-size: 0.95rem; }
+  .option.other { cursor: default; padding-left: calc(1rem + 1.25rem + 0.6rem); }
+  .option.other input { margin: 0.4rem 0 0; }
+  .tag { display: inline-block; font-size: 0.8rem; font-weight: 700; color: #FFFFFF; background: var(--coral); border-radius: 999px; padding: 0 0.55rem; margin-left: 0.25rem; vertical-align: 0.1em; }
+  .quiz > button[type="submit"] { width: 100%; }
   .history ul { list-style: none; padding: 0; }
   .history li { padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
   .history .muted { display: block; font-size: 0.9rem; }

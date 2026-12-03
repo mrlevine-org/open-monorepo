@@ -35,7 +35,7 @@ export function boilerplate(title: string): Record<string, string> {
 
 // The site's brief (ADRs 0011 and 0013): the AI reads it on every request and keeps About, Rules, Ideas and Up next.
 // Hugo only publishes content/, layouts/ and the like, so this file never reaches the live site.
-function agents(title: string): string {
+export function agents(title: string): string {
   return `# ${title}
 
 ## About

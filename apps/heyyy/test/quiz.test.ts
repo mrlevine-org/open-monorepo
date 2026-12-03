@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { agents } from "../src/boilerplate.ts";
+import { answerFrom, cleanOptions } from "../src/click-quiz.ts";
+import { optionsFor, QUESTIONS, withAbout } from "../src/quiz.ts";
+
+test("AI options are trimmed to 2 to 4, without repeats, with exactly one recommended listed first", () => {
+  const options = cleanOptions([
+    { label: "  Sell   cakes ", description: "Take orders.", recommended: false },
+    { label: "sell cakes", description: "again" },
+    { label: "", description: "no label" },
+    { label: "Share recipes", description: "Post what you bake.", recommended: true },
+    { label: "News", description: "", recommended: true },
+    { label: "Fifth", description: "" },
+    { label: "Sixth", description: "" },
+  ])!;
+  assert.deepEqual(options, [
+    { label: "Share recipes", description: "Post what you bake.", recommended: true },
+    { label: "Sell cakes", description: "Take orders.", recommended: false },
+    { label: "News", description: "", recommended: false },
+    { label: "Fifth", description: "", recommended: false },
+  ]);
+  // None marked: the first is recommended.
+  assert.equal(cleanOptions([{ label: "A" }, { label: "B" }])![0].recommended, true);
+  // Too few, or not a list: no options, so heyyy uses its own.
+  assert.equal(cleanOptions([{ label: "Only one" }]), null);
+  assert.equal(cleanOptions("nope"), null);
+});
+
+test("what's typed wins, then the picked option, else nothing", () => {
+  const options = QUESTIONS[0].fallback;
+  const form = (fields: Record<string, string>) => {
+    const data = new FormData();
+    for (const [k, v] of Object.entries(fields)) data.set(k, v);
+    return data;
+  };
+  assert.equal(answerFrom(form({ choice: "1" }), options, 200), "Showing my work or hobby");
+  assert.equal(answerFrom(form({ choice: "1", other: " A  bakery " }), options, 200), "A bakery");
+  assert.equal(answerFrom(form({ choice: "9" }), options, 200), null);
+  assert.equal(answerFrom(form({ choice: "<b>" }), options, 200), null);
+  assert.equal(answerFrom(form({ other: "x".repeat(300) }), options, 200)!.length, 200);
+  assert.equal(answerFrom(form({}), options, 200), null);
+});
+
+test("the About section replaces the placeholder and keeps every other section", () => {
+  const brief = withAbout(agents("Potato"), "- For: Selling potatoes");
+  assert.match(brief, /^# Potato\n\n## About\n\n- For: Selling potatoes\n\n## Rules\n\n\(Only what/);
+  assert.doesNotMatch(brief, /Not written yet/);
+  assert.match(brief, /## Up next\n\n\(Extra parts of requests, waiting their turn\.\)\n$/);
+  // About last in the file, or missing altogether.
+  assert.equal(withAbout("# X\n\n## Rules\n\n- a\n\n## About\n\nold\n", "new"), "# X\n\n## Rules\n\n- a\n\n## About\n\nnew\n");
+  assert.equal(withAbout("# X\n\n## Rules\n\n- a\n", "new"), "# X\n\n## About\n\nnew\n\n## Rules\n\n- a\n");
+});
+
+test("when the AI fails or makes no sense, the fixed options are used", async () => {
+  const context = { title: "Potato", earlier: [], otherSites: [] };
+  assert.equal(await optionsFor({ options: async () => null }, QUESTIONS[0], context), QUESTIONS[0].fallback);
+  assert.equal(
+    await optionsFor({ options: async () => { throw new Error("down"); } }, QUESTIONS[0], context),
+    QUESTIONS[0].fallback,
+  );
+});

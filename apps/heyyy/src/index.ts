@@ -13,22 +13,24 @@ import {
 } from "./auth.ts";
 import type { Owner } from "./auth.ts";
 import type { Sandbox } from "@cloudflare/sandbox";
-import { workersBrain, type Ai } from "./ai.ts";
+import { workersBrain, workersQuizBrain, type Ai } from "./ai.ts";
 import { buildSite, type BuildBox, type BuildResult, type SiteRepos } from "./build.ts";
 import { checkSite } from "./check.ts";
 import { makeChange, MAX_REQUEST, type Brain, type EditBox } from "./change.ts";
+import { answerFrom, clickQuiz } from "./click-quiz.ts";
 import { recentChanges, recordChange } from "./history.ts";
 import { createOwnerSite, MAX_SITES, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
 import { finishRequest, getRequest, result, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
 import { backToSite, clearFlash, readFlash, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
+import { contextFor, MAX_ANSWER, optionsFor, QUESTIONS, quizFor, saveAnswers, saveOptions, writeBrief, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
 import { isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
 
 // The build container and the store for built sites. worker.ts plugs in the real Sandbox; tests plug in fakes.
-export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, name: string): EditBox; brain(env: Env): Brain; store(env: Env): SiteStore; files(env: Env): SiteFiles } = {
+export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, name: string): EditBox; brain(env: Env): Brain; quizBrain(env: Env): QuizBrain; store(env: Env): SiteStore; files(env: Env): SiteFiles } = {
   box: () => {
     throw new Error("No build container here: the Sandbox only runs on Workers.");
   },
@@ -36,6 +38,7 @@ export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, 
     throw new Error("No build container here: the Sandbox only runs on Workers.");
   },
   brain: (env) => workersBrain(env.AI),
+  quizBrain: (env) => workersQuizBrain(env.AI),
   store: (env) => r2Store(env.SITES),
   files: (env) => r2Store(env.SITES),
 };
@@ -53,6 +56,7 @@ export interface Env {
 
 const SITE_PATH = /^\/sites\/([a-z0-9-]+)$/;
 const CHANGE_PATH = /^\/sites\/([a-z0-9-]+)\/change$/;
+const BRIEF_PATH = /^\/sites\/([a-z0-9-]+)\/brief$/;
 const PUBLISH_PATH = /^\/sites\/([a-z0-9-]+)\/publish$/;
 const REQUEST_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})(\.json)?$/;
 
@@ -71,6 +75,8 @@ export default {
     if (request.method === "POST") {
       const change = CHANGE_PATH.exec(url.pathname);
       if (change) return changeSite(request, env, change[1]);
+      const brief = BRIEF_PATH.exec(url.pathname);
+      if (brief) return answerQuiz(request, env, brief[1]);
       const publish = PUBLISH_PATH.exec(url.pathname);
       if (publish) return republish(request, env, publish[1]);
       switch (url.pathname) {
@@ -151,7 +157,7 @@ async function newSite(request: Request, env: Env): Promise<Response> {
   const live = await publish(env, result.site.name);
   return backToSite(
     result.site.name,
-    live ? { kind: "done", text: "Your site is ready. Ask for your first change below." } : { kind: "notlive", text: "heyyy made your site but couldn't put it online yet." },
+    live ? { kind: "done", text: "Your site is ready. Three quick questions first, so heyyy knows what it's for." } : { kind: "notlive", text: "heyyy made your site but couldn't put it online yet." },
   );
 }
 
@@ -163,11 +169,62 @@ async function showSite(request: Request, env: Env, name: string, requestId: str
   if (!site) return text("Not found", 404);
   const cookieFlash = readFlash(request);
   const flash = cookieFlash ?? (requestId ? await requestFlash(env, owner, name, requestId) : null);
-  return html(site.title, sitePage(site, flash, sites.length, await recentChanges(env.DB, name)), 200, {
+  const quiz = await quizBlock(env, owner, site);
+  return html(site.title, sitePage(site, flash, sites.length, await recentChanges(env.DB, name), Date.now(), quiz ?? undefined), 200, {
     signedIn: true,
     wide: true,
     headers: cookieFlash ? { "set-cookie": clearFlash(name) } : {},
   });
+}
+
+// The start quiz's next question, or null once it's done (#169). The AI writes each question's options once;
+// they're kept, so a reload shows the same ones.
+async function quizBlock(env: Env, owner: Owner, site: { name: string; title: string }): Promise<string | null> {
+  const quiz = await quizFor(env.DB, site.name);
+  if (quiz.finished) return null;
+  const at = Math.min(quiz.answers.length, QUESTIONS.length - 1);
+  let options = quiz.options;
+  if (!options) {
+    options = await optionsFor(builder.quizBrain(env), QUESTIONS[at], await contextFor(env.DB, owner.id, site.name, site.title, quiz.answers.slice(0, at)));
+    await saveOptions(env.DB, site.name, options);
+  }
+  return clickQuiz({
+    action: `/sites/${site.name}/brief`,
+    step: `${at + 1} of ${QUESTIONS.length}`,
+    question: QUESTIONS[at].ask,
+    options,
+    hidden: { question: String(at) },
+    otherLabel: "Other",
+    otherPlaceholder: "Type your own answer",
+    maxOther: MAX_ANSWER,
+  });
+}
+
+// One answer to the start quiz. After the third, the answers are committed as the brief's About section.
+async function answerQuiz(request: Request, env: Env, name: string): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (!owner) return toHome();
+  const site = (await sitesFor(env.DB, owner)).find((s) => s.name === name);
+  if (!site) return text("Not found", 404);
+  const quiz = await quizFor(env.DB, name);
+  const form = await request.formData();
+  const at = quiz.answers.length;
+  // Already done, or a second tab answering an old question: just show where things are.
+  if (quiz.finished || String(form.get("question")) !== String(at) || at >= QUESTIONS.length) return new Response(null, { status: 303, headers: { location: `/sites/${name}` } });
+  const answer = answerFrom(form, quiz.options ?? QUESTIONS[at].fallback, MAX_ANSWER);
+  if (!answer) return backToSite(name, { kind: "error", text: "Pick an answer, or type your own." });
+  const answers = [...quiz.answers, answer];
+  if (answers.length < QUESTIONS.length) {
+    await saveAnswers(env.DB, name, answers);
+    return new Response(null, { status: 303, headers: { location: `/sites/${name}` } });
+  }
+  if (!(await writeBrief(env.ARTIFACTS, builder.editor(env, name), name, site.title, answers))) {
+    // Keep the first answers; the owner sends the last one again.
+    await saveAnswers(env.DB, name, quiz.answers);
+    return backToSite(name, { kind: "error", text: "heyyy couldn't save your answers just now. Please send the last one again." });
+  }
+  await saveAnswers(env.DB, name, answers, Date.now());
+  return backToSite(name, { kind: "done", text: "Thanks! heyyy knows what your site is for now. Ask for your first change below." });
 }
 
 // The banner for a finished request of this owner's, on this site; nothing for anyone else's.
@@ -183,6 +240,8 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   const owner = await ownerFor(env.DB, request);
   if (!owner) return toHome();
   if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
+  // The request box only shows once the start quiz is done (#169); a stale tab can't skip it.
+  if (!(await quizFor(env.DB, name)).finished) return new Response(null, { status: 303, headers: { location: `/sites/${name}` } });
   const asked = String((await request.formData()).get("request") ?? "").replace(/\s+/g, " ").trim();
   if (!asked) return backToSite(name, { kind: "error", text: "Say what you'd like to change." });
   if (asked.length > MAX_REQUEST) return backToSite(name, { kind: "error", text: `Keep the request to ${MAX_REQUEST} characters or fewer.` });

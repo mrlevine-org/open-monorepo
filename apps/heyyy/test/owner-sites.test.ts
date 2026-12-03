@@ -12,7 +12,9 @@ const realBox = builder.box;
 const realStore = builder.store;
 const realEditor = builder.editor;
 const realBrain = builder.brain;
+const realQuizBrain = builder.quizBrain;
 afterEach(() => {
+  builder.quizBrain = realQuizBrain;
   builder.editor = realEditor;
   builder.brain = realBrain;
   transport.push = realPush;
@@ -85,6 +87,8 @@ const callOf = (name: string, args: Record<string, unknown>): ToolCall => ({ id:
 // A signed-in owner, through the real email sign-in. `follow` opens where a 303 points, with its banner cookie, like a browser.
 async function signedIn(artifacts: Artifacts) {
   transport.push = async () => {};
+  // The AI has nothing to say unless a test scripts it, so the quiz shows its fixed options.
+  builder.quizBrain = () => ({ options: async () => null });
   const { mailer, sent } = testMailer();
   const env = testEnv({ ARTIFACTS: artifacts, EMAIL: mailer });
   const call = (path: string, init: RequestInit = {}) => worker.fetch(new Request(`https://heyyy.website${path}`, init), env);
@@ -112,7 +116,14 @@ async function signedIn(artifacts: Artifacts) {
     post,
     follow,
     home: async () => (await get("/")).text(),
-    create: (title: string) => post("/sites", { title }, cookie),
+    // Most tests are about what comes after the start quiz, so `create` marks it done; `start` doesn't.
+    create: async (title: string) => {
+      const response = await post("/sites", { title }, cookie);
+      const name = response.headers.get("location")?.split("/").pop();
+      if (name) await env.DB.prepare("INSERT INTO quizzes (site_name, answers, finished_at) VALUES (?, '[]', 1)").bind(name).run();
+      return response;
+    },
+    start: (title: string) => post("/sites", { title }, cookie),
     ask: (name: string, request: string) => post(`/sites/${name}/change`, { request }, cookie),
   };
 }
@@ -144,7 +155,7 @@ test("naming a site makes its repo, publishes it, and opens its page with a welc
   assert.deepEqual(builds, ["grandmas-bakery"]);
   const html = await (await owner.follow(response)).text();
   assert.match(html, /<h1>Grandma&#39;s Bakery<\/h1>/);
-  assert.match(html, /<div class="banner" role="status"><p><strong>Done!<\/strong> Your site is ready\. Ask for your first change below\.<\/p>/);
+  assert.match(html, /<div class="banner" role="status"><p><strong>Done!<\/strong> Your site is ready\. Three quick questions first, so heyyy knows what it&#39;s for\.<\/p>/);
 });
 
 test("an owner with one site goes straight to its page", async () => {
@@ -453,4 +464,142 @@ test("a request is changing while the AI works, then publishing, then finished",
   await owner.ask("potato", "Say hi");
   seen.push(await stepNow());
   assert.deepEqual(seen, ["changing", "changing", "publishing", "finished"]);
+});
+
+// The start quiz (#169, ADRs 0011 and 0014).
+const answer = (owner: Awaited<ReturnType<typeof signedIn>>, name: string, fields: Record<string, string>) => owner.post(`/sites/${name}/brief`, fields, owner.cookie);
+
+test("a new site asks question 1 of 3 as a click quiz, in place of the request box", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.start("Potato");
+  const html = await (await owner.get("/sites/potato")).text();
+  assert.match(html, /<form method="post" action="\/sites\/potato\/brief" class="quiz">/);
+  assert.match(html, /<legend><span class="step">1 of 3<\/span> What&#39;s your site for\?<\/legend>/);
+  // Fixed options when the AI has none: four, the first recommended, each with a description, then Other and Send.
+  assert.equal(html.match(/<input type="radio" name="choice"/g)?.length, 4);
+  assert.match(html, /<span class="option-label">Telling people about my business<\/span> <span class="tag">Recommended<\/span><span class="option-description">/);
+  assert.equal(html.match(/class="tag"/g)?.length, 1);
+  assert.match(html, /<label for="quiz-other" class="option-label">Other<\/label>\n<input id="quiz-other" name="other" type="text" maxlength="200"/);
+  assert.match(html, /<button type="submit">Send<\/button>/);
+  assert.doesNotMatch(html, /What should change\?|Ask heyyy|class="chips"/);
+  // The site is still there to look at.
+  assert.match(html, /<iframe src="https:\/\/potato\.heyyy\.website\/"/);
+});
+
+test("the AI writes each question's options once, from the site's name and earlier answers", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  const asked: { ask: string; earlier: string[] }[] = [];
+  builder.quizBrain = () => ({
+    options: async (question, context) => {
+      asked.push({ ask: question.ask, earlier: context.earlier.map((e) => e.answer) });
+      return [
+        { label: "Bake sale news", description: "Dates and what's on the table.", recommended: false },
+        { label: "Selling potatoes", description: "What you grow and how to buy it.", recommended: true },
+      ];
+    },
+  });
+  await owner.start("Potato");
+  const first = await (await owner.get("/sites/potato")).text();
+  // The recommended one comes first.
+  assert.match(first, /value="0"><span class="number" aria-hidden="true">1\.<\/span><span><span class="option-label">Selling potatoes<\/span> <span class="tag">Recommended<\/span>/);
+  await owner.get("/sites/potato");
+  assert.equal(asked.length, 1, "a reload shows the same options without asking the AI again");
+  await answer(owner, "potato", { question: "0", choice: "0" });
+  await owner.get("/sites/potato");
+  assert.deepEqual(asked[1], { ask: "Who visits it?", earlier: ["Selling potatoes"] });
+});
+
+test("three answers become the brief's About section, and then the request box shows", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.start("Potato");
+  const { pushes, files } = fakeChanger([]);
+  await owner.get("/sites/potato");
+  // Picking an option.
+  assert.equal((await answer(owner, "potato", { question: "0", choice: "1" })).headers.get("location"), "/sites/potato");
+  await owner.get("/sites/potato");
+  // Typing wins over a picked option.
+  await answer(owner, "potato", { question: "1", choice: "0", other: "  Neighbours on   my street " });
+  const second = await (await owner.get("/sites/potato")).text();
+  assert.match(second, /<span class="step">3 of 3<\/span> What should visitors do there\?/);
+  assert.equal(pushes.length, 0, "nothing is committed until the last answer");
+  const done = await owner.follow(await answer(owner, "potato", { question: "2", choice: "0" }));
+  const html = await done.text();
+  assert.match(html, /<strong>Done!<\/strong> Thanks! heyyy knows what your site is for now\. Ask for your first change below\./);
+  assert.match(html, /<label for="request">What should change\?<\/label>/);
+  assert.doesNotMatch(html, /class="quiz"/);
+  assert.equal(pushes.length, 1);
+  const brief = files.get("/workspace/site/AGENTS.md")!;
+  assert.match(brief, /^# Potato\n\n## About\n\n- For: Showing my work or hobby\n- Visitors: Neighbours on my street\n- Visitors should: Get in touch with me\n\n## Rules\n/);
+  assert.match(brief, /## How to work here[\s\S]*## Ideas[\s\S]*## Up next/);
+  // Answers aren't requests, so they never count toward a cap.
+  assert.equal((await owner.env.DB.prepare("SELECT COUNT(*) AS n FROM requests").bind().first<{ n: number }>())!.n, 0);
+});
+
+test("the quiz asks again when nothing is picked, and ignores an old tab's answer", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.start("Potato");
+  await owner.get("/sites/potato");
+  const empty = await (await owner.follow(await answer(owner, "potato", { question: "0", other: "   " }))).text();
+  assert.match(empty, /<strong>That didn't work\.<\/strong> Pick an answer, or type your own\./);
+  assert.match(empty, /1 of 3/);
+  await answer(owner, "potato", { question: "0", choice: "0" });
+  // A second tab still on question 1.
+  await answer(owner, "potato", { question: "0", choice: "3" });
+  assert.match(await (await owner.get("/sites/potato")).text(), /2 of 3/);
+});
+
+test("a request can't skip the start quiz", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.start("Potato");
+  const { pushes } = fakeChanger([]);
+  const response = await owner.ask("potato", "Say Hello");
+  assert.equal(response.headers.get("location"), "/sites/potato");
+  assert.equal(pushes.length, 0);
+  assert.equal((await owner.env.DB.prepare("SELECT COUNT(*) AS n FROM requests").bind().first<{ n: number }>())!.n, 0);
+});
+
+test("if the brief can't be saved, the first two answers are kept and the last is asked again", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.start("Potato");
+  await owner.get("/sites/potato");
+  await answer(owner, "potato", { question: "0", choice: "0" });
+  await owner.get("/sites/potato");
+  await answer(owner, "potato", { question: "1", choice: "0" });
+  await owner.get("/sites/potato");
+  builder.editor = (): EditBox => ({
+    clone: async () => {
+      throw new Error("clone failed");
+    },
+    run: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
+    list: async () => [],
+    read: async () => streamOf(""),
+    write: async () => {},
+    push: async () => {},
+  });
+  const html = await (await owner.follow(await answer(owner, "potato", { question: "2", choice: "0" }))).text();
+  assert.match(html, /heyyy couldn&#39;t save your answers just now\. Please send the last one again\./);
+  assert.match(html, /3 of 3/);
+});
+
+test("the owner's other sites help the AI guess", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.start("Potato");
+  await owner.env.DB.prepare("INSERT OR REPLACE INTO quizzes (site_name, answers, finished_at) VALUES ('potato', ?, 1)").bind(JSON.stringify(["Selling potatoes", "Neighbours", "Order a sack"])).run();
+  let seen: unknown;
+  builder.quizBrain = () => ({
+    options: async (_question, context) => {
+      seen = context.otherSites;
+      return null;
+    },
+  });
+  await owner.start("Carrots");
+  await owner.get("/sites/carrots");
+  assert.deepEqual(seen, [{ title: "Potato", answers: ["Selling potatoes", "Neighbours", "Order a sack"] }]);
 });
