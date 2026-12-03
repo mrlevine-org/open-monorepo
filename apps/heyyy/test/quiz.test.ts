@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agents } from "../src/boilerplate.ts";
 import { answerFrom, cleanOptions } from "../src/click-quiz.ts";
+import { ideasSection, withSection } from "../src/brief.ts";
 import { optionsFor, QUESTIONS, withAbout } from "../src/quiz.ts";
 
 test("AI options are trimmed to 2 to 4, without repeats, with exactly one recommended listed first", () => {
@@ -28,18 +29,16 @@ test("AI options are trimmed to 2 to 4, without repeats, with exactly one recomm
 });
 
 test("what's typed wins, then the picked option, else nothing", () => {
-  const options = QUESTIONS[0].fallback;
   const form = (fields: Record<string, string>) => {
     const data = new FormData();
     for (const [k, v] of Object.entries(fields)) data.set(k, v);
     return data;
   };
-  assert.equal(answerFrom(form({ choice: "1" }), options, 200), "Showing my work or hobby");
-  assert.equal(answerFrom(form({ choice: "1", other: " A  bakery " }), options, 200), "A bakery");
-  assert.equal(answerFrom(form({ choice: "9" }), options, 200), null);
-  assert.equal(answerFrom(form({ choice: "<b>" }), options, 200), null);
-  assert.equal(answerFrom(form({ other: "x".repeat(300) }), options, 200)!.length, 200);
-  assert.equal(answerFrom(form({}), options, 200), null);
+  assert.equal(answerFrom(form({ choice: "Showing my work or hobby" }), 200), "Showing my work or hobby");
+  assert.equal(answerFrom(form({ choice: "Showing my work or hobby", other: " A  bakery " }), 200), "A bakery");
+  assert.equal(answerFrom(form({ choice: "   ", other: "" }), 200), null);
+  assert.equal(answerFrom(form({ other: "x".repeat(300) }), 200)!.length, 200);
+  assert.equal(answerFrom(form({}), 200), null);
 });
 
 test("the About section replaces the placeholder and keeps every other section", () => {
@@ -59,4 +58,14 @@ test("when the AI fails or makes no sense, the fixed options are used", async ()
     await optionsFor({ options: async () => { throw new Error("down"); } }, QUESTIONS[0], context),
     QUESTIONS[0].fallback,
   );
+});
+
+test("the Ideas section is rewritten with the recommended idea first, and nothing else moves", () => {
+  const ideas = cleanOptions([
+    { label: "Add an About page", description: "Say who you are.", recommended: false },
+    { label: "Add a menu", description: "", recommended: true },
+  ])!;
+  const brief = withSection(agents("Potato"), "Ideas", ideasSection(ideas));
+  assert.match(brief, /## Ideas\n\n- Add a menu\n- Add an About page: Say who you are\.\n\n## Up next\n/);
+  assert.match(brief, /^# Potato\n\n## About\n/);
 });

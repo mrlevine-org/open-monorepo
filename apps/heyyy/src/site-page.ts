@@ -62,53 +62,25 @@ function banner(site: Site, flash: Flash | null): string {
   }
 }
 
-// The site page: one box to ask for a change, then the site itself. Until the start quiz is done, the quiz
-// takes the box's place (#169). The box comes first so a phone shows it
+// The site page: the click quiz to ask for a change (`ask`, from index.ts), then the site itself. Until the start
+// quiz is done, its questions take the request's place (#169, #171). The box comes first so a phone shows it
 // without scrolling; on a laptop the preview sits on the left (page.ts).
-export function sitePage(site: Site, flash: Flash | null, siteCount: number, changes: ChangeRecord[] = [], now = Date.now(), quiz?: string): string {
+export function sitePage(site: Site, flash: Flash | null, siteCount: number, changes: ChangeRecord[], ask: string, now = Date.now()): string {
   const others = siteCount > 1 ? `<p><a href="/">All your sites</a></p>\n` : "";
-  const ideas = changes.length ? IDEAS : NEW_SITE_IDEAS;
   return `<h1>${escape(site.title)}</h1>
 ${banner(site, flash)}
 <div class="site">
-${quiz ? `<div class="ask">\n${quiz}\n</div>\n` : askForm(site, ideas)}<div class="preview">
+<div class="ask">
+${ask}
+</div>
+<div class="preview">
 <iframe src="${siteUrl(site.name)}" title="Preview of ${escape(site.title)}" loading="lazy"></iframe>
 <p><a href="${siteUrl(site.name)}" target="_blank" rel="noopener">${escape(site.name)}.heyyy.website<span class="visually-hidden"> (opens in a new tab)</span></a></p>
 </div>
 ${history(changes, now)}
 </div>
-${others}${quiz ? "" : CHIPS_SCRIPT}`;
+${others}`;
 }
-
-function askForm(site: Site, ideas: string[]): string {
-  return `<form method="post" action="/sites/${escape(site.name)}/change" class="ask">
-<label for="request">What should change?</label>
-<input id="request" name="request" type="text" maxlength="${MAX_REQUEST}" required placeholder="${escape(ideas[0])}" autocomplete="off">
-<div class="chips" role="group" aria-label="Ideas to try" hidden>
-${ideas.map((idea) => `<button type="button" class="chip" data-request="${escape(idea)}">${escape(idea)}</button>`).join("\n")}
-</div>
-<button type="submit">Ask heyyy</button>
-</form>
-`;
-}
-
-// Things heyyy can do today. Nothing here needs a photo upload or a payment, which heyyy can't do yet.
-const NEW_SITE_IDEAS = ["Write a short welcome about us", "Add our opening hours", "Change the colors to green and white"];
-const IDEAS = ["Add an About page", "Add a contact section with our email", "Make the welcome friendlier"];
-
-// Chips fill the box and put the cursor there. They only show when this runs, so without it nothing is broken.
-const CHIPS_SCRIPT = `<script>
-for (const chips of document.querySelectorAll(".chips")) {
-  chips.hidden = false;
-  chips.addEventListener("click", (event) => {
-    const chip = event.target.closest("[data-request]");
-    if (!chip) return;
-    const box = chips.closest("form").querySelector("input[name=request]");
-    box.value = chip.dataset.request;
-    box.focus();
-  });
-}
-</script>`;
 
 function history(changes: ChangeRecord[], now: number): string {
   if (changes.length === 0) return "";

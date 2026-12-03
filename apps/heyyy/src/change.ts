@@ -1,7 +1,9 @@
 // Answers a request: the AI reads and edits the site's files in the Sandbox, and heyyy commits and pushes them (#130, ADRs 0008 and 0009).
 // The model only ever sees five tools, and the paths they accept are limited to what ADR 0006 lets heyyy change.
 import { OUTPUT, runHugo, type BuildBox, type SiteRepos } from "./build.ts";
+import { ideasSection, withSection } from "./brief.ts";
 import { checkSite, type CheckResult } from "./check.ts";
+import { cleanOptions, type Option } from "./click-quiz.ts";
 import { gitPassword } from "./sites.ts";
 
 // A build container that can also change files and push, the way a change needs.
@@ -27,7 +29,7 @@ export interface Brain {
 }
 
 export type ChangeResult =
-  | { ok: true; name: string; summary: string; commit: string; files: string[] }
+  | { ok: true; name: string; summary: string; commit: string; files: string[]; ideas: Option[] | null }
   | { ok: false; name: string; kind: "miss" | "error"; reason: string };
 
 export const MAX_REQUEST = 1000;
@@ -45,13 +47,29 @@ export const TOOLS = [
   tool(
     "done",
     "Call this when the request is answered. summary: one plain sentence for the owner saying what you changed. commit: one line for the site's history, like \"feat: add opening hours to the home page\": feat for something new, fix for something wrong made right, style for a change to the look only, then a lowercase summary with no period, 72 characters at most.",
-    { summary: { type: "string" }, commit: { type: "string" } },
-    ["summary", "commit"],
+    {
+      summary: { type: "string" },
+      commit: { type: "string" },
+      ideas: {
+        type: "array",
+        description: "The next 3 useful changes for this site, given its brief and what you just did.",
+        items: {
+          type: "object",
+          properties: {
+            label: { type: "string", description: "A request the owner could send, 2 to 8 words, like \"Add an About page\"." },
+            description: { type: "string", description: "One short plain sentence saying why it would help." },
+            recommended: { type: "boolean", description: "True for the single most useful one." },
+          },
+          required: ["label", "description", "recommended"],
+        },
+      },
+    },
+    ["summary", "commit", "ideas"],
   ),
   tool("cannot_do", "Call this when the request can't be answered with the site's files. Say plainly, in one sentence, what heyyy can't do yet.", { reason: { type: "string" } }, ["reason"]),
 ] as const;
 
-function tool(name: string, description: string, properties: Record<string, { type: string }>, required: string[]) {
+function tool(name: string, description: string, properties: Record<string, Record<string, unknown>>, required: string[]) {
   return { type: "function" as const, function: { name, description, parameters: { type: "object" as const, properties, required } } };
 }
 
@@ -64,7 +82,8 @@ const SYSTEM = `You change a small website for its owner. The site is a Hugo sit
 - If the request can't be answered by changing these files, call cannot_do with one plain sentence. Don't guess.
 - Never make up facts the owner didn't give, like an address, phone number, email, prices or opening hours. Leave them out.
 - Write for a non-technical owner: no jargon in done or cannot_do.
-- The site's brief is AGENTS.md at the top. Follow its Rules. When your change alters what the site is, or the owner says always, never or from now on, update About, Rules or Ideas in AGENTS.md in the same change. An ordinary request never becomes a rule.`;
+- The site's brief is AGENTS.md at the top. Follow its Rules. When your change alters what the site is, or the owner says always, never or from now on, update About or Rules in AGENTS.md in the same change. An ordinary request never becomes a rule.
+- In done, give 3 ideas for what to change next, fitting the brief. Only ideas heyyy can do by changing the site's words and look: no photos, payments, logins or forms yet, and nothing that needs facts the owner hasn't given. heyyy writes them into AGENTS.md's Ideas section, so leave that section alone.`;
 
 const MAX_BRIEF = 6000;
 
@@ -135,7 +154,10 @@ export async function makeChange(
         if (verdict.kind === "pass") {
           const summary = text(args.summary);
           const message = { subject: commitSubject(args.commit, summary), body: `Asked: "${request.trim()}"` };
-          return commitAndPush(box, name, message, summary, [...changed].sort(), remote, password);
+          // The ideas go in the brief with the change, so the repo always says what's next (#171).
+          const ideas = cleanOptions(args.ideas);
+          if (ideas && (await writeIdeas(box, ideas))) changed.add("AGENTS.md");
+          return commitAndPush(box, name, message, summary, [...changed].sort(), remote, password, ideas);
         }
         if (verdict.kind === "unavailable") return { ok: false, name, kind: "error", reason: UNCHECKED };
         checks++;
@@ -158,6 +180,14 @@ async function withBrief(box: EditBox, system: string): Promise<string> {
   const result = await box.run(["cat", `${SOURCE}/AGENTS.md`], SOURCE);
   if (result.exitCode !== 0 || !result.stdout.trim()) return system;
   return `${system}\n\nThe site's brief (AGENTS.md):\n${result.stdout.slice(0, MAX_BRIEF)}`;
+}
+
+// Rewrites the brief's Ideas section. A site with no brief keeps none: its ideas still reach the site page.
+async function writeIdeas(box: EditBox, ideas: Option[]): Promise<boolean> {
+  const brief = await box.run(["cat", `${SOURCE}/AGENTS.md`], SOURCE);
+  if (brief.exitCode !== 0 || !brief.stdout.trim()) return false;
+  await box.write(`${SOURCE}/AGENTS.md`, withSection(brief.stdout, "Ideas", ideasSection(ideas)));
+  return true;
 }
 
 const UNCHECKED = "heyyy couldn't check your change for accessibility just now, so nothing was saved. Please try again in a few minutes.";
@@ -241,7 +271,16 @@ function lowerFirst(value: string): string {
   return value.charAt(0).toLowerCase() + value.slice(1);
 }
 
-async function commitAndPush(box: EditBox, name: string, message: { subject: string; body: string }, summary: string, files: string[], remote: string, password: string): Promise<ChangeResult> {
+async function commitAndPush(
+  box: EditBox,
+  name: string,
+  message: { subject: string; body: string },
+  summary: string,
+  files: string[],
+  remote: string,
+  password: string,
+  ideas: Option[] | null,
+): Promise<ChangeResult> {
   const steps: [string, ...string[]][] = [
     ["git", "add", "-A"],
     ["git", "-c", "user.name=heyyy", "-c", "user.email=sites@heyyy.website", "commit", "--quiet", "-m", message.subject, "-m", message.body],
@@ -260,7 +299,7 @@ async function commitAndPush(box: EditBox, name: string, message: { subject: str
     console.error("Push failed", name, error);
     return { ok: false, name, kind: "error", reason: "heyyy made the change but couldn't save it to your site. Nothing changed." };
   }
-  return { ok: true, name, summary: summary || "Changed your site.", commit: head.stdout.trim(), files };
+  return { ok: true, name, summary: summary || "Changed your site.", commit: head.stdout.trim(), files, ideas };
 }
 
 function parse(raw: string): Record<string, unknown> {

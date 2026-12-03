@@ -19,6 +19,7 @@ import { checkSite } from "./check.ts";
 import { makeChange, MAX_REQUEST, type Brain, type EditBox } from "./change.ts";
 import { answerFrom, clickQuiz } from "./click-quiz.ts";
 import { recentChanges, recordChange } from "./history.ts";
+import { ideasFor, saveIdeas } from "./ideas.ts";
 import { createOwnerSite, MAX_SITES, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
@@ -169,8 +170,8 @@ async function showSite(request: Request, env: Env, name: string, requestId: str
   if (!site) return text("Not found", 404);
   const cookieFlash = readFlash(request);
   const flash = cookieFlash ?? (requestId ? await requestFlash(env, owner, name, requestId) : null);
-  const quiz = await quizBlock(env, owner, site);
-  return html(site.title, sitePage(site, flash, sites.length, await recentChanges(env.DB, name), Date.now(), quiz ?? undefined), 200, {
+  const ask = (await quizBlock(env, owner, site)) ?? (await requestBlock(env, site.name));
+  return html(site.title, sitePage(site, flash, sites.length, await recentChanges(env.DB, name), ask), 200, {
     signedIn: true,
     wide: true,
     headers: cookieFlash ? { "set-cookie": clearFlash(name) } : {},
@@ -200,6 +201,19 @@ async function quizBlock(env: Env, owner: Owner, site: { name: string; title: st
   });
 }
 
+// The request area once the start quiz is done (#171, ADR 0014): the site's next ideas as a click quiz, and Other
+// for any request.
+async function requestBlock(env: Env, name: string): Promise<string> {
+  return clickQuiz({
+    action: `/sites/${name}/change`,
+    question: "What should change?",
+    options: await ideasFor(env.DB, name),
+    otherLabel: "Other",
+    otherPlaceholder: "Type any change",
+    maxOther: MAX_REQUEST,
+  });
+}
+
 // One answer to the start quiz. After the third, the answers are committed as the brief's About section, then
 // they build the site's first draft.
 async function answerQuiz(request: Request, env: Env, name: string): Promise<Response> {
@@ -212,7 +226,7 @@ async function answerQuiz(request: Request, env: Env, name: string): Promise<Res
   const at = quiz.answers.length;
   // Already done, or a second tab answering an old question: just show where things are.
   if (quiz.finished || String(form.get("question")) !== String(at) || at >= QUESTIONS.length) return new Response(null, { status: 303, headers: { location: `/sites/${name}` } });
-  const answer = answerFrom(form, quiz.options ?? QUESTIONS[at].fallback, MAX_ANSWER);
+  const answer = answerFrom(form, MAX_ANSWER);
   if (!answer) return backToSite(name, { kind: "error", text: "Pick an answer, or type your own." });
   const answers = [...quiz.answers, answer];
   if (answers.length < QUESTIONS.length) {
@@ -244,8 +258,8 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
   // The request box only shows once the start quiz is done (#169); a stale tab can't skip it.
   if (!(await quizFor(env.DB, name)).finished) return new Response(null, { status: 303, headers: { location: `/sites/${name}` } });
-  const asked = String((await request.formData()).get("request") ?? "").replace(/\s+/g, " ").trim();
-  if (!asked) return backToSite(name, { kind: "error", text: "Say what you'd like to change." });
+  const asked = answerFrom(await request.formData(), MAX_REQUEST + 1);
+  if (!asked) return backToSite(name, { kind: "error", text: "Pick an idea, or type the change you'd like." });
   if (asked.length > MAX_REQUEST) return backToSite(name, { kind: "error", text: `Keep the request to ${MAX_REQUEST} characters or fewer.` });
   return startInBackground(env, name, owner.id, asked);
 }
@@ -278,6 +292,13 @@ export async function runRequest(env: Env, id: string): Promise<void> {
       await recordChange(env.DB, name, row.request, result.summary, result.commit);
     } catch (error) {
       console.error("Couldn't record change", name, error);
+    }
+    if (result.ideas) {
+      try {
+        await saveIdeas(env.DB, name, result.ideas);
+      } catch (error) {
+        console.error("Couldn't save ideas", name, error);
+      }
     }
     await setStep(env.DB, id, "publishing");
     const live = await publish(env, name);

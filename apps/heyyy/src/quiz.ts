@@ -3,6 +3,7 @@
 // Answering doesn't count toward the cap: these aren't requests.
 import type { Database } from "./auth.ts";
 import { agents } from "./boilerplate.ts";
+import { withSection } from "./brief.ts";
 import type { SiteRepos } from "./build.ts";
 import type { EditBox } from "./change.ts";
 import { cleanOptions, type Option } from "./click-quiz.ts";
@@ -129,11 +130,7 @@ export function aboutSection(answers: string[]): string {
 
 // Puts the About section into the brief's AGENTS.md, keeping every other section as it is.
 export function withAbout(brief: string, about: string): string {
-  const section = `## About\n\n${about}\n`;
-  if (/^## About\n/m.test(brief)) return brief.replace(/^## About\n[\s\S]*?(?=^## |(?![\s\S]))/m, `${section}\n`).replace(/\n+$/, "\n");
-  const firstSection = brief.search(/^## /m);
-  if (firstSection === -1) return `${brief.replace(/\n+$/, "")}\n\n${section}`;
-  return `${brief.slice(0, firstSection)}${section}\n${brief.slice(firstSection)}`;
+  return withSection(brief, "About", about);
 }
 
 const SOURCE = "/workspace/site";

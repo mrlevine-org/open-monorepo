@@ -21,7 +21,8 @@ export interface ClickQuiz {
   maxOther: number;
 }
 
-// The form posts `choice` (the picked option's number) and `other` (what was typed). Typing wins: see answerFrom.
+// The form posts `choice` (the picked option's words) and `other` (what was typed). Typing wins: see answerFrom.
+// Sending the words, not a number, means a page that's out of date still sends what the owner saw.
 export function clickQuiz(quiz: ClickQuiz): string {
   const hidden = Object.entries(quiz.hidden ?? {})
     .map(([name, value]) => `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`)
@@ -29,7 +30,7 @@ export function clickQuiz(quiz: ClickQuiz): string {
   const step = quiz.step ? `<span class="step">${escape(quiz.step)}</span> ` : "";
   const options = quiz.options
     .map(
-      (option, i) => `<label class="option"><input type="radio" name="choice" value="${i}"><span class="number" aria-hidden="true">${i + 1}.</span><span><span class="option-label">${escape(option.label)}</span>${
+      (option, i) => `<label class="option"><input type="radio" name="choice" value="${escape(option.label)}"><span class="number" aria-hidden="true">${i + 1}.</span><span><span class="option-label">${escape(option.label)}</span>${
         option.recommended ? ` <span class="tag">Recommended</span>` : ""
       }<span class="option-description">${escape(option.description)}</span></span></label>`,
     )
@@ -61,13 +62,14 @@ for (const quiz of document.querySelectorAll(".quiz")) {
 }
 </script>`;
 
-// What the owner answered: what they typed, else the option they picked, else nothing.
-export function answerFrom(form: FormData, options: Option[], maxOther: number): string | null {
-  const typed = String(form.get("other") ?? "").replace(/\s+/g, " ").trim();
-  if (typed) return typed.slice(0, maxOther);
-  const choice = form.get("choice");
-  if (typeof choice !== "string" || !/^\d$/.test(choice)) return null;
-  return options[Number(choice)]?.label ?? null;
+// What the owner answered: what they typed, else the option they picked, else nothing. Either is the owner's own
+// words to heyyy, so a picked option is trusted no more than typing.
+export function answerFrom(form: FormData, max: number): string | null {
+  for (const field of ["other", "choice"]) {
+    const value = String(form.get(field) ?? "").replace(/\s+/g, " ").trim();
+    if (value) return value.slice(0, max);
+  }
+  return null;
 }
 
 // Options from the AI, made safe to show: 2 to 4 with labels, no repeats, exactly one recommended and listed first.
