@@ -40,7 +40,7 @@ export async function createSite(artifacts: Artifacts, name: string, title: stri
     const commit = await git.commit({
       fs,
       dir: DIR,
-      message: "Start the site from heyyy's boilerplate",
+      message: "feat: start the site from heyyy's boilerplate",
       author: { name: "heyyy", email: "sites@heyyy.website" },
     });
     await push({ fs, dir: DIR, url: created.remote, token: created.token });

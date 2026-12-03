@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SiteRepos } from "../src/build.ts";
-import { makeChange, safePath, type Brain, type EditBox, type ToolCall } from "../src/change.ts";
+import { commitSubject, makeChange, safePath, type Brain, type EditBox, type ToolCall } from "../src/change.ts";
 
 function fakeRepos() {
   const tokens: string[] = [];
@@ -90,13 +90,13 @@ test("a request becomes one commit, pushed with a write token", async () => {
   const { brain, seen } = scripted(
     { calls: [call("read_file", { path: "content/_index.md" })] },
     { calls: [call("write_file", { path: "content/_index.md", contents: "---\ntitle: Hello\n---\nWelcome!\n" })] },
-    { calls: [call("done", { summary: "Changed the home page title to Hello." })] },
+    { calls: [call("done", { summary: "Changed the home page title to Hello.", commit: "feat: change the home page title to hello" })] },
   );
   const result = await makeChange(repos, box, brain, "potato", "Change the title to Hello");
   assert.deepEqual(result, { ok: true, name: "potato", summary: "Changed the home page title to Hello.", commit: "abc1234", files: ["content/_index.md"] });
   assert.deepEqual(tokens, ["write"]);
   assert.match(files.get("/workspace/site/content/_index.md")!, /title: Hello/);
-  assert.ok(ran.some((line) => line.includes("commit") && line.includes("Change: Change the title to Hello")));
+  assert.ok(ran.some((line) => line.endsWith(`commit --quiet -m feat: change the home page title to hello -m Asked: "Change the title to Hello"`)));
   assert.deepEqual(pushes, [{ remote: "https://acct.artifacts.cloudflare.net/git/sites/potato.git", password: "art_v1_secret", dir: "/workspace/site" }]);
   // The model saw the file it asked to read.
   assert.match(JSON.stringify(seen[1]), /Welcome!/);
@@ -181,13 +181,27 @@ test("if the push fails, the owner is told nothing changed", async () => {
   assert.match(result.ok ? "" : result.reason, /Nothing changed/);
 });
 
-test("a long request is shortened in the commit message", async () => {
+test("a long request keeps a short subject, with the owner's words whole in the body", async () => {
   const { repos } = fakeRepos();
   const { box, ran } = fakeBox();
-  const { brain } = scripted({ calls: [call("write_file", { path: "hugo.toml", contents: "x" })] }, { calls: [call("done", { summary: "ok" })] });
-  await makeChange(repos, box, brain, "potato", `change ${"a".repeat(500)}`);
+  const { brain } = scripted({ calls: [call("write_file", { path: "hugo.toml", contents: "x" })] }, { calls: [call("done", { summary: "Changed the settings." })] });
+  const request = `change ${"a".repeat(500)}`;
+  await makeChange(repos, box, brain, "potato", request);
   const commit = ran.find((line) => line.includes(" commit "))!;
-  assert.ok(commit.length < 400);
+  assert.ok(commit.includes(`-m feat: changed the settings -m Asked: "${request}"`));
+});
+
+test("commit subjects follow the monorepo's format, or are built from the summary", () => {
+  assert.equal(commitSubject("fix: make the welcome text darker", "x"), "fix: make the welcome text darker");
+  assert.equal(commitSubject("Style: Make the header coral.", "x"), "style: make the header coral");
+  // Unknown type, missing, or too long: built from the summary.
+  assert.equal(commitSubject("docs: add hours", "Added your opening hours."), "feat: added your opening hours");
+  assert.equal(commitSubject(undefined, "Added your opening hours."), "feat: added your opening hours");
+  assert.equal(commitSubject(`feat: ${"a ".repeat(40)}`, "Added hours."), "feat: added hours");
+  assert.equal(commitSubject(undefined, ""), "feat: change the site");
+  const long = commitSubject(undefined, "Added a long welcome paragraph that talks about the bakery and its history in town");
+  assert.ok(long.length <= 72 && !long.endsWith(" "), long);
+  assert.ok(commitSubject(undefined, "x".repeat(100)).length <= 72);
 });
 
 const contrast = JSON.stringify({

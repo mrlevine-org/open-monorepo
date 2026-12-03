@@ -42,7 +42,12 @@ export const TOOLS = [
   tool("list_files", "List the files in a folder of the site, like content or layouts. Leave dir empty for the top.", { dir: { type: "string" } }, []),
   tool("read_file", "Read one text file of the site.", { path: { type: "string" } }, ["path"]),
   tool("write_file", "Replace one file of the site with new contents, or make a new file. Give the whole file.", { path: { type: "string" }, contents: { type: "string" } }, ["path", "contents"]),
-  tool("done", "Call this when the request is answered. Say in one plain sentence what you changed.", { summary: { type: "string" } }, ["summary"]),
+  tool(
+    "done",
+    "Call this when the request is answered. summary: one plain sentence for the owner saying what you changed. commit: one line for the site's history, like \"feat: add opening hours to the home page\": feat for something new, fix for something wrong made right, style for a change to the look only, then a lowercase summary with no period, 72 characters at most.",
+    { summary: { type: "string" }, commit: { type: "string" } },
+    ["summary", "commit"],
+  ),
   tool("cannot_do", "Call this when the request can't be answered with the site's files. Say plainly, in one sentence, what heyyy can't do yet.", { reason: { type: "string" } }, ["reason"]),
 ] as const;
 
@@ -123,7 +128,11 @@ export async function makeChange(
         await progress("checking");
         const verdict = await verify(box, name);
         if (verdict.kind === "fix") await progress("changing");
-        if (verdict.kind === "pass") return commitAndPush(box, name, request, text(args.summary), [...changed].sort(), remote, password);
+        if (verdict.kind === "pass") {
+          const summary = text(args.summary);
+          const message = { subject: commitSubject(args.commit, summary), body: `Asked: "${request.trim()}"` };
+          return commitAndPush(box, name, message, summary, [...changed].sort(), remote, password);
+        }
         if (verdict.kind === "unavailable") return { ok: false, name, kind: "error", reason: UNCHECKED };
         checks++;
         if (checks >= MAX_CHECKS) return { ok: false, name, kind: "miss", reason: "heyyy couldn't make that change in a way everyone can use, so nothing was saved." };
@@ -198,11 +207,33 @@ async function runTool(box: EditBox, name: string, args: Record<string, unknown>
   return `There is no tool called ${name}.`;
 }
 
-async function commitAndPush(box: EditBox, name: string, request: string, summary: string, files: string[], remote: string, password: string): Promise<ChangeResult> {
-  const message = `Change: ${request.replace(/\s+/g, " ").trim().slice(0, 200)}`;
+// Site commits read like the monorepo's (#167): "feat: add opening hours to the home page". When the AI's line
+// doesn't fit that shape, heyyy builds one from its summary for the owner.
+const COMMIT_TYPES = ["feat", "fix", "style"];
+const MAX_SUBJECT = 72;
+
+export function commitSubject(given: unknown, summary: string): string {
+  const line = typeof given === "string" ? given.replace(/\s+/g, " ").trim().replace(/\.+$/, "") : "";
+  const match = /^([a-z]+): (\S.*)$/i.exec(line);
+  if (match && COMMIT_TYPES.includes(match[1].toLowerCase())) {
+    const subject = `${match[1].toLowerCase()}: ${lowerFirst(match[2])}`;
+    if (subject.length <= MAX_SUBJECT) return subject;
+  }
+  const subject = `feat: ${lowerFirst(summary.replace(/\s+/g, " ").trim().replace(/\.+$/, "")) || "change the site"}`;
+  if (subject.length <= MAX_SUBJECT) return subject;
+  const cut = subject.slice(0, MAX_SUBJECT);
+  const space = cut.lastIndexOf(" ");
+  return space > "feat:".length ? cut.slice(0, space) : cut;
+}
+
+function lowerFirst(value: string): string {
+  return value.charAt(0).toLowerCase() + value.slice(1);
+}
+
+async function commitAndPush(box: EditBox, name: string, message: { subject: string; body: string }, summary: string, files: string[], remote: string, password: string): Promise<ChangeResult> {
   const steps: [string, ...string[]][] = [
     ["git", "add", "-A"],
-    ["git", "-c", "user.name=heyyy", "-c", "user.email=sites@heyyy.website", "commit", "--quiet", "-m", message],
+    ["git", "-c", "user.name=heyyy", "-c", "user.email=sites@heyyy.website", "commit", "--quiet", "-m", message.subject, "-m", message.body],
   ];
   for (const argv of steps) {
     const result = await box.run(argv, SOURCE);
