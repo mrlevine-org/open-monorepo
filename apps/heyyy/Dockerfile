@@ -21,3 +21,13 @@ RUN set -eux; \
     tar -xzf /tmp/hugo.tar.gz -C /usr/local/bin hugo; \
     rm /tmp/hugo.tar.gz; \
     hugo version
+
+# The accessibility checker (#141, ADR 0006): axe-core in headless Chromium, both pinned.
+# check.mjs checks every built page against WCAG 2.1 AA; the Worker runs it after Hugo.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/heyyy-check/browsers
+COPY check/check.mjs /opt/heyyy-check/check.mjs
+RUN set -eux; \
+    cd /opt/heyyy-check; \
+    npm install --no-save --no-audit --no-fund playwright-core@1.65.2 axe-core@4.14.1; \
+    npx playwright-core install --with-deps --only-shell chromium; \
+    rm -rf /var/lib/apt/lists/* /root/.npm

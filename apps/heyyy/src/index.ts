@@ -15,6 +15,7 @@ import type { Owner } from "./auth.ts";
 import type { Sandbox } from "@cloudflare/sandbox";
 import { workersBrain, type Ai } from "./ai.ts";
 import { buildSite, type BuildBox, type BuildResult, type SiteRepos } from "./build.ts";
+import { checkSite, type CheckResult } from "./check.ts";
 import { makeChange, MAX_REQUEST, type Brain, type ChangeResult, type EditBox } from "./change.ts";
 import { createOwnerSite, MAX_SITES, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
@@ -168,6 +169,15 @@ async function buildAndPublish(env: Env, name: string, saved = ""): Promise<Resp
     result = { ok: false, name, reason: "heyyy couldn't start the build. Please try again in a minute.", log: "" };
   }
   if (!result.ok) return html(`Build failed: ${name}`, buildReport(result, undefined, saved), 502);
+  // Reported, not yet enforced: blocking changes that fail is #131.
+  let check: CheckResult;
+  try {
+    check = await checkSite(box, name);
+  } catch (error) {
+    console.error("Check crashed", name, error);
+    check = { ok: false, reason: "heyyy couldn't run the accessibility check.", log: String(error) };
+  }
+  if (!check.ok) console.error("Check failed", name, check.log);
   let published: Published;
   try {
     published = await publishSite(builder.store(env), box, name, result.commit, result.files);
@@ -176,7 +186,7 @@ async function buildAndPublish(env: Env, name: string, saved = ""): Promise<Resp
     const failed: BuildResult = { ok: false, name, reason: "heyyy built the site but couldn't store it. The last stored version is unchanged.", log: String(error) };
     return html(`Build failed: ${name}`, buildReport(failed, undefined, saved), 502);
   }
-  return html(`Built ${name}`, buildReport(result, published, saved));
+  return html(`Built ${name}`, buildReport(result, published, saved, check));
 }
 
 // Answers one request for an owner's site: the AI changes the files, then the site is rebuilt and goes live (#130).
@@ -208,7 +218,7 @@ async function changePage(request: Request, env: Env, name: string): Promise<Res
   return buildAndPublish(env, name, result.summary);
 }
 
-function buildReport(result: BuildResult, published?: Published, saved = ""): string {
+function buildReport(result: BuildResult, published?: Published, saved = "", check?: CheckResult): string {
   const back = `<p><a href="/">Back to your sites</a></p>`;
   if (!result.ok) {
     console.error("Build failed", result.name, result.log);
@@ -223,11 +233,33 @@ ${back}`;
 ${saved ? `<p><strong>${escape(saved)}</strong></p>\n` : ""}<p><strong>${plural(result.pages, "page")}, ${plural(result.files.length, "file")}, in ${seconds} seconds.</strong></p>
 <p>From commit <code>${escape(result.commit.slice(0, 7))}</code>.</p>
 ${published ? `<p><strong>Live at <a href="https://${escape(result.name)}.heyyy.website/">${escape(result.name)}.heyyy.website</a></strong> (${plural(published.files, "file")}).</p>` : ""}
-<h2>Built files</h2>
+${check ? accessibilityReport(check) : ""}<h2>Built files</h2>
 <ul>
 ${result.files.map((file) => `<li><code>${escape(file.path)}</code> (${file.size.toLocaleString("en-US")} bytes)</li>`).join("\n")}
 </ul>
 ${back}`;
+}
+
+// What the accessibility check found, in words an owner can act on.
+function accessibilityReport(check: CheckResult): string {
+  const heading = "<h2>Accessibility (WCAG 2.1 AA)</h2>";
+  if (!check.ok) return `${heading}
+<p><strong>${escape(check.reason)}</strong></p>
+`;
+  const pages = `${check.checked} ${check.checked === 1 ? "page" : "pages"}`;
+  const skipped = check.checked < check.pages ? ` (the first ${check.checked} of ${check.pages})` : "";
+  if (check.violations.length === 0) return `${heading}
+<p><strong>All ${pages} pass${skipped}.</strong></p>
+`;
+  const items = check.violations
+    .map((v) => `<li><strong>${escape(v.help)}</strong> on <code>${escape(v.page)}</code>${v.nodes > 1 ? ` (${v.nodes} places)` : ""}${v.example ? `, at <code>${escape(v.example)}</code>` : ""}</li>`)
+    .join("\n");
+  return `${heading}
+<p><strong>${check.violations.length} ${check.violations.length === 1 ? "problem" : "problems"} on ${pages}${skipped}:</strong></p>
+<ul>
+${items}
+</ul>
+`;
 }
 
 function emailForm(value = ""): string {

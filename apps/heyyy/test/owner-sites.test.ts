@@ -318,3 +318,36 @@ test("when the build fails after a change, the page says the change is saved", a
   assert.match(html, /Your change is saved: Changed the greeting\. Go back and press Build to publish it\./);
   assert.equal(html.match(/<h1>/g)?.length, 1);
 });
+
+// A build box whose accessibility checker reports `violations`.
+function checkedBuilder(violations: unknown[]) {
+  const { store } = memoryStore();
+  builder.store = () => store;
+  builder.box = (): BuildBox => ({
+    clone: async () => {},
+    run: async (argv) => {
+      if (argv[0] === "node") return { exitCode: 0, stdout: JSON.stringify({ pages: 2, checked: 2, violations }), stderr: "" };
+      return { exitCode: 0, stdout: argv[0] === "git" ? "abc1234def\n" : "", stderr: "" };
+    },
+    list: async () => [{ path: "index.html", size: 1200 }],
+    read: async () => streamOf("<h1>Potato</h1>"),
+  });
+}
+
+test("a build reports that every page passes the accessibility check", async () => {
+  checkedBuilder([]);
+  const owner = await signedIn(buildableArtifacts());
+  await owner.create("Potato");
+  const html = await (await owner.build("potato")).text();
+  assert.match(html, /<h2>Accessibility \(WCAG 2\.1 AA\)<\/h2>\n<p><strong>All 2 pages pass\.<\/strong><\/p>/);
+});
+
+test("a build lists accessibility problems in plain words, safely escaped, and still publishes for now", async () => {
+  checkedBuilder([{ page: "/about/", rule: "image-alt", impact: "critical", help: "Images must have alternative text", nodes: 3, example: "img<script>", summary: "" }]);
+  const owner = await signedIn(buildableArtifacts());
+  await owner.create("Potato");
+  const html = await (await owner.build("potato")).text();
+  assert.match(html, /1 problem on 2 pages:/);
+  assert.match(html, /<li><strong>Images must have alternative text<\/strong> on <code>\/about\/<\/code> \(3 places\), at <code>img&#60;script&#62;<\/code><\/li>/);
+  assert.match(html, /Live at/);
+});
