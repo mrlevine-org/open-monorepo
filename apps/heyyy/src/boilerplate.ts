@@ -1,10 +1,12 @@
 // The files every new site starts from. Each site pins the version it came from in `.heyyy.json`,
 // so upgrades can later arrive as changes the owner accepts (CLAUDE.md).
-export const BOILERPLATE_VERSION = "0.1.0";
+export const BOILERPLATE_VERSION = "0.2.0";
 
 export function boilerplate(title: string): Record<string, string> {
   return {
     ".heyyy.json": `${JSON.stringify({ boilerplate: BOILERPLATE_VERSION }, null, 2)}\n`,
+    "AGENTS.md": agents(title),
+    "CLAUDE.md": "@AGENTS.md\n",
     "README.md": `# ${title}\n\nA website made with [heyyy](https://heyyy.website). It's a Hugo site: run \`hugo server\` to preview it.\n`,
     "hugo.toml": `baseURL = "/"\nlanguageCode = "en"\ntitle = ${JSON.stringify(title)}\n`,
     "content/_index.md": `---\ntitle: ${JSON.stringify(title)}\n---\n\nWelcome! Ask heyyy for any change, in plain English.\n`,
@@ -29,4 +31,34 @@ export function boilerplate(title: string): Record<string, string> {
 </html>
 `,
   };
+}
+
+// The site's brief (ADRs 0011 and 0013): the AI reads it on every request and keeps About, Rules, Ideas and Up next.
+// Hugo only publishes content/, layouts/ and the like, so this file never reaches the live site.
+function agents(title: string): string {
+  return `# ${title}
+
+## About
+
+(Not written yet. What this site is for, who visits, what they should do, how it sounds.)
+
+## Rules
+
+(Only what the owner says always, never or from now on.)
+
+## How to work here
+
+- This is a Hugo site. The home page text is in content/_index.md, its layout in layouts/index.html, settings in hugo.toml.
+- Never touch _vendor/, go.mod or go.sum.
+- Keep every page accessible (WCAG 2.1 AA): text contrast of at least 4.5:1, a text alternative for every image, one h1 per page, a lang attribute, links that say where they go.
+- Make the smallest change that answers the request.
+
+## Ideas
+
+(The next 3 useful changes.)
+
+## Up next
+
+(Extra parts of requests, waiting their turn.)
+`;
 }

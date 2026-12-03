@@ -48,10 +48,12 @@ test("a new site is one commit holding the boilerplate, pinned to its version", 
   assert.equal(log[0].commit.author.name, "heyyy");
 
   const files = await git.listFiles({ fs, dir });
-  assert.deepEqual(files.sort(), [".heyyy.json", "README.md", "content/_index.md", "hugo.toml", "layouts/index.html"]);
+  assert.deepEqual(files.sort(), [".heyyy.json", "AGENTS.md", "CLAUDE.md", "README.md", "content/_index.md", "hugo.toml", "layouts/index.html"]);
 
   const pin = JSON.parse((await fs.promises.readFile(`${dir}/.heyyy.json`, "utf8")) as string);
   assert.equal(pin.boilerplate, BOILERPLATE_VERSION);
+  assert.equal(await fs.promises.readFile(`${dir}/CLAUDE.md`, "utf8"), "@AGENTS.md\n");
+  assert.match((await fs.promises.readFile(`${dir}/AGENTS.md`, "utf8")) as string, /^# Test Site\n[\s\S]*## About[\s\S]*## Rules[\s\S]*## How to work here[\s\S]*## Ideas[\s\S]*## Up next/);
   assert.match((await fs.promises.readFile(`${dir}/layouts/index.html`, "utf8")) as string, /<html lang=/);
 });
 

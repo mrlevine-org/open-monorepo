@@ -62,7 +62,10 @@ const SYSTEM = `You change a small website for its owner. The site is a Hugo sit
 - Keep every page accessible (WCAG 2.1 AA): text contrast of at least 4.5:1, a text alternative for every image, one h1 per page, a lang attribute, links that say where they go.
 - When you call done, heyyy builds the site and checks every page. If a page fails, you'll get the problems to fix before it counts as done.
 - If the request can't be answered by changing these files, call cannot_do with one plain sentence. Don't guess.
-- Write for a non-technical owner: no jargon in done or cannot_do.`;
+- Write for a non-technical owner: no jargon in done or cannot_do.
+- The site's brief is AGENTS.md at the top. Follow its Rules. When your change alters what the site is, or the owner says always, never or from now on, update About, Rules or Ideas in AGENTS.md in the same change. An ordinary request never becomes a rule.`;
+
+const MAX_BRIEF = 6000;
 
 // A path inside the site that heyyy may change, or the reason it may not.
 export function safePath(raw: unknown): { path: string } | { error: string } {
@@ -100,7 +103,7 @@ export async function makeChange(
   const changed = new Set<string>();
   let checks = 0;
   const messages: Message[] = [
-    { role: "system", content: SYSTEM },
+    { role: "system", content: await withBrief(box, SYSTEM) },
     { role: "user", content: request },
   ];
 
@@ -147,6 +150,13 @@ export async function makeChange(
     }
   }
   return { ok: false, name, kind: "error", reason: "heyyy couldn't finish this request. Try asking for a smaller change." };
+}
+
+// The site's brief goes in front of the AI on every request. Older sites have none yet.
+async function withBrief(box: EditBox, system: string): Promise<string> {
+  const result = await box.run(["cat", `${SOURCE}/AGENTS.md`], SOURCE);
+  if (result.exitCode !== 0 || !result.stdout.trim()) return system;
+  return `${system}\n\nThe site's brief (AGENTS.md):\n${result.stdout.slice(0, MAX_BRIEF)}`;
 }
 
 const UNCHECKED = "heyyy couldn't check your change for accessibility just now, so nothing was saved. Please try again in a few minutes.";

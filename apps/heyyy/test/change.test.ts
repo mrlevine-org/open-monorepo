@@ -102,6 +102,28 @@ test("a request becomes one commit, pushed with a write token", async () => {
   assert.match(JSON.stringify(seen[1]), /Welcome!/);
 });
 
+test("the AI is shown the site's brief on every request, and can update it with the change", async () => {
+  const { repos } = fakeRepos();
+  const { box, files } = fakeBox();
+  files.set("/workspace/site/AGENTS.md", "# Potato\n\n## Rules\n- Never show prices.\n");
+  const { brain, seen } = scripted(
+    { calls: [call("write_file", { path: "AGENTS.md", contents: "# Potato\n\n## Rules\n- Never show prices.\n- Call it the shop.\n" })] },
+    { calls: [call("done", { summary: "Noted.", commit: "feat: call the site the shop" })] },
+  );
+  const result = await makeChange(repos, box, brain, "potato", "From now on call it the shop");
+  assert.equal(result.ok, true);
+  assert.match(JSON.stringify(seen[0]), /Never show prices/);
+  assert.deepEqual((result as { files: string[] }).files, ["AGENTS.md"]);
+});
+
+test("a site with no brief yet still works", async () => {
+  const { repos } = fakeRepos();
+  const { box } = fakeBox();
+  const { brain, seen } = scripted({ calls: [call("cannot_do", { reason: "no." })] });
+  await makeChange(repos, box, brain, "potato", "Anything");
+  assert.doesNotMatch(JSON.stringify(seen[0]), /AGENTS\.md\):/);
+});
+
 test("when the AI can't answer, it's a miss: nothing is committed or pushed", async () => {
   const { repos } = fakeRepos();
   const { box, ran, pushes } = fakeBox();
