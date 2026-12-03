@@ -71,7 +71,6 @@ ${banner(site, flash)}
 <label for="request">What should change?</label>
 <input id="request" name="request" type="text" maxlength="${MAX_REQUEST}" required placeholder="Add our opening hours" autocomplete="off">
 <button type="submit">Ask heyyy</button>
-<p class="muted">It takes about a minute. heyyy checks that everyone can read the change before it goes live.</p>
 </form>
 <div class="preview">
 <iframe src="${siteUrl(site.name)}" title="Preview of ${escape(site.title)}" loading="lazy"></iframe>
