@@ -96,8 +96,8 @@ async function home(request: Request, env: Env): Promise<Response> {
   if (owner) return dashboard(env, owner);
   return html(
     "heyyy",
-    `<h1>heyyy</h1>
-<p>Build your website by asking for changes in plain English.</p>
+    `<h1>Hey! Let's make your website.</h1>
+<p>Tell heyyy what you'd like in plain English, and it changes your site for you.</p>
 ${emailForm()}`,
   );
 }
@@ -134,7 +134,7 @@ ${sites
 ${alert}<p>Signed in as <strong>${escape(owner.email)}</strong>.</p>
 ${list}
 ${form}
-<form method="post" action="/auth/sign-out"><button type="submit">Sign out</button></form>`,
+<form method="post" action="/auth/sign-out"><button type="submit" class="quiet">Sign out</button></form>`,
     status,
   );
 }

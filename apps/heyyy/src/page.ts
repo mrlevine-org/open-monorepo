@@ -1,4 +1,6 @@
-// The one page layout heyyy draws everything in. WCAG 2.1 AA: language, title, one h1, visible focus, AA contrast.
+// The one page layout heyyy draws everything in (heyyy ADR 0010): friendly and warm, phone first.
+// WCAG 2.1 AA: language, title, one h1, landmarks, visible focus, and every color pair checked
+// (coral on cream 4.92:1, white on coral 5.18:1, text on cream 16.6:1, muted on cream 7.24:1).
 
 export function escape(value: string): string {
   return value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -8,26 +10,52 @@ export function text(body: string, status: number): Response {
   return new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 }
 
+const STYLE = `
+  :root {
+    --coral: #C2410C;
+    --cream: #FFF8F0;
+    --ink: #1C1917;
+    --muted: #57534E;
+    --card: #FFFFFF;
+    --line: #E7D9CC;
+    font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--cream); color: var(--ink); font-size: 1.125rem; line-height: 1.6; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; max-width: 40rem; margin: 0 auto; padding: 1rem 1.25rem; }
+  .wordmark { font-weight: 800; font-size: 1.75rem; letter-spacing: -0.02em; color: var(--coral); text-decoration: none; }
+  main { max-width: 40rem; margin: 0 auto; padding: 0.5rem 1.25rem 4rem; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 1rem 0; }
+  h2 { font-size: 1.35rem; margin: 2rem 0 0.5rem; }
+  a { color: var(--coral); text-underline-offset: 0.15em; }
+  p, ul { margin: 0 0 1rem; }
+  ul { padding-left: 1.25rem; }
+  .muted { color: var(--muted); }
+  label { display: block; font-weight: 700; margin-bottom: 0.35rem; }
+  input { font: inherit; width: 100%; padding: 0.75rem 1rem; border: 2px solid var(--muted); border-radius: 0.9rem; background: var(--card); color: var(--ink); margin-bottom: 0.75rem; }
+  .button, button { display: inline-block; font: inherit; font-weight: 700; padding: 0.75rem 1.4rem; border: 0; border-radius: 999px; background: var(--coral); color: #FFFFFF; text-decoration: none; cursor: pointer; min-height: 2.75rem; }
+  .quiet { background: transparent; color: var(--coral); padding: 0.5rem 0.75rem; }
+  a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; }
+  form { margin: 0 0 1rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 1.25rem; padding: 1.25rem; margin: 0 0 1rem; }
+  [role="alert"] { background: var(--card); border-left: 6px solid var(--coral); border-radius: 0.75rem; padding: 0.9rem 1rem; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); padding: 0.75rem; border-radius: 0.75rem; }
+  @media (min-width: 48rem) { body { font-size: 1.1875rem; } h1 { font-size: 2.5rem; } }
+`;
+
 export function html(title: string, main: string, status = 200): Response {
   const page = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#FFF8F0">
 <title>${escape(title)}</title>
-<style>
-  body { font: 1.125rem/1.6 system-ui, sans-serif; color: #1a1a1a; background: #fff; margin: 0; }
-  main { max-width: 36rem; margin: 0 auto; padding: 4rem 1rem; }
-  h1 { font-size: 2.5rem; margin: 0 0 1rem; }
-  a { color: #0a3d91; }
-  a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #0a3d91; outline-offset: 3px; }
-  .button, button { display: inline-block; padding: 0.75rem 1.25rem; background: #0a3d91; color: #fff; border: 0; border-radius: 0.5rem; font: inherit; text-decoration: none; cursor: pointer; }
-  label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
-  input { font: inherit; padding: 0.6rem 0.75rem; border: 2px solid #595959; border-radius: 0.5rem; width: 100%; box-sizing: border-box; margin-bottom: 1rem; }
-  ul { padding-left: 1.25rem; }
-</style>
+<style>${STYLE}</style>
 </head>
 <body>
+<header class="top"><a class="wordmark" href="/">heyyy</a></header>
 <main>
 ${main}
 </main>

@@ -35,3 +35,31 @@ test("an http visit moves to https", async () => {
 test("any other path is not found", async () => {
   assert.equal((await get("/nope")).status, 404);
 });
+
+test("every page has heyyy's header, a wordmark link home, and its colors", async () => {
+  const html = await (await get("/")).text();
+  assert.match(html, /<header class="top"><a class="wordmark" href="\/">heyyy<\/a><\/header>\n<main>/);
+  assert.match(html, /--coral: #C2410C;/);
+  assert.match(html, /--cream: #FFF8F0;/);
+  assert.match(html, /font-family: ui-rounded/);
+  assert.match(html, /<h1>Hey! Let's make your website\.<\/h1>/);
+});
+
+// WCAG 2.1 contrast ratio between two hex colors.
+function contrast(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+
+test("heyyy's color pairs meet WCAG 2.1 AA for normal text", async () => {
+  const html = await (await get("/")).text();
+  const color = (name: string) => html.match(new RegExp(`--${name}: (#[0-9A-F]{6});`))![1];
+  const [coral, cream, ink, muted, card] = ["coral", "cream", "ink", "muted", "card"].map(color);
+  for (const [fg, bg] of [[coral, cream], ["#FFFFFF", coral], [ink, cream], [muted, cream], [coral, card], [ink, card]]) {
+    assert.ok(contrast(fg, bg) >= 4.5, `${fg} on ${bg} is ${contrast(fg, bg).toFixed(2)}:1`);
+  }
+});
