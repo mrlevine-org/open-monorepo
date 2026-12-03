@@ -4,6 +4,7 @@ import { cookie } from "./auth.ts";
 import { MAX_REQUEST } from "./change.ts";
 import { ago, type ChangeRecord } from "./history.ts";
 import type { Site } from "./owner-sites.ts";
+import { STEP_LABELS, type RequestRow, type Step } from "./requests.ts";
 import { escape } from "./page.ts";
 
 // How the last request went, shown once on the site page after a redirect.
@@ -112,6 +113,34 @@ function history(changes: ChangeRecord[], now: number): string {
 ${changes.map((change) => `<li>${escape(change.summary)} <span class="muted">${ago(change.created_at, now)}</span></li>`).join("\n")}
 </ul>
 </div>`;
+}
+
+// The waiting page (#162): what heyyy is doing now, checked every two seconds until the request finishes,
+// then on to the site page's banner. It keeps working if the tab closes: the request runs in the background.
+export function waitingBody(row: RequestRow, next: string): string {
+  const label = STEP_LABELS[row.step as Exclude<Step, "finished">] ?? "Working on it";
+  const json = `/sites/${escape(row.site_name)}/requests/${escape(row.id)}.json`;
+  return `<h1>Working on it</h1>
+<p class="muted">You asked: “${escape(row.request)}”</p>
+<p class="banner" role="status" aria-live="polite"><strong id="step">${escape(label)}…</strong></p>
+<p>This takes about a minute. You can close this page; heyyy keeps going, and your site page will show how it went.</p>
+<p><a href="${escape(next)}">Back to your site</a></p>
+<noscript><meta http-equiv="refresh" content="5"></noscript>
+<script>
+(async () => {
+  const step = document.getElementById("step");
+  for (;;) {
+    await new Promise((wait) => setTimeout(wait, 2000));
+    try {
+      const now = await (await fetch(${JSON.stringify(json)}, { cache: "no-store" })).json();
+      if (now.finished) return location.replace(now.next);
+      if (step.textContent !== now.label + "…") step.textContent = now.label + "…";
+    } catch {
+      // A dropped connection: try again on the next tick.
+    }
+  }
+})();
+</script>`;
 }
 
 // Owners with two or more sites pick one.

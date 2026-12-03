@@ -16,12 +16,13 @@ import type { Sandbox } from "@cloudflare/sandbox";
 import { workersBrain, type Ai } from "./ai.ts";
 import { buildSite, type BuildBox, type BuildResult, type SiteRepos } from "./build.ts";
 import { checkSite } from "./check.ts";
-import { makeChange, MAX_REQUEST, type Brain, type ChangeResult, type EditBox } from "./change.ts";
+import { makeChange, MAX_REQUEST, type Brain, type EditBox } from "./change.ts";
 import { recentChanges, recordChange } from "./history.ts";
 import { createOwnerSite, MAX_SITES, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
-import { backToSite, clearFlash, readFlash, sitePage, sitePicker } from "./site-page.ts";
+import { finishRequest, getRequest, result, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
+import { backToSite, clearFlash, readFlash, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { r2Store } from "./r2-store.ts";
 import { isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
@@ -46,11 +47,14 @@ export interface Env {
   EMAIL: Mailer;
   SANDBOX: DurableObjectNamespace<Sandbox>;
   SITES: R2Bucket;
+  // Runs each request in the background (worker.ts, #162).
+  REQUESTS: { create(options: { id: string; params: { id: string } }): Promise<unknown> };
 }
 
 const SITE_PATH = /^\/sites\/([a-z0-9-]+)$/;
 const CHANGE_PATH = /^\/sites\/([a-z0-9-]+)\/change$/;
 const PUBLISH_PATH = /^\/sites\/([a-z0-9-]+)\/publish$/;
+const REQUEST_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})(\.json)?$/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -84,7 +88,9 @@ export default {
     }
     if (request.method !== "GET") return text("Method not allowed", 405);
     const page = SITE_PATH.exec(url.pathname);
-    if (page) return showSite(request, env, page[1]);
+    if (page) return showSite(request, env, page[1], url.searchParams.get("request"));
+    const waiting = REQUEST_PATH.exec(url.pathname);
+    if (waiting) return waitingPage(request, env, waiting[1], waiting[2], !!waiting[3]);
     switch (url.pathname) {
       case "/":
         return home(request, env);
@@ -149,21 +155,30 @@ async function newSite(request: Request, env: Env): Promise<Response> {
   );
 }
 
-async function showSite(request: Request, env: Env, name: string): Promise<Response> {
+async function showSite(request: Request, env: Env, name: string, requestId: string | null): Promise<Response> {
   const owner = await ownerFor(env.DB, request);
   if (!owner) return toHome();
   const sites = await sitesFor(env.DB, owner);
   const site = sites.find((s) => s.name === name);
   if (!site) return text("Not found", 404);
-  const flash = readFlash(request);
+  const cookieFlash = readFlash(request);
+  const flash = cookieFlash ?? (requestId ? await requestFlash(env, owner, name, requestId) : null);
   return html(site.title, sitePage(site, flash, sites.length, await recentChanges(env.DB, name)), 200, {
     signedIn: true,
     wide: true,
-    headers: flash ? { "set-cookie": clearFlash(name) } : {},
+    headers: cookieFlash ? { "set-cookie": clearFlash(name) } : {},
   });
 }
 
-// Answers one request for an owner's site: the AI changes the files, then the site goes live (#130, #131).
+// The banner for a finished request of this owner's, on this site; nothing for anyone else's.
+async function requestFlash(env: Env, owner: Owner, name: string, id: string): Promise<Flash | null> {
+  const row = await getRequest(env.DB, id);
+  if (!row || row.site_name !== name || row.owner_id !== owner.id) return null;
+  const done = result(row);
+  return done ? { kind: done.outcome, text: done.message } : null;
+}
+
+// Starts one request for an owner's site and opens its waiting page (#130, #162).
 async function changeSite(request: Request, env: Env, name: string): Promise<Response> {
   const owner = await ownerFor(env.DB, request);
   if (!owner) return toHome();
@@ -171,23 +186,56 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   const asked = String((await request.formData()).get("request") ?? "").replace(/\s+/g, " ").trim();
   if (!asked) return backToSite(name, { kind: "error", text: "Say what you'd like to change." });
   if (asked.length > MAX_REQUEST) return backToSite(name, { kind: "error", text: `Keep the request to ${MAX_REQUEST} characters or fewer.` });
-  let result: ChangeResult;
+  // The work runs in the background (#162), so closing the tab doesn't stop a change halfway.
+  const id = await startRequest(env.DB, name, owner.id, asked);
   try {
-    result = await makeChange(env.ARTIFACTS, builder.editor(env, name), builder.brain(env), name, asked);
+    await env.REQUESTS.create({ id, params: { id } });
   } catch (error) {
-    console.error("Change crashed", name, error);
-    result = { ok: false, name, kind: "error", reason: "heyyy couldn't start on that. Please try again in a minute." };
+    console.error("Couldn't start request", name, id, error);
+    await finishRequest(env.DB, id, "error", "heyyy couldn't start on that. Please try again in a minute.");
   }
-  if (!result.ok) return backToSite(name, { kind: result.kind, text: result.reason });
-  console.log("Change committed", name, result.commit, result.files.join(", "));
-  // The change is in the repo now, so it's history even if it doesn't go live this time.
+  return new Response(null, { status: 303, headers: { location: `/sites/${name}/requests/${id}` } });
+}
+
+// Answers one request in the background: the AI changes the files, then the site goes live (#130, #131, #162).
+// Called by the Workflow in worker.ts; it records every step and the outcome, and never throws.
+export async function runRequest(env: Env, id: string): Promise<void> {
+  const row = await getRequest(env.DB, id);
+  if (!row || row.outcome) return;
+  const name = row.site_name;
   try {
-    await recordChange(env.DB, name, asked, result.summary, result.commit);
+    const result = await makeChange(env.ARTIFACTS, builder.editor(env, name), builder.brain(env), name, row.request, (step) => setStep(env.DB, id, step));
+    if (!result.ok) return finishRequest(env.DB, id, result.kind, result.reason);
+    console.log("Change committed", name, result.commit, result.files.join(", "));
+    // The change is in the repo now, so it's history even if it doesn't go live this time.
+    try {
+      await recordChange(env.DB, name, row.request, result.summary, result.commit);
+    } catch (error) {
+      console.error("Couldn't record change", name, error);
+    }
+    await setStep(env.DB, id, "publishing");
+    const live = await publish(env, name);
+    await finishRequest(env.DB, id, live ? "done" : "notlive", result.summary);
   } catch (error) {
-    console.error("Couldn't record change", name, error);
+    console.error("Request crashed", name, id, error);
+    await finishRequest(env.DB, id, "error", "heyyy couldn't finish that. Please try again in a minute.");
   }
-  const live = await publish(env, name);
-  return backToSite(name, live ? { kind: "done", text: result.summary } : { kind: "notlive", text: result.summary });
+}
+
+// The waiting page (#162): what's happening now, until the request finishes and the site page shows how it went.
+async function waitingPage(request: Request, env: Env, name: string, id: string, json: boolean): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (!owner) return json ? text("Signed out", 401) : toHome();
+  const row = await getRequest(env.DB, id);
+  if (!row || row.site_name !== name || row.owner_id !== owner.id) return text("Not found", 404);
+  const done = result(row);
+  const next = `/sites/${name}?request=${id}`;
+  if (json) {
+    const label = done ? "Done" : STEP_LABELS[row.step as Exclude<Step, "finished">];
+    return Response.json({ finished: !!done, step: row.step, label, next }, { headers: { "cache-control": "no-store" } });
+  }
+  if (done) return new Response(null, { status: 303, headers: { location: next } });
+  return html("Working on it", waitingBody(row, next), 200, { signedIn: true });
 }
 
 // Try again, when a saved change didn't go live.

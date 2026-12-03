@@ -7,7 +7,7 @@ import type { Database, Mailer } from "../src/auth.ts";
 import type { SiteRepos } from "../src/build.ts";
 import type { SiteStore } from "../src/publish.ts";
 import type { SiteFiles } from "../src/serve.ts";
-import type { Env } from "../src/index.ts";
+import { runRequest, type Env } from "../src/index.ts";
 import type { Artifacts } from "../src/sites.ts";
 
 // A D1-shaped database on Node's built-in SQLite, with heyyy's real migrations applied.
@@ -66,16 +66,19 @@ export const unusedRepos: SiteRepos = {
 };
 
 // A whole Worker env of stand-ins; pass only the parts a test cares about.
+// Requests run straight away instead of in a background Workflow, so a test sees them finished.
 export function testEnv(parts: Partial<Omit<Env, "ARTIFACTS">> & { ARTIFACTS?: Artifacts & Partial<SiteRepos> } = {}): Env {
-  return {
+  const env: Env = {
     DB: testDatabase(),
     EMAIL: testMailer().mailer,
     AI: { run: async () => { throw new Error("unused"); } },
     SANDBOX: {} as Env["SANDBOX"],
     SITES: {} as Env["SITES"],
+    REQUESTS: { create: async ({ id }) => runRequest(env, id) },
     ...parts,
     ARTIFACTS: { ...unusedRepos, ...unusedArtifacts, ...parts.ARTIFACTS },
   };
+  return env;
 }
 
 // An R2-shaped store in memory. `failOn` makes uploads of matching keys fail, like a dropped connection.

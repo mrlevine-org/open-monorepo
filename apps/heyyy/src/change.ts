@@ -70,7 +70,15 @@ export function safePath(raw: unknown): { path: string } | { error: string } {
   return { path };
 }
 
-export async function makeChange(repos: SiteRepos, box: EditBox, brain: Brain, name: string, request: string): Promise<ChangeResult> {
+// `progress` hears when the AI starts changing files and each time heyyy checks them, for the waiting page (#162).
+export async function makeChange(
+  repos: SiteRepos,
+  box: EditBox,
+  brain: Brain,
+  name: string,
+  request: string,
+  progress: (step: "changing" | "checking") => Promise<void> = async () => {},
+): Promise<ChangeResult> {
   const repo = await repos.get(name);
   const { remote } = await repo.info();
   const { plaintext } = await repo.createToken("write", TOKEN_TTL_SECONDS);
@@ -82,6 +90,7 @@ export async function makeChange(repos: SiteRepos, box: EditBox, brain: Brain, n
   } catch {
     return { ok: false, name, kind: "error", reason: "heyyy couldn't fetch the site's files." };
   }
+  await progress("changing");
 
   const changed = new Set<string>();
   let checks = 0;
@@ -111,7 +120,9 @@ export async function makeChange(repos: SiteRepos, box: EditBox, brain: Brain, n
       if (call.function.name === "done") {
         if (changed.size === 0) return { ok: false, name, kind: "miss", reason: text(args.summary) || "heyyy didn't find anything to change." };
         // Nothing is committed unless the site builds and every page passes WCAG 2.1 AA (ADR 0006, #131).
+        await progress("checking");
         const verdict = await verify(box, name);
+        if (verdict.kind === "fix") await progress("changing");
         if (verdict.kind === "pass") return commitAndPush(box, name, request, text(args.summary), [...changed].sort(), remote, password);
         if (verdict.kind === "unavailable") return { ok: false, name, kind: "error", reason: UNCHECKED };
         checks++;

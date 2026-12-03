@@ -98,8 +98,12 @@ async function signedIn(artifacts: Artifacts) {
   const get = (path: string, extra = "") => call(path, { headers: { cookie: extra ? `${cookie}; ${extra}` : cookie } });
   const follow = async (response: Response) => {
     assert.equal(response.status, 303);
-    const flash = response.headers.get("set-cookie")?.match(/heyyy_flash=[^;]*/)?.[0] ?? "";
-    return get(response.headers.get("location")!, flash);
+    let next = response;
+    while (next.status === 303) {
+      const flash = next.headers.get("set-cookie")?.match(/heyyy_flash=[^;]*/)?.[0] ?? "";
+      next = await get(next.headers.get("location")!, flash);
+    }
+    return next;
   };
   return {
     env,
@@ -252,15 +256,68 @@ test("asking for a change edits the site, publishes it, and says Done with what 
     { calls: [callOf("done", { summary: "Changed the greeting to Hello." })] },
   ]);
   const response = await owner.ask("potato", "Say Hello");
-  assert.equal(response.headers.get("location"), "/sites/potato");
+  // Asking opens the request's waiting page; it's finished already here, so that goes on to the site page.
+  const waiting = response.headers.get("location")!;
+  assert.match(waiting, /^\/sites\/potato\/requests\/[0-9a-f-]{36}$/);
   assert.equal(files.get("/workspace/site/content/_index.md"), "Hello!\n");
   assert.equal(pushes.length, 1);
-  const page = await owner.follow(response);
-  assert.match(page.headers.get("set-cookie") ?? "", /heyyy_flash=; Path=\/sites\/potato;.*Max-Age=0/);
-  const html = await page.text();
+  const finished = await owner.get(waiting);
+  assert.equal(finished.status, 303);
+  assert.equal(finished.headers.get("location"), `/sites/potato?request=${waiting.split("/").pop()}`);
+  const html = await (await owner.follow(response)).text();
   assert.match(html, /<p><strong>Done!<\/strong> Changed the greeting to Hello\.<\/p><p><a href="https:\/\/potato\.heyyy\.website\/" target="_blank" rel="noopener">See it live/);
-  // The banner shows once: the next visit is a plain page.
+  // Without the request in the address, the site page is plain.
   assert.doesNotMatch(await (await owner.get("/sites/potato")).text(), /class="banner"/);
+  // The request is kept, with its outcome.
+  const row = await owner.env.DB.prepare("SELECT request, step, outcome, message FROM requests").bind().first<Record<string, string>>();
+  assert.deepEqual({ ...row }, { request: "Say Hello", step: "finished", outcome: "done", message: "Changed the greeting to Hello." });
+});
+
+test("the waiting page shows the current step, and its JSON says when to move on", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const ownerRow = await owner.env.DB.prepare("SELECT owner_id FROM sites WHERE name = 'potato'").bind().first<{ owner_id: string }>();
+  const { startRequest, setStep, finishRequest } = await import("../src/requests.ts");
+  const id = await startRequest(owner.env.DB, "potato", ownerRow!.owner_id, "Add our hours");
+  await setStep(owner.env.DB, id, "checking");
+  const page = await owner.get(`/sites/potato/requests/${id}`);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.equal(html.match(/<h1>/g)?.length, 1);
+  assert.match(html, /<h1>Working on it<\/h1>/);
+  assert.match(html, /You asked: “Add our hours”/);
+  assert.match(html, /<p class="banner" role="status" aria-live="polite"><strong id="step">Checking everyone can read it…<\/strong><\/p>/);
+  assert.match(html, /<noscript><meta http-equiv="refresh" content="5"><\/noscript>/);
+  const running = await (await owner.get(`/sites/potato/requests/${id}.json`)).json();
+  assert.deepEqual(running, { finished: false, step: "checking", label: "Checking everyone can read it", next: `/sites/potato?request=${id}` });
+  await finishRequest(owner.env.DB, id, "miss", "It can't do that yet.");
+  const done = (await (await owner.get(`/sites/potato/requests/${id}.json`)).json()) as { finished: boolean };
+  assert.equal(done.finished, true);
+});
+
+test("a request page or its banner is only for the owner who asked", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const { startRequest, finishRequest } = await import("../src/requests.ts");
+  await owner.env.DB.prepare("INSERT INTO owners (id, email, created_at) VALUES ('other', 'other@example.com', 0)").bind().run();
+  const id = await startRequest(owner.env.DB, "potato", "other", "Sneaky");
+  await finishRequest(owner.env.DB, id, "done", "Secret summary");
+  assert.equal((await owner.get(`/sites/potato/requests/${id}`)).status, 404);
+  assert.equal((await owner.get(`/sites/potato/requests/${id}.json`)).status, 404);
+  assert.doesNotMatch(await (await owner.get(`/sites/potato?request=${id}`)).text(), /Secret summary/);
+});
+
+test("a request whose background run died shows as an error after ten minutes", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const ownerRow = await owner.env.DB.prepare("SELECT owner_id FROM sites WHERE name = 'potato'").bind().first<{ owner_id: string }>();
+  const { startRequest } = await import("../src/requests.ts");
+  const id = await startRequest(owner.env.DB, "potato", ownerRow!.owner_id, "Old one", Date.now() - 11 * 60 * 1000);
+  const html = await (await owner.follow(await owner.get(`/sites/potato/requests/${id}`))).text();
+  assert.match(html, /That didn't work\.<\/strong> heyyy stopped partway through\. Please try again\./);
 });
 
 test("a request heyyy can't answer says so plainly on the site page, and nothing is published", async () => {
@@ -363,4 +420,31 @@ test("a miss isn't listed as a change", async () => {
   fakeChanger([{ calls: [callOf("cannot_do", { reason: "Can't." })] }]);
   await owner.ask("potato", "Add a checkout");
   assert.doesNotMatch(await (await owner.get("/sites/potato")).text(), /Recent changes/);
+});
+
+test("a request is changing while the AI works, then publishing, then finished", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const seen: string[] = [];
+  const stepNow = async () => (await owner.env.DB.prepare("SELECT step FROM requests").bind().first<{ step: string }>())!.step;
+  fakeChanger([]);
+  const turns = [
+    { calls: [callOf("write_file", { path: "content/_index.md", contents: "Hi\n" })] },
+    { calls: [callOf("done", { summary: "Said hi." })] },
+  ];
+  builder.brain = (): Brain => ({
+    next: async () => {
+      seen.push(await stepNow());
+      return { content: null, tool_calls: turns.shift()?.calls ?? [] };
+    },
+  });
+  const realBuild = builder.box;
+  builder.box = (env, name) => {
+    const box = realBuild(env, name);
+    return { ...box, clone: async (...args) => (seen.push(await stepNow()), box.clone(...args)) };
+  };
+  await owner.ask("potato", "Say hi");
+  seen.push(await stepNow());
+  assert.deepEqual(seen, ["changing", "changing", "publishing", "finished"]);
 });

@@ -35,6 +35,8 @@
   "exports": { "Sandbox": { "type": "durable-object", "storage": "sqlite" } },
   // Built sites: `<site>/<version>/...` plus `<site>/live.json`, which names the version visitors get (#76).
   "r2_buckets": [{ "binding": "SITES", "bucket_name": "heyyy-sites" }],
+  // Each request runs in the background as a Workflow (#162, worker.ts).
+  "workflows": [{ "name": "heyyy-requests", "binding": "REQUESTS", "class_name": "RequestFlow" }],
   // Workers AI answers requests (ADR 0008).
   "ai": { "binding": "AI" },
   "observability": { "enabled": true }
