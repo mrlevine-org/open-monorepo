@@ -13,7 +13,8 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0007](0007-students-on-heyyy.md) | Mr. Levine's students build unlisted sites on heyyy, with a daily AI cap | 2026-12-02 |
 | [0008](0008-ai-model-caps-and-budget.md) | GLM-5.3-flash on Workers AI answers requests, within daily caps and a monthly budget (model replaced by 0009) | 2026-12-03 |
 | [0009](0009-deepseek-v4-1-flash.md) | DeepSeek V4.1 Flash answers requests, after GLM-5.3-flash was removed (replaces 0008's model) | 2026-12-03 |
-| [0010](0010-owner-experience.md) | Owners work from a friendly, phone-first site page that shows their site, never the plumbing | 2026-12-03 |
+| [0010](0010-owner-experience.md) | Owners work from a friendly, phone-first site page that shows their site, never the plumbing (request box with chips replaced by 0014) | 2026-12-03 |
 | [0011](0011-site-brief.md) | Each site keeps its brief in AGENTS.md, written by a 3-question quiz and kept current with every change | 2026-12-03 |
 | [0012](0012-one-thing-per-change.md) | heyyy splits a request into one-thing changes, at most 3, and keeps the rest as Up next (confirm before deleting replaced by 0013) | 2026-12-03 |
 | [0013](0013-undo-over-confirms-rules-over-settled.md) | Undo replaces confirming deletes, and the brief keeps Rules instead of Settled (replaces parts of 0011 and 0012) | 2026-12-03 |
+| [0014](0014-click-quiz-everywhere.md) | Owners ask through a click quiz: pick an option or type in Other, then press Send (replaces part of 0010) | 2026-12-03 |
