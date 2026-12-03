@@ -1,4 +1,4 @@
-// Answers a request: the AI reads and edits the site's files in the Sandbox, and heyyy commits and pushes them (#130, ADR 0008).
+// Answers a request: the AI reads and edits the site's files in the Sandbox, and heyyy commits and pushes them (#130, ADRs 0008 and 0009).
 // The model only ever sees five tools, and the paths they accept are limited to what ADR 0006 lets heyyy change.
 import type { BuildBox, SiteRepos } from "./build.ts";
 import { gitPassword } from "./sites.ts";

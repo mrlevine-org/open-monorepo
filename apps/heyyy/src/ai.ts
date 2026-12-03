@@ -1,7 +1,8 @@
-// heyyy's AI: one model on Workers AI (ADR 0008). Change MODEL to switch models.
+// heyyy's AI: one model on Workers AI (ADR 0009). Change MODEL to switch models.
+// Check a new model against the live catalog (`wrangler ai models list`): the docs pages lag behind removals.
 import type { Brain, ToolCall } from "./change.ts";
 
-export const MODEL = "@cf/zai-org/glm-5.3-flash";
+export const MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1017";
 const MAX_OUTPUT_TOKENS = 4096;
 
 // The Workers AI binding, as much of it as a turn needs.
@@ -16,8 +17,8 @@ interface Completion {
 export function workersBrain(ai: Ai): Brain {
   return {
     async next(messages, tools) {
-      // Reasoning can't be turned off on this model, and its default is the most (and dearest), so ask for the least.
-      const output = (await ai.run(MODEL, { messages, tools, reasoning_effort: "low", max_tokens: MAX_OUTPUT_TOKENS })) as Completion;
+      // The model's default reasoning is "high"; site edits are small, so ask for "low" to keep requests cheap.
+      const output = (await ai.run(MODEL, { messages, tools, reasoning_effort: "low", max_completion_tokens: MAX_OUTPUT_TOKENS })) as Completion;
       const message = output.choices?.[0]?.message;
       if (!message) throw new Error("The AI sent no answer.");
       return { content: message.content ?? null, tool_calls: message.tool_calls ?? [] };

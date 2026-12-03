@@ -1,5 +1,7 @@
 # 0008. GLM-5.3-flash on Workers AI answers requests, within daily caps and a monthly budget
 
+Model replaced by [0009](0009-deepseek-v4-1-flash.md) on 2026-12-03; the rest stands.
+
 Date: 2026-12-03. Decided by Mr. Levine.
 
 ## Decision

@@ -11,4 +11,5 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0005](0005-hosting-one-worker-and-r2.md) | One Worker serves every site's built files from R2, at name.heyyy.website (replaces 0003) | 2026-12-02 |
 | [0006](0006-theme-fork-vendored-modules.md) | Sites import heyyy's fork of PaperMod as a vendored Hugo Module, and heyyy's AI approves other modules and embeds (replaces 0004) | 2026-12-02 |
 | [0007](0007-students-on-heyyy.md) | Mr. Levine's students build unlisted sites on heyyy, with a daily AI cap | 2026-12-02 |
-| [0008](0008-ai-model-caps-and-budget.md) | GLM-5.3-flash on Workers AI answers requests, within daily caps and a monthly budget | 2026-12-03 |
+| [0008](0008-ai-model-caps-and-budget.md) | GLM-5.3-flash on Workers AI answers requests, within daily caps and a monthly budget (model replaced by 0009) | 2026-12-03 |
+| [0009](0009-deepseek-v4-1-flash.md) | DeepSeek V4.1 Flash answers requests, after GLM-5.3-flash was removed (replaces 0008's model) | 2026-12-03 |
