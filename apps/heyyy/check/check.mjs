@@ -69,33 +69,53 @@ async function builtFile(pathname) {
 const all = await pages();
 const checked = all.slice(0, MAX_PAGES);
 const violations = [];
-const browser = await chromium.launch();
-try {
+// Containers give Chrome a 64 MB /dev/shm, which it fills and crashes on: use /tmp instead.
+const LAUNCH = { args: ["--disable-dev-shm-usage", "--disable-gpu"] };
+
+async function openBrowser() {
+  const browser = await chromium.launch(LAUNCH);
   const context = await browser.newContext();
   await context.route(`${origin}/**`, async (route) => {
     const file = await builtFile(new URL(route.request().url()).pathname);
     if (!file) return route.fulfill({ status: 404, body: "Not found" });
     return route.fulfill({ status: 200, body: file.body, contentType: file.type });
   });
-  const page = await context.newPage();
+  return { browser, page: await context.newPage() };
+}
+
+async function checkPage(page, path) {
+  await page.goto(`${origin}${path}`, { waitUntil: "load", timeout: PAGE_TIMEOUT_MS });
+  await page.addScriptTag({ content: axeSource });
+  return page.evaluate(async (tags) => {
+    const result = await globalThis.axe.run(document, { runOnly: { type: "tag", values: tags }, resultTypes: ["violations"] });
+    return result.violations.map((v) => ({
+      rule: v.id,
+      impact: v.impact,
+      help: v.help,
+      nodes: v.nodes.length,
+      example: v.nodes[0] ? v.nodes[0].target.join(" ") : "",
+      summary: v.nodes[0] ? (v.nodes[0].failureSummary ?? "") : "",
+    }));
+  }, TAGS);
+}
+
+let open = await openBrowser();
+try {
   for (const path of checked) {
-    await page.goto(`${origin}${path}`, { waitUntil: "load", timeout: PAGE_TIMEOUT_MS });
-    await page.addScriptTag({ content: axeSource });
-    const found = await page.evaluate(async (tags) => {
-      const result = await globalThis.axe.run(document, { runOnly: { type: "tag", values: tags }, resultTypes: ["violations"] });
-      return result.violations.map((v) => ({
-        rule: v.id,
-        impact: v.impact,
-        help: v.help,
-        nodes: v.nodes.length,
-        example: v.nodes[0] ? v.nodes[0].target.join(" ") : "",
-        summary: v.nodes[0] ? (v.nodes[0].failureSummary ?? "") : "",
-      }));
-    }, TAGS);
+    let found;
+    try {
+      found = await checkPage(open.page, path);
+    } catch (error) {
+      // A crashed browser gets one fresh start for this page; a second failure is a real error.
+      console.error(`Retrying ${path} in a fresh browser: ${error.message}`);
+      await open.browser.close().catch(() => {});
+      open = await openBrowser();
+      found = await checkPage(open.page, path);
+    }
     for (const v of found) violations.push({ page: path, ...v });
   }
 } finally {
-  await browser.close();
+  await open.browser.close();
 }
 
 console.log(JSON.stringify({ pages: all.length, checked: checked.length, violations }));
