@@ -30,5 +30,6 @@
   ],
   "exports": { "Sandbox": { "type": "durable-object", "storage": "sqlite" } },
   // Built sites: `<site>/<version>/...` plus `<site>/live.json`, which names the version visitors get (#76).
-  "r2_buckets": [{ "binding": "SITES", "bucket_name": "heyyy-sites" }]
+  "r2_buckets": [{ "binding": "SITES", "bucket_name": "heyyy-sites" }],
+  "observability": { "enabled": true }
 }
