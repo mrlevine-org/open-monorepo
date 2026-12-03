@@ -169,7 +169,8 @@ async function buildAndPublish(env: Env, name: string, saved = ""): Promise<Resp
     result = { ok: false, name, reason: "heyyy couldn't start the build. Please try again in a minute.", log: "" };
   }
   if (!result.ok) return html(`Build failed: ${name}`, buildReport(result, undefined, saved), 502);
-  // Reported, not yet enforced: blocking changes that fail is #131.
+  // Reported here, not enforced: a change is checked before it's committed (change.ts, #131), and a build
+  // only publishes what's already committed.
   let check: CheckResult;
   try {
     check = await checkSite(box, name);

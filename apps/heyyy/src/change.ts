@@ -1,6 +1,7 @@
 // Answers a request: the AI reads and edits the site's files in the Sandbox, and heyyy commits and pushes them (#130, ADRs 0008 and 0009).
 // The model only ever sees five tools, and the paths they accept are limited to what ADR 0006 lets heyyy change.
-import type { BuildBox, SiteRepos } from "./build.ts";
+import { OUTPUT, runHugo, type BuildBox, type SiteRepos } from "./build.ts";
+import { checkSite, type CheckResult } from "./check.ts";
 import { gitPassword } from "./sites.ts";
 
 // A build container that can also change files and push, the way a change needs.
@@ -32,7 +33,8 @@ export type ChangeResult =
 export const MAX_REQUEST = 1000;
 const SOURCE = "/workspace/site";
 const TOKEN_TTL_SECONDS = 300;
-const MAX_TURNS = 12;
+const MAX_TURNS = 16;
+const MAX_CHECKS = 3;
 const MAX_FILE = 100_000;
 const MAX_READ = 20_000;
 
@@ -53,6 +55,7 @@ const SYSTEM = `You change a small website for its owner. The site is a Hugo sit
 - The home page text is in content/_index.md and its layout in layouts/index.html. Settings are in hugo.toml.
 - Never touch _vendor/, go.mod, go.sum or anything under .git.
 - Keep every page accessible (WCAG 2.1 AA): text contrast of at least 4.5:1, a text alternative for every image, one h1 per page, a lang attribute, links that say where they go.
+- When you call done, heyyy builds the site and checks every page. If a page fails, you'll get the problems to fix before it counts as done.
 - If the request can't be answered by changing these files, call cannot_do with one plain sentence. Don't guess.
 - Write for a non-technical owner: no jargon in done or cannot_do.`;
 
@@ -81,6 +84,7 @@ export async function makeChange(repos: SiteRepos, box: EditBox, brain: Brain, n
   }
 
   const changed = new Set<string>();
+  let checks = 0;
   const messages: Message[] = [
     { role: "system", content: SYSTEM },
     { role: "user", content: request },
@@ -106,12 +110,54 @@ export async function makeChange(repos: SiteRepos, box: EditBox, brain: Brain, n
       if (call.function.name === "cannot_do") return { ok: false, name, kind: "miss", reason: text(args.reason) || "heyyy can't do that yet." };
       if (call.function.name === "done") {
         if (changed.size === 0) return { ok: false, name, kind: "miss", reason: text(args.summary) || "heyyy didn't find anything to change." };
-        return commitAndPush(box, name, request, text(args.summary), [...changed].sort(), remote, password);
+        // Nothing is committed unless the site builds and every page passes WCAG 2.1 AA (ADR 0006, #131).
+        const verdict = await verify(box, name);
+        if (verdict.kind === "pass") return commitAndPush(box, name, request, text(args.summary), [...changed].sort(), remote, password);
+        if (verdict.kind === "unavailable") return { ok: false, name, kind: "error", reason: UNCHECKED };
+        checks++;
+        if (checks >= MAX_CHECKS) return { ok: false, name, kind: "miss", reason: "heyyy couldn't make that change in a way everyone can use, so nothing was saved." };
+        messages.push({ role: "tool", tool_call_id: call.id, content: verdict.feedback });
+        // Every tool call needs an answer, even the ones after done that never ran.
+        for (const skipped of reply.tool_calls.slice(reply.tool_calls.indexOf(call) + 1)) {
+          messages.push({ role: "tool", tool_call_id: skipped.id, content: "Not run: fix the problems above first." });
+        }
+        break;
       }
       messages.push({ role: "tool", tool_call_id: call.id, content: await runTool(box, call.function.name, args, changed) });
     }
   }
   return { ok: false, name, kind: "error", reason: "heyyy couldn't finish this request. Try asking for a smaller change." };
+}
+
+const UNCHECKED = "heyyy couldn't check your change for accessibility just now, so nothing was saved. Please try again in a few minutes.";
+const MAX_LISTED = 10;
+
+// Builds the edited files and checks every page. Feedback is written for the model, which fixes what it can.
+async function verify(box: EditBox, name: string): Promise<{ kind: "pass" } | { kind: "unavailable" } | { kind: "fix"; feedback: string }> {
+  await box.run(["rm", "-rf", OUTPUT], "/workspace");
+  const hugo = await runHugo(box, name, SOURCE);
+  if (!hugo.ok) return { kind: "fix", feedback: `Not done: Hugo couldn't build the site after your change. Fix it, then call done again.\n${hugo.log}` };
+  let check: CheckResult;
+  try {
+    check = await checkSite(box, name);
+  } catch (error) {
+    console.error("Check crashed", name, error);
+    return { kind: "unavailable" };
+  }
+  if (!check.ok) {
+    console.error("Check failed", name, check.log);
+    return { kind: "unavailable" };
+  }
+  if (check.violations.length === 0) return { kind: "pass" };
+  const listed = check.violations
+    .slice(0, MAX_LISTED)
+    .map((v) => `- ${v.page}: ${v.help} (${v.rule}), ${v.nodes} ${v.nodes === 1 ? "place" : "places"}, e.g. ${v.example}. ${v.summary.replace(/\s+/g, " ").trim()}`)
+    .join("\n");
+  const more = check.violations.length > MAX_LISTED ? `\n...and ${check.violations.length - MAX_LISTED} more.` : "";
+  return {
+    kind: "fix",
+    feedback: `Not done: these pages fail WCAG 2.1 AA. Fix them, keeping as close to the request as you can, then call done again. If you had to do something different from what was asked, say so in done's summary.\n${listed}${more}`,
+  };
 }
 
 async function runTool(box: EditBox, name: string, args: Record<string, unknown>, changed: Set<string>): Promise<string> {

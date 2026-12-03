@@ -20,7 +20,10 @@ function fakeRepos() {
 }
 
 // A Sandbox with a few files in memory; remembers what was written, run and pushed.
-function fakeBox(options: { pushFails?: boolean; commitFails?: boolean } = {}) {
+const PASS = JSON.stringify({ pages: 1, checked: 1, violations: [] });
+
+// `checks` are the checker's answers in order (default: every page passes); "crash" makes it fail to run.
+function fakeBox(options: { pushFails?: boolean; commitFails?: boolean; hugoFails?: boolean; checks?: string[] } = {}) {
   const files = new Map<string, string>([
     ["/workspace/site/content/_index.md", "---\ntitle: Potato\n---\nWelcome!\n"],
     ["/workspace/site/hugo.toml", 'title = "Potato"\n'],
@@ -32,6 +35,11 @@ function fakeBox(options: { pushFails?: boolean; commitFails?: boolean } = {}) {
     async clone() {},
     async run(argv) {
       ran.push(argv.join(" "));
+      if (argv[0] === "hugo" && options.hugoFails) return { exitCode: 1, stdout: "", stderr: "ERROR template: bad" };
+      if (argv[0] === "node") {
+        const answer = options.checks?.shift() ?? PASS;
+        return answer === "crash" ? { exitCode: 1, stdout: "", stderr: "browser crashed" } : { exitCode: 0, stdout: answer, stderr: "" };
+      }
       if (argv[0] === "cat") {
         const text = files.get(argv[1]);
         return text === undefined ? { exitCode: 1, stdout: "", stderr: "No such file" } : { exitCode: 0, stdout: text, stderr: "" };
@@ -140,10 +148,10 @@ test("safePath allows site files and nothing else", () => {
 test("a model that never finishes stops after a few turns, with nothing pushed", async () => {
   const { repos } = fakeRepos();
   const { box, pushes } = fakeBox();
-  const { brain, seen } = scripted(...Array.from({ length: 12 }, () => ({ calls: [call("list_files", {})] })));
+  const { brain, seen } = scripted(...Array.from({ length: 16 }, () => ({ calls: [call("list_files", {})] })));
   const result = await makeChange(repos, box, brain, "potato", "Do everything");
   assert.deepEqual(result, { ok: false, name: "potato", kind: "error", reason: "heyyy couldn't finish this request. Try asking for a smaller change." });
-  assert.equal(seen.length, 12);
+  assert.equal(seen.length, 16);
   assert.equal(pushes.length, 0);
 });
 
@@ -180,4 +188,79 @@ test("a long request is shortened in the commit message", async () => {
   await makeChange(repos, box, brain, "potato", `change ${"a".repeat(500)}`);
   const commit = ran.find((line) => line.includes(" commit "))!;
   assert.ok(commit.length < 400);
+});
+
+const contrast = JSON.stringify({
+  pages: 1,
+  checked: 1,
+  violations: [{ page: "/", rule: "color-contrast", impact: "serious", help: "Elements must meet minimum color contrast ratio thresholds", nodes: 1, example: "p.faint", summary: "Fix any of the following:\n  Element has insufficient color contrast of 1.6" }],
+});
+const write = (contents: string) => call("write_file", { path: "content/_index.md", contents });
+
+test("a change that fails the check goes back to the AI with the problems, and commits once fixed", async () => {
+  const { repos } = fakeRepos();
+  const { box, ran, pushes } = fakeBox({ checks: [contrast] });
+  const { brain, seen } = scripted(
+    { calls: [write("<p class=faint>Hi</p>")] },
+    { calls: [call("done", { summary: "Made the text light grey." })] },
+    { calls: [write("<p>Hi</p>")] },
+    { calls: [call("done", { summary: "Made the text darker grey, so everyone can read it." })] },
+  );
+  const result = await makeChange(repos, box, brain, "potato", "Make the text light grey");
+  assert.equal(result.ok, true);
+  assert.equal(result.ok && result.summary, "Made the text darker grey, so everyone can read it.");
+  assert.equal(pushes.length, 1);
+  // The AI saw exactly what failed, in words it can act on.
+  const feedback = JSON.stringify(seen[2]);
+  assert.match(feedback, /Not done: these pages fail WCAG 2\.1 AA/);
+  assert.match(feedback, /color-contrast/);
+  assert.match(feedback, /contrast of 1\.6/);
+  // Built and checked twice; committed only after the second, passing check.
+  assert.equal(ran.filter((line) => line.startsWith("hugo")).length, 2);
+  assert.ok(ran.findIndex((line) => line.includes(" commit ")) > ran.lastIndexOf(ran.filter((line) => line.startsWith("node")).pop()!));
+});
+
+test("after three failing checks nothing is saved, and the owner is told plainly", async () => {
+  const { repos } = fakeRepos();
+  const { box, ran, pushes } = fakeBox({ checks: [contrast, contrast, contrast] });
+  const { brain } = scripted(
+    ...Array.from({ length: 3 }, () => [{ calls: [write("<p class=faint>Hi</p>")] }, { calls: [call("done", { summary: "Grey." })] }]).flat(),
+  );
+  const result = await makeChange(repos, box, brain, "potato", "Make the text light grey");
+  assert.deepEqual(result, { ok: false, name: "potato", kind: "miss", reason: "heyyy couldn't make that change in a way everyone can use, so nothing was saved." });
+  assert.equal(pushes.length, 0);
+  assert.ok(!ran.some((line) => line.includes(" commit ")));
+});
+
+test("if the checker can't run, nothing is saved and the owner can try again", async () => {
+  const { repos } = fakeRepos();
+  const { box, pushes } = fakeBox({ checks: ["crash"] });
+  const { brain } = scripted({ calls: [write("Hello")] }, { calls: [call("done", { summary: "Said hello." })] });
+  const result = await makeChange(repos, box, brain, "potato", "Say hello");
+  assert.deepEqual(result, { ok: false, name: "potato", kind: "error", reason: "heyyy couldn't check your change for accessibility just now, so nothing was saved. Please try again in a few minutes." });
+  assert.equal(pushes.length, 0);
+});
+
+test("if Hugo can't build the change, the AI gets the error to fix", async () => {
+  const { repos } = fakeRepos();
+  const { box, pushes } = fakeBox({ hugoFails: true });
+  const { brain, seen } = scripted({ calls: [write("{{ broken")] }, { calls: [call("done", { summary: "Changed." })] }, { calls: [call("cannot_do", { reason: "heyyy can't do that yet." })] });
+  await makeChange(repos, box, brain, "potato", "Break it");
+  assert.match(JSON.stringify(seen[2]), /Hugo couldn't build the site after your change[\s\S]*template: bad/);
+  assert.equal(pushes.length, 0);
+});
+
+test("tool calls after a failed done are answered, so the conversation stays valid", async () => {
+  const { repos } = fakeRepos();
+  const { box } = fakeBox({ checks: [contrast] });
+  const { brain, seen } = scripted(
+    { calls: [write("x")] },
+    { calls: [call("done", { summary: "Done." }), call("list_files", {})] },
+    { calls: [call("cannot_do", { reason: "Can't." })] },
+  );
+  await makeChange(repos, box, brain, "potato", "Do it");
+  const last = seen[2] as { role: string; tool_call_id?: string; content?: string }[];
+  const answers = last.filter((m) => m.role === "tool").slice(-2);
+  assert.equal(answers.length, 2);
+  assert.match(answers[1].content ?? "", /Not run/);
 });

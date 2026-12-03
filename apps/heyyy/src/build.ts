@@ -47,14 +47,18 @@ export async function buildSite(repos: SiteRepos, box: BuildBox, name: string, n
   }
 
   const head = await box.run(["git", "rev-parse", "HEAD"], SOURCE);
-  const hugo = await box.run(["hugo", "--minify", "--baseURL", `https://${name}.heyyy.website/`, "--destination", OUTPUT], SOURCE);
-  if (hugo.exitCode !== 0) {
-    return { ok: false, name, reason: "Hugo couldn't build the site.", log: tail(`${hugo.stdout}\n${hugo.stderr}`) };
-  }
+  const hugo = await runHugo(box, name, SOURCE);
+  if (!hugo.ok) return { ok: false, name, reason: "Hugo couldn't build the site.", log: hugo.log };
 
   const files = (await box.list(OUTPUT)).sort((a, b) => a.path.localeCompare(b.path));
   const pages = files.filter((file) => file.path.endsWith(".html")).length;
   return { ok: true, name, commit: head.stdout.trim(), pages, files, ms: now() - started };
+}
+
+// Builds the Hugo site in `source` into OUTPUT, as visitors will see it at <name>.heyyy.website.
+export async function runHugo(box: BuildBox, name: string, source: string): Promise<{ ok: true } | { ok: false; log: string }> {
+  const hugo = await box.run(["hugo", "--minify", "--baseURL", `https://${name}.heyyy.website/`, "--destination", OUTPUT], source);
+  return hugo.exitCode === 0 ? { ok: true } : { ok: false, log: tail(`${hugo.stdout}\n${hugo.stderr}`) };
 }
 
 function tail(text: string): string {

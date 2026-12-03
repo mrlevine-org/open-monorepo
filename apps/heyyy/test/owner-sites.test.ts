@@ -207,7 +207,10 @@ function fakeChanger(turns: { calls: ToolCall[] }[]) {
   const files = new Map<string, string>([["/workspace/site/content/_index.md", "Welcome!\n"]]);
   builder.editor = (): EditBox => ({
     clone: async () => {},
-    run: async (argv) => ({ exitCode: 0, stdout: argv.includes("rev-parse") ? "abc1234def\n" : files.get(argv[1]) ?? "", stderr: "" }),
+    run: async (argv) => {
+      if (argv[0] === "node") return { exitCode: 0, stdout: JSON.stringify({ pages: 1, checked: 1, violations: [] }), stderr: "" };
+      return { exitCode: 0, stdout: argv.includes("rev-parse") ? "abc1234def\n" : files.get(argv[1]) ?? "", stderr: "" };
+    },
     list: async () => [{ path: "index.html", size: 1200 }],
     read: async () => streamOf("x"),
     write: async (path, contents) => void files.set(path, contents),
