@@ -68,9 +68,6 @@ export const unusedRepos: SiteRepos = {
 // A whole Worker env of stand-ins; pass only the parts a test cares about.
 export function testEnv(parts: Partial<Omit<Env, "ARTIFACTS">> & { ARTIFACTS?: Artifacts & Partial<SiteRepos> } = {}): Env {
   return {
-    GITHUB_CLIENT_ID: "",
-    GITHUB_CLIENT_SECRET: "",
-    GITHUB_APP_SLUG: "",
     DB: testDatabase(),
     EMAIL: testMailer().mailer,
     SANDBOX: {} as Env["SANDBOX"],
