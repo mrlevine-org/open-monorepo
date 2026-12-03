@@ -1,5 +1,7 @@
 # 0011. Each site keeps its brief in AGENTS.md, written by a 3-question quiz and kept current with every change
 
+Settled replaced in part by [0013](0013-undo-over-confirms-rules-over-settled.md) on 2026-12-03.
+
 Date: 2026-12-03. Decided by Mr. Levine.
 
 ## Decision
