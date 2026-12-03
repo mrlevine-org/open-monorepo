@@ -14,3 +14,4 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0008](0008-ai-model-caps-and-budget.md) | GLM-5.3-flash on Workers AI answers requests, within daily caps and a monthly budget (model replaced by 0009) | 2026-12-03 |
 | [0009](0009-deepseek-v4-1-flash.md) | DeepSeek V4.1 Flash answers requests, after GLM-5.3-flash was removed (replaces 0008's model) | 2026-12-03 |
 | [0010](0010-owner-experience.md) | Owners work from a friendly, phone-first site page that shows their site, never the plumbing | 2026-12-03 |
+| [0011](0011-site-brief.md) | Each site keeps its brief in AGENTS.md, written by a 3-question quiz and kept current with every change | 2026-12-03 |
