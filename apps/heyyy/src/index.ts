@@ -13,7 +13,9 @@ import {
 } from "./auth.ts";
 import type { Owner } from "./auth.ts";
 import type { Sandbox } from "@cloudflare/sandbox";
+import { workersBrain, type Ai } from "./ai.ts";
 import { buildSite, type BuildBox, type BuildResult, type SiteRepos } from "./build.ts";
+import { makeChange, MAX_REQUEST, type Brain, type ChangeResult, type EditBox } from "./change.ts";
 import { createOwnerSite, MAX_SITES, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type Published, type SiteStore } from "./publish.ts";
@@ -22,15 +24,20 @@ import { isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
 
 // The build container and the store for built sites. worker.ts plugs in the real Sandbox; tests plug in fakes.
-export const builder: { box(env: Env, name: string): BuildBox; store(env: Env): SiteStore; files(env: Env): SiteFiles } = {
+export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, name: string): EditBox; brain(env: Env): Brain; store(env: Env): SiteStore; files(env: Env): SiteFiles } = {
   box: () => {
     throw new Error("No build container here: the Sandbox only runs on Workers.");
   },
+  editor: () => {
+    throw new Error("No build container here: the Sandbox only runs on Workers.");
+  },
+  brain: (env) => workersBrain(env.AI),
   store: (env) => r2Store(env.SITES),
   files: (env) => r2Store(env.SITES),
 };
 
 export interface Env {
+  AI: Ai;
   ARTIFACTS: Artifacts & SiteRepos;
   DB: Database;
   EMAIL: Mailer;
@@ -39,6 +46,7 @@ export interface Env {
 }
 
 const BUILD_PATH = /^\/sites\/([a-z0-9-]+)\/build$/;
+const CHANGE_PATH = /^\/sites\/([a-z0-9-]+)\/change$/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -55,6 +63,8 @@ export default {
     if (request.method === "POST") {
       const build = BUILD_PATH.exec(url.pathname);
       if (build) return buildPage(request, env, build[1]);
+      const change = CHANGE_PATH.exec(url.pathname);
+      if (change) return changePage(request, env, change[1]);
       switch (url.pathname) {
         case "/sites":
           return newSite(request, env);
@@ -98,7 +108,12 @@ async function dashboard(env: Env, owner: Owner, message = "", status = 200): Pr
 ${sites
   .map(
     (site) => `<li><strong>${escape(site.title)}</strong> (${escape(site.name)})
-<form method="post" action="/sites/${escape(site.name)}/build"><button type="submit" aria-label="Build ${escape(site.title)}">Build</button></form></li>`,
+<form method="post" action="/sites/${escape(site.name)}/build"><button type="submit" aria-label="Build ${escape(site.title)}">Build</button></form>
+<form method="post" action="/sites/${escape(site.name)}/change">
+<label for="request-${escape(site.name)}">What should change on ${escape(site.title)}?</label>
+<input id="request-${escape(site.name)}" name="request" type="text" maxlength="${MAX_REQUEST}" required placeholder="Change the title to Hello">
+<button type="submit">Ask heyyy</button>
+</form></li>`,
   )
   .join("\n")}
 </ul>`
@@ -137,6 +152,10 @@ async function buildPage(request: Request, env: Env, name: string): Promise<Resp
   const owner = await ownerFor(env.DB, request);
   if (!owner) return new Response(null, { status: 303, headers: { location: "/" } });
   if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
+  return buildAndPublish(env, name);
+}
+
+async function buildAndPublish(env: Env, name: string, note = ""): Promise<Response> {
   const box = builder.box(env, name);
   let result: BuildResult;
   try {
@@ -154,7 +173,36 @@ async function buildPage(request: Request, env: Env, name: string): Promise<Resp
     const failed: BuildResult = { ok: false, name, reason: "heyyy built the site but couldn't store it. The last stored version is unchanged.", log: String(error) };
     return html(`Build failed: ${name}`, buildReport(failed), 502);
   }
-  return html(`Built ${name}`, buildReport(result, published));
+  return html(`Built ${name}`, `${note}${buildReport(result, published)}`);
+}
+
+// Answers one request for an owner's site: the AI changes the files, then the site is rebuilt and goes live (#130).
+async function changePage(request: Request, env: Env, name: string): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (!owner) return new Response(null, { status: 303, headers: { location: "/" } });
+  if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
+  const asked = String((await request.formData()).get("request") ?? "").replace(/\s+/g, " ").trim();
+  if (!asked) return dashboard(env, owner, "Say what you'd like to change.", 400);
+  if (asked.length > MAX_REQUEST) return dashboard(env, owner, `Keep the request to ${MAX_REQUEST} characters or fewer.`, 400);
+  let result: ChangeResult;
+  try {
+    result = await makeChange(env.ARTIFACTS, builder.editor(env, name), builder.brain(env), name, asked);
+  } catch (error) {
+    console.error("Change crashed", name, error);
+    result = { ok: false, name, kind: "error", reason: "heyyy couldn't start on that. Please try again in a minute." };
+  }
+  if (!result.ok) {
+    const title = result.kind === "miss" ? "heyyy can't do that yet" : "That didn't work";
+    return html(
+      title,
+      `<h1>${title}</h1>
+<p role="alert"><strong>${escape(result.reason)}</strong></p>
+<p>Nothing on your site changed.</p>
+<p><a href="/">Back to your sites</a></p>`,
+      result.kind === "miss" ? 200 : 502,
+    );
+  }
+  return buildAndPublish(env, name, `<p><strong>${escape(result.summary)}</strong></p>\n`);
 }
 
 function buildReport(result: BuildResult, published?: Published): string {

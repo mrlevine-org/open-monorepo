@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { BuildBox } from "../src/build.ts";
+import type { Brain, EditBox, ToolCall } from "../src/change.ts";
 import worker, { builder } from "../src/index.ts";
 import { slugify } from "../src/owner-sites.ts";
 import { transport, type Artifacts } from "../src/sites.ts";
@@ -9,7 +10,11 @@ import { memoryStore, streamOf, testEnv, testMailer } from "./fakes.ts";
 const realPush = transport.push;
 const realBox = builder.box;
 const realStore = builder.store;
+const realEditor = builder.editor;
+const realBrain = builder.brain;
 afterEach(() => {
+  builder.editor = realEditor;
+  builder.brain = realBrain;
   transport.push = realPush;
   builder.box = realBox;
   builder.store = realStore;
@@ -78,6 +83,7 @@ async function signedIn(artifacts: Artifacts) {
     home: async () => (await call("/", { headers: { cookie } })).text(),
     create: (title: string) => post("/sites", { title }, cookie),
     build: (name: string) => post(`/sites/${name}/build`, {}, cookie),
+    cookie,
     post,
   };
 }
@@ -193,4 +199,71 @@ test("building without signing in builds nothing", async () => {
   const response = await owner.post("/sites/potato/build", {});
   assert.equal(response.status, 303);
   assert.deepEqual(boxes, []);
+});
+
+// A model and Sandbox for one scripted change; remembers what was pushed.
+function fakeChanger(turns: { calls: ToolCall[] }[]) {
+  const pushes: string[] = [];
+  const files = new Map<string, string>([["/workspace/site/content/_index.md", "Welcome!\n"]]);
+  builder.editor = (): EditBox => ({
+    clone: async () => {},
+    run: async (argv) => ({ exitCode: 0, stdout: argv.includes("rev-parse") ? "abc1234def\n" : files.get(argv[1]) ?? "", stderr: "" }),
+    list: async () => [{ path: "index.html", size: 1200 }],
+    read: async () => streamOf("x"),
+    write: async (path, contents) => void files.set(path, contents),
+    push: async (remote) => void pushes.push(remote),
+  });
+  builder.brain = (): Brain => ({ next: async () => ({ content: null, tool_calls: turns.shift()?.calls ?? [] }) });
+  return { pushes, files };
+}
+
+const callOf = (name: string, args: Record<string, unknown>): ToolCall => ({ id: name, type: "function", function: { name, arguments: JSON.stringify(args) } });
+
+test("each site has a labeled box to ask for a change", async () => {
+  const owner = await signedIn(buildableArtifacts());
+  await owner.create("Potato");
+  const html = await owner.home();
+  assert.match(html, /<label for="request-potato">What should change on Potato\?<\/label>/);
+  assert.match(html, /<button type="submit">Ask heyyy<\/button>/);
+});
+
+test("asking for a change edits the site, then rebuilds and publishes it", async () => {
+  fakeBuilder();
+  const { pushes, files } = fakeChanger([
+    { calls: [callOf("write_file", { path: "content/_index.md", contents: "Hello!\n" })] },
+    { calls: [callOf("done", { summary: "Changed the greeting." })] },
+  ]);
+  const owner = await signedIn(buildableArtifacts());
+  await owner.create("Potato");
+  const response = await owner.post("/sites/potato/change", { request: "Say Hello" }, owner.cookie);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /Changed the greeting\./);
+  assert.match(html, /Live at/);
+  assert.equal(files.get("/workspace/site/content/_index.md"), "Hello!\n");
+  assert.equal(pushes.length, 1);
+});
+
+test("a request heyyy can't answer says so plainly, and nothing is built", async () => {
+  const boxes = fakeBuilder();
+  fakeChanger([{ calls: [callOf("cannot_do", { reason: "heyyy can't take payments yet." })] }]);
+  const owner = await signedIn(buildableArtifacts());
+  await owner.create("Potato");
+  const response = await owner.post("/sites/potato/change", { request: "Add a checkout" }, owner.cookie);
+  const html = await response.text();
+  assert.match(html, /<h1>heyyy can't do that yet<\/h1>/);
+  assert.match(html, /can&#39;t take payments yet/);
+  assert.match(html, /Nothing on your site changed/);
+  assert.deepEqual(boxes, []);
+});
+
+test("changes need a signed-in owner of that site, and a request", async () => {
+  fakeBuilder();
+  fakeChanger([]);
+  const owner = await signedIn(buildableArtifacts());
+  await owner.create("Potato");
+  const signedOut = await owner.post("/sites/potato/change", { request: "x" });
+  assert.equal(signedOut.status, 303);
+  assert.equal((await owner.post("/sites/someone-elses/change", { request: "x" }, owner.cookie)).status, 404);
+  assert.equal((await owner.post("/sites/potato/change", { request: "   " }, owner.cookie)).status, 400);
 });

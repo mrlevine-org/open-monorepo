@@ -6,7 +6,7 @@ import { gitPassword } from "./sites.ts";
 export interface SiteRepos {
   get(name: string): Promise<{
     info(): Promise<{ remote: string }>;
-    createToken(scope: "read", ttl: number): Promise<{ plaintext: string }>;
+    createToken(scope: "read" | "write", ttl: number): Promise<{ plaintext: string }>;
   }>;
 }
 

@@ -1,0 +1,178 @@
+// Answers a request: the AI reads and edits the site's files in the Sandbox, and heyyy commits and pushes them (#130, ADR 0008).
+// The model only ever sees five tools, and the paths they accept are limited to what ADR 0006 lets heyyy change.
+import type { BuildBox, SiteRepos } from "./build.ts";
+import { gitPassword } from "./sites.ts";
+
+// A build container that can also change files and push, the way a change needs.
+export interface EditBox extends BuildBox {
+  write(path: string, contents: string): Promise<void>;
+  push(remote: string, password: string, dir: string): Promise<void>;
+}
+
+export interface ToolCall {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+}
+
+export type Message =
+  | { role: "system" | "user"; content: string }
+  | { role: "assistant"; content: string | null; tool_calls?: ToolCall[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+// One turn of the model. The real one is ai.ts; tests script it.
+export interface Brain {
+  next(messages: Message[], tools: typeof TOOLS): Promise<{ content: string | null; tool_calls: ToolCall[] }>;
+}
+
+export type ChangeResult =
+  | { ok: true; name: string; summary: string; commit: string; files: string[] }
+  | { ok: false; name: string; kind: "miss" | "error"; reason: string };
+
+export const MAX_REQUEST = 1000;
+const SOURCE = "/workspace/site";
+const TOKEN_TTL_SECONDS = 300;
+const MAX_TURNS = 12;
+const MAX_FILE = 100_000;
+const MAX_READ = 20_000;
+
+export const TOOLS = [
+  tool("list_files", "List the files in a folder of the site, like content or layouts. Leave dir empty for the top.", { dir: { type: "string" } }, []),
+  tool("read_file", "Read one text file of the site.", { path: { type: "string" } }, ["path"]),
+  tool("write_file", "Replace one file of the site with new contents, or make a new file. Give the whole file.", { path: { type: "string" }, contents: { type: "string" } }, ["path", "contents"]),
+  tool("done", "Call this when the request is answered. Say in one plain sentence what you changed.", { summary: { type: "string" } }, ["summary"]),
+  tool("cannot_do", "Call this when the request can't be answered with the site's files. Say plainly, in one sentence, what heyyy can't do yet.", { reason: { type: "string" } }, ["reason"]),
+] as const;
+
+function tool(name: string, description: string, properties: Record<string, { type: string }>, required: string[]) {
+  return { type: "function" as const, function: { name, description, parameters: { type: "object" as const, properties, required } } };
+}
+
+const SYSTEM = `You change a small website for its owner. The site is a Hugo site; its files are in your tools.
+- Look at the files you need, make the smallest change that answers the request, then call done.
+- The home page text is in content/_index.md and its layout in layouts/index.html. Settings are in hugo.toml.
+- Never touch _vendor/, go.mod, go.sum or anything under .git.
+- Keep every page accessible (WCAG 2.1 AA): text contrast of at least 4.5:1, a text alternative for every image, one h1 per page, a lang attribute, links that say where they go.
+- If the request can't be answered by changing these files, call cannot_do with one plain sentence. Don't guess.
+- Write for a non-technical owner: no jargon in done or cannot_do.`;
+
+// A path inside the site that heyyy may change, or the reason it may not.
+export function safePath(raw: unknown): { path: string } | { error: string } {
+  if (typeof raw !== "string" || !raw.trim()) return { error: "Give a path." };
+  if (raw.trim().startsWith("/")) return { error: "That path isn't inside the site." };
+  const path = raw.trim().replace(/^\.\//, "");
+  if (path.split("/").some((part) => part === ".." || part === "")) return { error: "That path isn't inside the site." };
+  const top = path.split("/")[0];
+  if (top === ".git" || top === "_vendor" || path === "go.mod" || path === "go.sum") return { error: `${top === path ? path : top} can't be changed by heyyy.` };
+  return { path };
+}
+
+export async function makeChange(repos: SiteRepos, box: EditBox, brain: Brain, name: string, request: string): Promise<ChangeResult> {
+  const repo = await repos.get(name);
+  const { remote } = await repo.info();
+  const { plaintext } = await repo.createToken("write", TOKEN_TTL_SECONDS);
+  const password = gitPassword(plaintext);
+
+  await box.run(["rm", "-rf", SOURCE], "/workspace");
+  try {
+    await box.clone(remote, password, SOURCE);
+  } catch {
+    return { ok: false, name, kind: "error", reason: "heyyy couldn't fetch the site's files." };
+  }
+
+  const changed = new Set<string>();
+  const messages: Message[] = [
+    { role: "system", content: SYSTEM },
+    { role: "user", content: request },
+  ];
+
+  for (let turn = 0; turn < MAX_TURNS; turn++) {
+    let reply;
+    try {
+      reply = await brain.next(messages, TOOLS);
+    } catch (error) {
+      console.error("AI failed", name, error);
+      return { ok: false, name, kind: "error", reason: "heyyy's AI isn't answering just now. Please try again in a minute." };
+    }
+    messages.push({ role: "assistant", content: reply.content, tool_calls: reply.tool_calls.length ? reply.tool_calls : undefined });
+    if (reply.tool_calls.length === 0) {
+      // Talking without a tool: nudge it to finish properly.
+      messages.push({ role: "user", content: "Use a tool: write_file to change something, then done, or cannot_do." });
+      continue;
+    }
+
+    for (const call of reply.tool_calls) {
+      const args = parse(call.function.arguments);
+      if (call.function.name === "cannot_do") return { ok: false, name, kind: "miss", reason: text(args.reason) || "heyyy can't do that yet." };
+      if (call.function.name === "done") {
+        if (changed.size === 0) return { ok: false, name, kind: "miss", reason: text(args.summary) || "heyyy didn't find anything to change." };
+        return commitAndPush(box, name, request, text(args.summary), [...changed].sort(), remote, password);
+      }
+      messages.push({ role: "tool", tool_call_id: call.id, content: await runTool(box, call.function.name, args, changed) });
+    }
+  }
+  return { ok: false, name, kind: "error", reason: "heyyy couldn't finish this request. Try asking for a smaller change." };
+}
+
+async function runTool(box: EditBox, name: string, args: Record<string, unknown>, changed: Set<string>): Promise<string> {
+  if (name === "list_files") {
+    const dir = args.dir === undefined || args.dir === "" ? "" : args.dir;
+    const checked = dir === "" ? { path: "" } : safePath(dir);
+    if ("error" in checked) return checked.error;
+    const files = (await box.list(`${SOURCE}/${checked.path}`)).map((file) => file.path).filter((path) => !/(^|\/)(\.git|_vendor)(\/|$)/.test(path));
+    return files.length ? files.join("\n") : "(empty)";
+  }
+  if (name === "read_file") {
+    const checked = safePath(args.path);
+    if ("error" in checked) return checked.error;
+    const result = await box.run(["cat", `${SOURCE}/${checked.path}`], SOURCE);
+    if (result.exitCode !== 0) return "No such file.";
+    return result.stdout.length > MAX_READ ? `${result.stdout.slice(0, MAX_READ)}\n(cut off: file is longer)` : result.stdout;
+  }
+  if (name === "write_file") {
+    const checked = safePath(args.path);
+    if ("error" in checked) return checked.error;
+    if (typeof args.contents !== "string") return "Give the file's whole contents.";
+    if (args.contents.length > MAX_FILE) return "That file is too big.";
+    await box.write(`${SOURCE}/${checked.path}`, args.contents);
+    changed.add(checked.path);
+    return "Saved.";
+  }
+  return `There is no tool called ${name}.`;
+}
+
+async function commitAndPush(box: EditBox, name: string, request: string, summary: string, files: string[], remote: string, password: string): Promise<ChangeResult> {
+  const message = `Change: ${request.replace(/\s+/g, " ").trim().slice(0, 200)}`;
+  const steps: [string, ...string[]][] = [
+    ["git", "add", "-A"],
+    ["git", "-c", "user.name=heyyy", "-c", "user.email=sites@heyyy.website", "commit", "--quiet", "-m", message],
+  ];
+  for (const argv of steps) {
+    const result = await box.run(argv, SOURCE);
+    if (result.exitCode !== 0) {
+      console.error("Change failed", name, argv.join(" "), result.stderr);
+      return { ok: false, name, kind: "error", reason: "heyyy couldn't save the change." };
+    }
+  }
+  const head = await box.run(["git", "rev-parse", "HEAD"], SOURCE);
+  try {
+    await box.push(remote, password, SOURCE);
+  } catch (error) {
+    console.error("Push failed", name, error);
+    return { ok: false, name, kind: "error", reason: "heyyy made the change but couldn't save it to your site. Nothing changed." };
+  }
+  return { ok: true, name, summary: summary || "Changed your site.", commit: head.stdout.trim(), files };
+}
+
+function parse(raw: string): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value.trim().slice(0, 300) : "";
+}

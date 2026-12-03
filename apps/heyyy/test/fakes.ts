@@ -70,6 +70,7 @@ export function testEnv(parts: Partial<Omit<Env, "ARTIFACTS">> & { ARTIFACTS?: A
   return {
     DB: testDatabase(),
     EMAIL: testMailer().mailer,
+    AI: { run: async () => { throw new Error("unused"); } },
     SANDBOX: {} as Env["SANDBOX"],
     SITES: {} as Env["SITES"],
     ...parts,

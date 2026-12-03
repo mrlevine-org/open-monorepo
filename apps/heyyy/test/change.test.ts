@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { SiteRepos } from "../src/build.ts";
+import { makeChange, safePath, type Brain, type EditBox, type ToolCall } from "../src/change.ts";
+
+function fakeRepos() {
+  const tokens: string[] = [];
+  const repos: SiteRepos = {
+    async get(name) {
+      return {
+        info: async () => ({ remote: `https://acct.artifacts.cloudflare.net/git/sites/${name}.git` }),
+        createToken: async (scope) => {
+          tokens.push(scope);
+          return { plaintext: "art_v1_secret?expires=1" };
+        },
+      };
+    },
+  };
+  return { repos, tokens };
+}
+
+// A Sandbox with a few files in memory; remembers what was written, run and pushed.
+function fakeBox(options: { pushFails?: boolean; commitFails?: boolean } = {}) {
+  const files = new Map<string, string>([
+    ["/workspace/site/content/_index.md", "---\ntitle: Potato\n---\nWelcome!\n"],
+    ["/workspace/site/hugo.toml", 'title = "Potato"\n'],
+    ["/workspace/site/go.mod", "module x\n"],
+  ]);
+  const ran: string[] = [];
+  const pushes: { remote: string; password: string; dir: string }[] = [];
+  const box: EditBox = {
+    async clone() {},
+    async run(argv) {
+      ran.push(argv.join(" "));
+      if (argv[0] === "cat") {
+        const text = files.get(argv[1]);
+        return text === undefined ? { exitCode: 1, stdout: "", stderr: "No such file" } : { exitCode: 0, stdout: text, stderr: "" };
+      }
+      if (argv[0] === "git" && argv.includes("commit") && options.commitFails) return { exitCode: 1, stdout: "", stderr: "nope" };
+      return { exitCode: 0, stdout: argv.includes("rev-parse") ? "abc1234\n" : "", stderr: "" };
+    },
+    async list(dir) {
+      return [...files.keys()].filter((path) => path.startsWith(`${dir}/`) || dir.endsWith("/")).map((path) => ({ path: path.slice("/workspace/site/".length), size: 1 }));
+    },
+    async read() {
+      throw new Error("unused");
+    },
+    async write(path, contents) {
+      files.set(path, contents);
+    },
+    async push(remote, password, dir) {
+      if (options.pushFails) throw new Error("push failed");
+      pushes.push({ remote, password, dir });
+    },
+  };
+  return { box, files, ran, pushes };
+}
+
+let nextId = 0;
+function call(name: string, args: Record<string, unknown>): ToolCall {
+  return { id: `c${nextId++}`, type: "function", function: { name, arguments: JSON.stringify(args) } };
+}
+
+// A model that answers from a script, and remembers what it was shown.
+function scripted(...turns: ({ content?: string; calls: ToolCall[] } | Error)[]) {
+  const seen: unknown[][] = [];
+  const brain: Brain = {
+    async next(messages) {
+      seen.push(JSON.parse(JSON.stringify(messages)));
+      const turn = turns.shift();
+      if (!turn) throw new Error("script ran out");
+      if (turn instanceof Error) throw turn;
+      return { content: turn.content ?? null, tool_calls: turn.calls };
+    },
+  };
+  return { brain, seen };
+}
+
+test("a request becomes one commit, pushed with a write token", async () => {
+  const { repos, tokens } = fakeRepos();
+  const { box, files, ran, pushes } = fakeBox();
+  const { brain, seen } = scripted(
+    { calls: [call("read_file", { path: "content/_index.md" })] },
+    { calls: [call("write_file", { path: "content/_index.md", contents: "---\ntitle: Hello\n---\nWelcome!\n" })] },
+    { calls: [call("done", { summary: "Changed the home page title to Hello." })] },
+  );
+  const result = await makeChange(repos, box, brain, "potato", "Change the title to Hello");
+  assert.deepEqual(result, { ok: true, name: "potato", summary: "Changed the home page title to Hello.", commit: "abc1234", files: ["content/_index.md"] });
+  assert.deepEqual(tokens, ["write"]);
+  assert.match(files.get("/workspace/site/content/_index.md")!, /title: Hello/);
+  assert.ok(ran.some((line) => line.includes("commit") && line.includes("Change: Change the title to Hello")));
+  assert.deepEqual(pushes, [{ remote: "https://acct.artifacts.cloudflare.net/git/sites/potato.git", password: "art_v1_secret", dir: "/workspace/site" }]);
+  // The model saw the file it asked to read.
+  assert.match(JSON.stringify(seen[1]), /Welcome!/);
+});
+
+test("when the AI can't answer, it's a miss: nothing is committed or pushed", async () => {
+  const { repos } = fakeRepos();
+  const { box, ran, pushes } = fakeBox();
+  const { brain } = scripted({ calls: [call("cannot_do", { reason: "heyyy can't take payments yet." })] });
+  const result = await makeChange(repos, box, brain, "potato", "Add a shop with a checkout");
+  assert.deepEqual(result, { ok: false, name: "potato", kind: "miss", reason: "heyyy can't take payments yet." });
+  assert.equal(pushes.length, 0);
+  assert.ok(!ran.some((line) => line.includes("commit")));
+});
+
+test("done without changing a file is a miss, not an empty commit", async () => {
+  const { repos } = fakeRepos();
+  const { box, pushes } = fakeBox();
+  const { brain } = scripted({ calls: [call("done", { summary: "The title is already Potato." })] });
+  const result = await makeChange(repos, box, brain, "potato", "Call it Potato");
+  assert.equal(result.ok, false);
+  assert.equal(pushes.length, 0);
+});
+
+test("paths outside what heyyy may change are refused, and the model is told why", async () => {
+  const { repos } = fakeRepos();
+  const { box, files, pushes } = fakeBox();
+  const { brain, seen } = scripted(
+    { calls: [call("write_file", { path: "go.mod", contents: "evil" }), call("write_file", { path: "../../etc/passwd", contents: "x" }), call("write_file", { path: "_vendor/theme/a.html", contents: "x" })] },
+    { calls: [call("cannot_do", { reason: "heyyy can't do that." })] },
+  );
+  await makeChange(repos, box, brain, "potato", "Edit the module file");
+  assert.equal(files.get("/workspace/site/go.mod"), "module x\n");
+  assert.equal(pushes.length, 0);
+  const answers = JSON.stringify(seen[1]);
+  assert.match(answers, /go\.mod can't be changed/);
+  assert.match(answers, /isn't inside the site/);
+  assert.match(answers, /_vendor can't be changed/);
+});
+
+test("safePath allows site files and nothing else", () => {
+  assert.deepEqual(safePath("content/about.md"), { path: "content/about.md" });
+  assert.deepEqual(safePath("./hugo.toml"), { path: "hugo.toml" });
+  for (const bad of ["", "/etc/passwd", "a/../b", ".git/config", "_vendor/x", "go.sum", "a//b", 5]) {
+    assert.ok("error" in safePath(bad), String(bad));
+  }
+});
+
+test("a model that never finishes stops after a few turns, with nothing pushed", async () => {
+  const { repos } = fakeRepos();
+  const { box, pushes } = fakeBox();
+  const { brain, seen } = scripted(...Array.from({ length: 12 }, () => ({ calls: [call("list_files", {})] })));
+  const result = await makeChange(repos, box, brain, "potato", "Do everything");
+  assert.deepEqual(result, { ok: false, name: "potato", kind: "error", reason: "heyyy couldn't finish this request. Try asking for a smaller change." });
+  assert.equal(seen.length, 12);
+  assert.equal(pushes.length, 0);
+});
+
+test("a reply with no tool call is nudged to use one", async () => {
+  const { repos } = fakeRepos();
+  const { box } = fakeBox();
+  const { brain, seen } = scripted({ content: "Sure!", calls: [] }, { calls: [call("cannot_do", { reason: "Not sure what to change." })] });
+  const result = await makeChange(repos, box, brain, "potato", "hmm");
+  assert.equal(result.ok, false);
+  assert.match(JSON.stringify(seen[1]), /Use a tool/);
+});
+
+test("an AI outage is an error the owner can retry, not a miss", async () => {
+  const { repos } = fakeRepos();
+  const { box } = fakeBox();
+  const { brain } = scripted(new Error("503"));
+  const result = await makeChange(repos, box, brain, "potato", "Change it");
+  assert.deepEqual(result, { ok: false, name: "potato", kind: "error", reason: "heyyy's AI isn't answering just now. Please try again in a minute." });
+});
+
+test("if the push fails, the owner is told nothing changed", async () => {
+  const { repos } = fakeRepos();
+  const { box } = fakeBox({ pushFails: true });
+  const { brain } = scripted({ calls: [call("write_file", { path: "hugo.toml", contents: 'title = "Hi"\n' })] }, { calls: [call("done", { summary: "Renamed." })] });
+  const result = await makeChange(repos, box, brain, "potato", "Rename it");
+  assert.equal(result.ok, false);
+  assert.match(result.ok ? "" : result.reason, /Nothing changed/);
+});
+
+test("a long request is shortened in the commit message", async () => {
+  const { repos } = fakeRepos();
+  const { box, ran } = fakeBox();
+  const { brain } = scripted({ calls: [call("write_file", { path: "hugo.toml", contents: "x" })] }, { calls: [call("done", { summary: "ok" })] });
+  await makeChange(repos, box, brain, "potato", `change ${"a".repeat(500)}`);
+  const commit = ran.find((line) => line.includes(" commit "))!;
+  assert.ok(commit.length < 400);
+});

@@ -3,6 +3,7 @@ import worker, { builder } from "./index.ts";
 import { sandboxBox } from "./sandbox-box.ts";
 
 builder.box = (env, name) => sandboxBox(env.SANDBOX, name);
+builder.editor = (env, name) => sandboxBox(env.SANDBOX, name);
 
 // The Durable Object that runs each site's build container (wrangler.jsonc).
 export { Sandbox } from "@cloudflare/sandbox";

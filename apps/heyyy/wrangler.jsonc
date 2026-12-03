@@ -31,5 +31,7 @@
   "exports": { "Sandbox": { "type": "durable-object", "storage": "sqlite" } },
   // Built sites: `<site>/<version>/...` plus `<site>/live.json`, which names the version visitors get (#76).
   "r2_buckets": [{ "binding": "SITES", "bucket_name": "heyyy-sites" }],
+  // Workers AI answers requests (ADR 0008).
+  "ai": { "binding": "AI" },
   "observability": { "enabled": true }
 }
