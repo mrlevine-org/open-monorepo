@@ -47,8 +47,10 @@ const STYLE = `
   .banner form { margin: 0 0 0.9rem; }
   .preview iframe { display: block; width: 100%; height: 20rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--card); }
   .preview p { margin: 0.5rem 0 1.25rem; }
-  .ask button { width: 100%; }
+  .ask > button[type="submit"] { width: 100%; }
   .ask { margin-bottom: 1.5rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1rem; }
+  .chip { background: var(--card); color: var(--coral); border: 2px solid var(--coral); font-weight: 600; font-size: 0.95rem; padding: 0.4rem 0.9rem; min-height: 2.75rem; }
   .history ul { list-style: none; padding: 0; }
   .history li { padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
   .history .muted { display: block; font-size: 0.9rem; }

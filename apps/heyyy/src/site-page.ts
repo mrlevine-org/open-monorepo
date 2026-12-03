@@ -65,12 +65,16 @@ function banner(site: Site, flash: Flash | null): string {
 // without scrolling; on a laptop the preview sits on the left (page.ts).
 export function sitePage(site: Site, flash: Flash | null, siteCount: number, changes: ChangeRecord[] = [], now = Date.now()): string {
   const others = siteCount > 1 ? `<p><a href="/">All your sites</a></p>\n` : "";
+  const ideas = changes.length ? IDEAS : NEW_SITE_IDEAS;
   return `<h1>${escape(site.title)}</h1>
 ${banner(site, flash)}
 <div class="site">
 <form method="post" action="/sites/${escape(site.name)}/change" class="ask">
 <label for="request">What should change?</label>
-<input id="request" name="request" type="text" maxlength="${MAX_REQUEST}" required placeholder="Add our opening hours" autocomplete="off">
+<input id="request" name="request" type="text" maxlength="${MAX_REQUEST}" required placeholder="${escape(ideas[0])}" autocomplete="off">
+<div class="chips" role="group" aria-label="Ideas to try" hidden>
+${ideas.map((idea) => `<button type="button" class="chip" data-request="${escape(idea)}">${escape(idea)}</button>`).join("\n")}
+</div>
 <button type="submit">Ask heyyy</button>
 </form>
 <div class="preview">
@@ -79,8 +83,26 @@ ${banner(site, flash)}
 </div>
 ${history(changes, now)}
 </div>
-${others}`;
+${others}${CHIPS_SCRIPT}`;
 }
+
+// Things heyyy can do today. Nothing here needs a photo upload or a payment, which heyyy can't do yet.
+const NEW_SITE_IDEAS = ["Write a short welcome about us", "Add our opening hours", "Change the colors to green and white"];
+const IDEAS = ["Add an About page", "Add a contact section with our email", "Make the welcome friendlier"];
+
+// Chips fill the box and put the cursor there. They only show when this runs, so without it nothing is broken.
+const CHIPS_SCRIPT = `<script>
+for (const chips of document.querySelectorAll(".chips")) {
+  chips.hidden = false;
+  chips.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-request]");
+    if (!chip) return;
+    const box = chips.closest("form").querySelector("input[name=request]");
+    box.value = chip.dataset.request;
+    box.focus();
+  });
+}
+</script>`;
 
 function history(changes: ChangeRecord[], now: number): string {
   if (changes.length === 0) return "";

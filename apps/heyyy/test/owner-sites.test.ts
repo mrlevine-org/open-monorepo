@@ -323,13 +323,25 @@ test("a banner cookie that's been tampered with is ignored", async () => {
   await owner.create("Potato");
   for (const bad of ["heyyy_flash=not-json", `heyyy_flash=${encodeURIComponent(JSON.stringify({ kind: "evil", text: "<script>" }))}`]) {
     const html = await (await owner.get("/sites/potato", bad)).text();
-    assert.doesNotMatch(html, /class="banner"|<script>|&#60;script&#62;/);
+    assert.doesNotMatch(html, /class="banner"|&#60;script&#62;/);
   }
   const escaped = await (await owner.get("/sites/potato", `heyyy_flash=${encodeURIComponent(JSON.stringify({ kind: "done", text: "<b>hi</b>" }))}`)).text();
   assert.match(escaped, /&#60;b&#62;hi&#60;\/b&#62;/);
 });
 
-test("each change is listed under Recent changes, newest first", async () => {
+test("a new site offers new-site ideas, hidden until the page's script shows them", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const html = await (await owner.get("/sites/potato")).text();
+  assert.match(html, /<div class="chips" role="group" aria-label="Ideas to try" hidden>/);
+  assert.match(html, /<button type="button" class="chip" data-request="Add our opening hours">Add our opening hours<\/button>/);
+  assert.match(html, /placeholder="Write a short welcome about us"/);
+  assert.match(html, /chips\.hidden = false;/);
+  assert.doesNotMatch(html, /Recent changes/);
+});
+
+test("each change is listed under Recent changes, newest first, and the ideas move on", async () => {
   fakeBuilder();
   const owner = await signedIn(fakeArtifacts().artifacts);
   await owner.create("Potato");
@@ -339,6 +351,7 @@ test("each change is listed under Recent changes, newest first", async () => {
   }
   const html = await (await owner.get("/sites/potato")).text();
   assert.match(html, /<h2>Recent changes<\/h2>\n<ul>\n<li>Made the welcome text grey\. <span class="muted">just now<\/span><\/li>\n<li>Changed the title to Hello\. <span class="muted">just now<\/span><\/li>/);
+  assert.match(html, /data-request="Add an About page"/);
   const rows = await owner.env.DB.prepare("SELECT request, commit_sha FROM changes").bind().all<{ request: string; commit_sha: string }>();
   assert.deepEqual({ ...rows.results[0] }, { request: "do it", commit_sha: "abc1234def" });
 });
