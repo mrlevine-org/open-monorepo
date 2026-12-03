@@ -13,3 +13,4 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0007](0007-students-on-heyyy.md) | Mr. Levine's students build unlisted sites on heyyy, with a daily AI cap | 2026-12-02 |
 | [0008](0008-ai-model-caps-and-budget.md) | GLM-5.3-flash on Workers AI answers requests, within daily caps and a monthly budget (model replaced by 0009) | 2026-12-03 |
 | [0009](0009-deepseek-v4-1-flash.md) | DeepSeek V4.1 Flash answers requests, after GLM-5.3-flash was removed (replaces 0008's model) | 2026-12-03 |
+| [0010](0010-owner-experience.md) | Owners work from a friendly, phone-first site page that shows their site, never the plumbing | 2026-12-03 |
