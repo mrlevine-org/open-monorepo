@@ -267,3 +267,54 @@ test("changes need a signed-in owner of that site, and a request", async () => {
   assert.equal((await owner.post("/sites/someone-elses/change", { request: "x" }, owner.cookie)).status, 404);
   assert.equal((await owner.post("/sites/potato/change", { request: "   " }, owner.cookie)).status, 400);
 });
+
+// A build box whose first clone fails like a container restarting; the rest works.
+function restartingBuilder(failures: number) {
+  let left = failures;
+  const clones: number[] = [];
+  const { store } = memoryStore();
+  builder.store = () => store;
+  builder.box = (): BuildBox => ({
+    clone: async () => {
+      clones.push(clones.length);
+      if (left-- > 0) throw new Error("StaleProcessHandleError: Process handle refers to a previous runtime incarnation");
+    },
+    run: async (argv) => ({ exitCode: 0, stdout: argv[0] === "git" ? "abc1234def\n" : "", stderr: "" }),
+    list: async () => [{ path: "index.html", size: 1200 }],
+    read: async () => streamOf("<h1>Potato</h1>"),
+  });
+  return clones;
+}
+
+test("a build that hits a restarting container is tried once more", async () => {
+  const clones = restartingBuilder(1);
+  const owner = await signedIn(buildableArtifacts());
+  await owner.create("Potato");
+  const response = await owner.build("potato");
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Live at/);
+  assert.equal(clones.length, 2);
+});
+
+test("a build that keeps failing stops after the retry", async () => {
+  const clones = restartingBuilder(5);
+  const owner = await signedIn(buildableArtifacts());
+  await owner.create("Potato");
+  assert.equal((await owner.build("potato")).status, 502);
+  assert.equal(clones.length, 2);
+});
+
+test("when the build fails after a change, the page says the change is saved", async () => {
+  restartingBuilder(5);
+  fakeChanger([
+    { calls: [callOf("write_file", { path: "content/_index.md", contents: "Hello!\n" })] },
+    { calls: [callOf("done", { summary: "Changed the greeting." })] },
+  ]);
+  const owner = await signedIn(buildableArtifacts());
+  await owner.create("Potato");
+  const response = await owner.post("/sites/potato/change", { request: "Say Hello" }, owner.cookie);
+  assert.equal(response.status, 502);
+  const html = await response.text();
+  assert.match(html, /Your change is saved: Changed the greeting\. Go back and press Build to publish it\./);
+  assert.equal(html.match(/<h1>/g)?.length, 1);
+});

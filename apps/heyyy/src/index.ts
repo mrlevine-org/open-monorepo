@@ -155,25 +155,28 @@ async function buildPage(request: Request, env: Env, name: string): Promise<Resp
   return buildAndPublish(env, name);
 }
 
-async function buildAndPublish(env: Env, name: string, note = ""): Promise<Response> {
+// `saved` is what a change just did, so a failed build still says it is saved (#139).
+async function buildAndPublish(env: Env, name: string, saved = ""): Promise<Response> {
   const box = builder.box(env, name);
   let result: BuildResult;
   try {
     result = await buildSite(env.ARTIFACTS, box, name);
+    // The container restarting mid-build (a deploy rolling out, say) is a one-off: the build starts fresh, so try once more.
+    if (!result.ok && result.log.includes("StaleProcessHandleError")) result = await buildSite(env.ARTIFACTS, box, name);
   } catch (error) {
     console.error("Build crashed", name, error);
     result = { ok: false, name, reason: "heyyy couldn't start the build. Please try again in a minute.", log: "" };
   }
-  if (!result.ok) return html(`Build failed: ${name}`, buildReport(result), 502);
+  if (!result.ok) return html(`Build failed: ${name}`, buildReport(result, undefined, saved), 502);
   let published: Published;
   try {
     published = await publishSite(builder.store(env), box, name, result.commit, result.files);
   } catch (error) {
     console.error("Publish failed", name, error);
     const failed: BuildResult = { ok: false, name, reason: "heyyy built the site but couldn't store it. The last stored version is unchanged.", log: String(error) };
-    return html(`Build failed: ${name}`, buildReport(failed), 502);
+    return html(`Build failed: ${name}`, buildReport(failed, undefined, saved), 502);
   }
-  return html(`Built ${name}`, `${note}${buildReport(result, published)}`);
+  return html(`Built ${name}`, buildReport(result, published, saved));
 }
 
 // Answers one request for an owner's site: the AI changes the files, then the site is rebuilt and goes live (#130).
@@ -202,22 +205,22 @@ async function changePage(request: Request, env: Env, name: string): Promise<Res
       result.kind === "miss" ? 200 : 502,
     );
   }
-  return buildAndPublish(env, name, `<p><strong>${escape(result.summary)}</strong></p>\n`);
+  return buildAndPublish(env, name, result.summary);
 }
 
-function buildReport(result: BuildResult, published?: Published): string {
+function buildReport(result: BuildResult, published?: Published, saved = ""): string {
   const back = `<p><a href="/">Back to your sites</a></p>`;
   if (!result.ok) {
     console.error("Build failed", result.name, result.log);
     return `<h1>Build failed</h1>
-<p role="alert"><strong>${escape(result.reason)}</strong></p>
+${saved ? `<p>Your change is saved: ${escape(saved)} Go back and press Build to publish it.</p>\n` : ""}<p role="alert"><strong>${escape(result.reason)}</strong></p>
 ${result.log ? `<details><summary>Details</summary><pre>${escape(result.log)}</pre></details>` : ""}
 ${back}`;
   }
   const seconds = (result.ms / 1000).toFixed(1);
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   return `<h1>Built ${escape(result.name)}</h1>
-<p><strong>${plural(result.pages, "page")}, ${plural(result.files.length, "file")}, in ${seconds} seconds.</strong></p>
+${saved ? `<p><strong>${escape(saved)}</strong></p>\n` : ""}<p><strong>${plural(result.pages, "page")}, ${plural(result.files.length, "file")}, in ${seconds} seconds.</strong></p>
 <p>From commit <code>${escape(result.commit.slice(0, 7))}</code>.</p>
 ${published ? `<p><strong>Live at <a href="https://${escape(result.name)}.heyyy.website/">${escape(result.name)}.heyyy.website</a></strong> (${plural(published.files, "file")}).</p>` : ""}
 <h2>Built files</h2>
