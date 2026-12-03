@@ -25,7 +25,11 @@
       "class_name": "Sandbox",
       "image": "./Dockerfile",
       "instance_type": "basic",
-      "max_instances": 3
+      "max_instances": 3,
+      // Deploys move every container to the new image at once, but give a busy one 3 minutes to finish
+      // its change or build first (a change takes about 1). Gradual steps kept old images up to ~10 minutes.
+      "rollout_step_percentage": 100,
+      "rollout_active_grace_period": 180
     }
   ],
   "exports": { "Sandbox": { "type": "durable-object", "storage": "sqlite" } },
