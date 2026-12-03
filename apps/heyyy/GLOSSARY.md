@@ -11,7 +11,8 @@ heyyy's nouns. Use them the same way in code, the database and chat.
 | **Cap** | The most requests an owner can make in a day. Every owner has one; a student's is smaller. Every request counts, except one that failed because heyyy itself broke. |
 | **AI budget** | The most heyyy spends on AI in a month. When it is used up, heyyy pauses AI for everyone until the 1st. |
 | **Brief** | What a site is for, who visits, what they should do, how it sounds, and the owner's lasting choices. It lives in the site's `AGENTS.md`; the AI keeps it, and owners never see it in heyyy. Not "profile" or "plan". |
-| **Change** | One commit heyyy makes to a site to answer a request. Undo is a revert. |
+| **Change** | One commit heyyy makes to a site, doing one thing. A request becomes one to three changes. Undo is a revert. |
+| **Up next** | The parts of a request beyond the first three, kept in the site's brief and offered first as chips. |
 | **Miss** | A request heyyy couldn't answer at all. The owner is told plainly that heyyy can't do that yet, and the miss is saved for the roadmap. Not "failure", "limitation" or "error". |
 | **Boilerplate** | The shared, versioned starting point a site is made from: settings that import the theme, plus starter content. Each site pins one version. |
 | **Theme** | heyyy's one accessible base design, its own fork of PaperMod, which every site imports. Its settings vary the look, and a site can override any part of it. Not "template" or "skin". |
