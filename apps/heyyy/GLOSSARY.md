@@ -8,6 +8,8 @@ heyyy's nouns. Use them the same way in code, the database and chat.
 | **Student** | An owner whose school email is on Mr. Levine's Canvas roster. Their sites are unlisted, and their AI requests have a daily cap. |
 | **Site** | A website heyyy built for an owner. Its source is a git repo heyyy keeps in Cloudflare Artifacts, which the owner can take with them. |
 | **Request** | What an owner asks for, in plain English. |
+| **Cap** | The most requests an owner can make in a day. Every owner has one; a student's is smaller. Every request counts, except one that failed because heyyy itself broke. |
+| **AI budget** | The most heyyy spends on AI in a month. When it is used up, heyyy pauses AI for everyone until the 1st. |
 | **Change** | One commit heyyy makes to a site to answer a request. Undo is a revert. |
 | **Miss** | A request heyyy couldn't answer at all. The owner is told plainly that heyyy can't do that yet, and the miss is saved for the roadmap. Not "failure", "limitation" or "error". |
 | **Boilerplate** | The shared, versioned starting point a site is made from: settings that import the theme, plus starter content. Each site pins one version. |

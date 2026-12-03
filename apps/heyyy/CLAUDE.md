@@ -18,4 +18,4 @@ heyyy.website: an AI site builder. People sign in with an email link, heyyy make
 
 ## Still open
 
-Which AI model, and pricing. Each becomes an ADR when decided. Hosting is decided: [ADR 0005](docs/adr/0005-hosting-one-worker-and-r2.md).
+Paid plans for owners (#128). Hosting is decided: [ADR 0005](docs/adr/0005-hosting-one-worker-and-r2.md). The AI model, caps and budget: [ADR 0008](docs/adr/0008-ai-model-caps-and-budget.md).
