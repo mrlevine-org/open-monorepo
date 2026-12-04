@@ -106,7 +106,12 @@ export async function makeChange(
   name: string,
   request: string,
   progress: (step: "changing" | "checking") => Promise<void> = async () => {},
+  // A part of a split request (#175): `asked` is the owner's whole request, for the commit; `ideas` is false
+  // for every part but the last, so the brief's ideas are written once.
+  options: { asked?: string; ideas?: boolean } = {},
 ): Promise<ChangeResult> {
+  const asked = options.asked ?? request;
+  const keepIdeas = options.ideas ?? true;
   const repo = await repos.get(name);
   const { remote } = await repo.info();
   const { plaintext } = await repo.createToken("write", TOKEN_TTL_SECONDS);
@@ -153,10 +158,10 @@ export async function makeChange(
         if (verdict.kind === "fix") await progress("changing");
         if (verdict.kind === "pass") {
           const summary = text(args.summary);
-          const message = { subject: commitSubject(args.commit, summary), body: `Asked: "${request.trim()}"` };
+          const message = { subject: commitSubject(args.commit, summary), body: `Asked: "${asked.trim()}"` };
           // The ideas go in the brief, so the repo always says what's next (#171).
           const aiChangedBrief = changed.has("AGENTS.md");
-          const ideas = cleanOptions(args.ideas);
+          const ideas = keepIdeas ? cleanOptions(args.ideas) : null;
           if (ideas && (await writeIdeas(box, ideas))) changed.add("AGENTS.md");
           return commitAndPush(box, name, message, summary, [...changed].sort(), remote, password, ideas, aiChangedBrief);
         }

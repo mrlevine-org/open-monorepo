@@ -4,7 +4,7 @@ import { cookie } from "./auth.ts";
 import { MAX_REQUEST } from "./change.ts";
 import { ago, changeLine, type ChangeRecord } from "./history.ts";
 import { MAX_SITES, type Site } from "./owner-sites.ts";
-import { STEP_LABELS, type RequestRow, type Step } from "./requests.ts";
+import { partLabel, STEP_LABELS, type RequestRow, type Step } from "./requests.ts";
 import { escape } from "./page.ts";
 
 // How the last request went, shown once on the site page after a redirect.
@@ -46,18 +46,41 @@ export function clearFlash(name: string): string {
   return `${FLASH_COOKIE}=; Path=/sites/${name}; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
 
+// A split request's message has more than one line (#175): the first goes beside the banner's heading, "- " lines
+// become a list of what changed, and the rest are their own paragraphs.
+function bannerLines(text: string): { lead: string; more: string } {
+  const [first, ...rest] = text.split("\n");
+  let more = "";
+  let list: string[] = [];
+  const endList = () => {
+    if (list.length) more += `<ul>${list.map((item) => `<li>${escape(item)}</li>`).join("")}</ul>`;
+    list = [];
+  };
+  for (const line of rest) {
+    if (line.startsWith("- ")) {
+      list.push(line.slice(2));
+    } else {
+      endList();
+      more += `<p>${escape(line)}</p>`;
+    }
+  }
+  endList();
+  return { lead: escape(first), more };
+}
+
 function banner(site: Site, flash: Flash | null): string {
   if (!flash) return "";
+  const { lead, more } = bannerLines(flash.text);
   const live = `<a href="${siteUrl(site.name)}" target="_blank" rel="noopener">See it live<span class="visually-hidden"> (opens in a new tab)</span></a>`;
   switch (flash.kind) {
     case "done":
-      return `<div class="banner" role="status"><p><strong>Done!</strong> ${escape(flash.text)}</p><p>${live}</p></div>`;
+      return `<div class="banner" role="status"><p><strong>Done!</strong> ${lead}</p>${more}<p>${live}</p></div>`;
     case "miss":
-      return `<div class="banner" role="alert"><p><strong>heyyy can't do that yet.</strong> ${escape(flash.text)}</p><p>Nothing on your site changed.</p></div>`;
+      return `<div class="banner" role="alert"><p><strong>heyyy can't do that yet.</strong> ${lead}</p>${more}<p>Nothing on your site changed.</p></div>`;
     case "error":
-      return `<div class="banner" role="alert"><p><strong>That didn't work.</strong> ${escape(flash.text)}</p></div>`;
+      return `<div class="banner" role="alert"><p><strong>That didn't work.</strong> ${lead}</p>${more}</div>`;
     case "notlive":
-      return `<div class="banner" role="alert"><p><strong>Your change is saved, but it isn't live yet.</strong> ${escape(flash.text)}</p>
+      return `<div class="banner" role="alert"><p><strong>Your change is saved, but it isn't live yet.</strong> ${lead}</p>${more}
 <form method="post" action="/sites/${escape(site.name)}/publish"><button type="submit">Try again</button></form></div>`;
   }
 }
@@ -114,7 +137,10 @@ export function waitingBody(row: RequestRow, next: string, firstDraft = false): 
     ? `<p>This takes about a minute. Stay and watch it come together.</p>`
     : `<p>This takes about a minute. You can close this page; heyyy keeps going, and your site page will show how it went.</p>
 <p><a href="${escape(next)}">Back to your site</a></p>`;
+  // A split request says which part is running (#175); the checklist starts again for each part.
+  const part = partLabel(row);
   return `${intro}
+<p class="part" id="part" role="status"${part ? "" : " hidden"}>${part ? escape(part) : ""}</p>
 <ol class="steps" id="steps">
 ${STEPS.map((step) => stepItem(step, row.step)).join("\n")}
 </ol>
@@ -126,6 +152,7 @@ ${after}
   const order = ${JSON.stringify(STEPS)};
   const marks = ${JSON.stringify(MARKS)};
   const status = document.getElementById("step");
+  const part = document.getElementById("part");
   const show = (current) => {
     const at = order.indexOf(current);
     for (const item of document.querySelectorAll("#steps li")) {
@@ -144,6 +171,10 @@ ${after}
     try {
       const now = await (await fetch(${JSON.stringify(json)}, { cache: "no-store" })).json();
       if (now.finished) return location.replace(now.next);
+      if (now.part && part.textContent !== now.part) {
+        part.textContent = now.part;
+        part.hidden = false;
+      }
       show(now.step);
       // Announced once per step, not on every check.
       if (status.textContent !== now.label + "…") status.textContent = now.label + "…";

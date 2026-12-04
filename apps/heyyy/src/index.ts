@@ -13,7 +13,8 @@ import {
 } from "./auth.ts";
 import type { Owner } from "./auth.ts";
 import type { Sandbox } from "@cloudflare/sandbox";
-import { workersBrain, workersQuizBrain, type Ai } from "./ai.ts";
+import { workersBrain, workersQuizBrain, workersSplitBrain, type Ai } from "./ai.ts";
+import { MAX_PARTS, splitRequest, type SplitBrain } from "./split.ts";
 import { buildSite, type BuildBox, type BuildResult, type SiteRepos } from "./build.ts";
 import { checkSite } from "./check.ts";
 import { makeChange, MAX_REQUEST, type Brain, type EditBox } from "./change.ts";
@@ -23,7 +24,7 @@ import { ideasFor, saveIdeas } from "./ideas.ts";
 import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
-import { finishRequest, getRequest, result, runningRequest, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
+import { finishRequest, getRequest, partLabel, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
 import { backToSite, busyBlock, clearFlash, readFlash, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
@@ -32,7 +33,7 @@ import { isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
 
 // The build container and the store for built sites. worker.ts plugs in the real Sandbox; tests plug in fakes.
-export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, name: string): EditBox; brain(env: Env): Brain; quizBrain(env: Env): QuizBrain; store(env: Env): SiteStore; files(env: Env): SiteFiles } = {
+export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, name: string): EditBox; brain(env: Env): Brain; quizBrain(env: Env): QuizBrain; splitBrain(env: Env): SplitBrain; store(env: Env): SiteStore; files(env: Env): SiteFiles } = {
   box: () => {
     throw new Error("No build container here: the Sandbox only runs on Workers.");
   },
@@ -41,6 +42,7 @@ export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, 
   },
   brain: (env) => workersBrain(env.AI),
   quizBrain: (env) => workersQuizBrain(env.AI),
+  splitBrain: (env) => workersSplitBrain(env.AI),
   store: (env) => r2Store(env.SITES),
   files: (env) => r2Store(env.SITES),
 };
@@ -273,33 +275,77 @@ export async function runRequest(env: Env, id: string): Promise<void> {
   if (!row || row.outcome) return;
   const name = row.site_name;
   try {
-    const result = await makeChange(env.ARTIFACTS, builder.editor(env, name), builder.brain(env), name, row.request, (step) => setStep(env.DB, id, step));
-    if (!result.ok) {
-      // A new site's first draft that didn't work still puts the starting site live, so its page has something to show.
-      if (row.request === FIRST_DRAFT) await publish(env, name);
-      return finishRequest(env.DB, id, result.kind, result.reason);
-    }
-    console.log("Change committed", name, result.commit, result.files.join(", "));
-    // The change is in the repo now, so it's history even if it doesn't go live this time.
-    try {
-      await recordChange(env.DB, name, row.request, result.summary, result.commit, result.subject);
-    } catch (error) {
-      console.error("Couldn't record change", name, error);
-    }
-    if (result.ideas) {
-      try {
-        await saveIdeas(env.DB, name, result.ideas);
-      } catch (error) {
-        console.error("Couldn't save ideas", name, error);
+    const parts = await partsOf(env, row.site_name, row.request);
+    const done: string[] = [];
+    const missed: { part: string; reason: string }[] = [];
+    let live = true;
+    for (let i = 0; i < parts.length; i++) {
+      if (parts.length > 1) await setPart(env.DB, id, parts, i);
+      const result = await makeChange(env.ARTIFACTS, builder.editor(env, name), builder.brain(env), name, parts[i], (step) => setStep(env.DB, id, step), {
+        asked: row.request,
+        ideas: i === parts.length - 1,
+      });
+      if (!result.ok) {
+        // A part heyyy can't do is skipped; an error (heyyy itself broke) would hit the next part too, so it stops
+        // there (#175).
+        missed.push({ part: parts[i], reason: result.reason });
+        if (result.kind === "error" || parts.length === 1) {
+          if (!done.length) {
+            // A new site's first draft that didn't work still puts the starting site live, so its page has something to show.
+            if (row.request === FIRST_DRAFT) await publish(env, name);
+            return finishRequest(env.DB, id, result.kind, parts.length === 1 ? result.reason : partsMessage(parts, done, missed, live));
+          }
+          break;
+        }
+        continue;
       }
+      console.log("Change committed", name, result.commit, result.files.join(", "));
+      // The change is in the repo now, so it's history even if it doesn't go live this time.
+      try {
+        await recordChange(env.DB, name, parts[i], result.summary, result.commit, result.subject);
+      } catch (error) {
+        console.error("Couldn't record change", name, error);
+      }
+      if (result.ideas) {
+        try {
+          await saveIdeas(env.DB, name, result.ideas);
+        } catch (error) {
+          console.error("Couldn't save ideas", name, error);
+        }
+      }
+      // Each part goes live as it finishes: a win partway through, not one long wait (ADR 0012).
+      await setStep(env.DB, id, "publishing");
+      live = await publish(env, name);
+      done.push(result.summary);
     }
-    await setStep(env.DB, id, "publishing");
-    const live = await publish(env, name);
-    await finishRequest(env.DB, id, live ? "done" : "notlive", result.summary);
+    if (!done.length) return finishRequest(env.DB, id, "miss", partsMessage(parts, done, missed, live));
+    await finishRequest(env.DB, id, live ? "done" : "notlive", parts.length === 1 ? done[0] : partsMessage(parts, done, missed, live));
   } catch (error) {
     console.error("Request crashed", name, id, error);
     await finishRequest(env.DB, id, "error", "heyyy couldn't finish that. Please try again in a minute.");
   }
+}
+
+// What a split request's banner says: how many changes are live, each one, then each part heyyy couldn't do and
+// why, and any it never started (#175).
+export function partsMessage(parts: string[], done: string[], missed: { part: string; reason: string }[], live: boolean): string {
+  const state = live ? "live" : "saved";
+  const lines = done.length === parts.length ? [`All ${parts.length} changes are ${state}.`] : done.length ? [`${done.length} of ${parts.length} changes are ${state}.`] : [];
+  for (const summary of done) lines.push(`- ${summary}`);
+  for (const miss of missed) lines.push(`heyyy couldn't do “${miss.part}”: ${miss.reason}`);
+  const notStarted = parts.slice(done.length + missed.length);
+  if (notStarted.length) lines.push(`heyyy stopped before ${notStarted.map((part) => `“${part}”`).join(" and ")}. Ask again in a minute.`);
+  return lines.join("\n");
+}
+
+// The request's one-thing parts (ADR 0012). A first draft and a tapped idea are one thing already, so they skip the
+// AI. Parts past the first three are logged for now; #176 keeps them as Up next.
+async function partsOf(env: Env, name: string, request: string): Promise<string[]> {
+  if (request === FIRST_DRAFT) return [request];
+  if ((await ideasFor(env.DB, name)).some((idea) => idea.label === request)) return [request];
+  const parts = await splitRequest(builder.splitBrain(env), request);
+  if (parts.length > MAX_PARTS) console.log("Parts for later", name, JSON.stringify(parts.slice(MAX_PARTS)));
+  return parts.slice(0, MAX_PARTS);
 }
 
 // The waiting page (#162): what's happening now, until the request finishes and the site page shows how it went.
@@ -312,7 +358,7 @@ async function waitingPage(request: Request, env: Env, name: string, id: string,
   const next = `/sites/${name}?request=${id}`;
   if (json) {
     const label = done ? "Done" : STEP_LABELS[row.step as Exclude<Step, "finished">];
-    return Response.json({ finished: !!done, step: row.step, label, next }, { headers: { "cache-control": "no-store" } });
+    return Response.json({ finished: !!done, step: row.step, label, part: partLabel(row), next }, { headers: { "cache-control": "no-store" } });
   }
   if (done) return new Response(null, { status: 303, headers: { location: next } });
   const firstDraft = row.request === FIRST_DRAFT;

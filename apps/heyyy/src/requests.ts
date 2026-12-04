@@ -15,6 +15,9 @@ export interface RequestRow {
   message: string | null;
   created_at: number;
   finished_at: number | null;
+  // A split request's parts (JSON array) and the one running now, from 0 (#175); NULL when not split.
+  parts: string | null;
+  part: number | null;
 }
 
 // What the owner reads while a step runs.
@@ -53,6 +56,23 @@ export async function runningRequest(db: Database, site: string, now = Date.now(
 export async function setStep(db: Database, id: string, step: Exclude<Step, "finished">): Promise<void> {
   // Never move a finished request back to running.
   await db.prepare("UPDATE requests SET step = ? WHERE id = ? AND outcome IS NULL").bind(step, id).run();
+}
+
+// Starts the next part of a split request: its steps begin again from reading (#175).
+export async function setPart(db: Database, id: string, parts: string[], part: number): Promise<void> {
+  await db.prepare("UPDATE requests SET parts = ?, part = ?, step = 'reading' WHERE id = ? AND outcome IS NULL").bind(JSON.stringify(parts), part, id).run();
+}
+
+// "Part 2 of 3: Make the colors warmer", for the waiting page; null when the request wasn't split.
+export function partLabel(row: RequestRow): string | null {
+  if (!row.parts || row.part === null) return null;
+  try {
+    const parts = JSON.parse(row.parts) as unknown;
+    if (!Array.isArray(parts) || parts.length < 2 || typeof parts[row.part] !== "string") return null;
+    return `Part ${row.part + 1} of ${parts.length}: ${parts[row.part]}`;
+  } catch {
+    return null;
+  }
 }
 
 export async function finishRequest(db: Database, id: string, outcome: Outcome, message: string, now = Date.now()): Promise<void> {

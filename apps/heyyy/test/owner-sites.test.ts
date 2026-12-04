@@ -15,8 +15,10 @@ const realStore = builder.store;
 const realEditor = builder.editor;
 const realBrain = builder.brain;
 const realQuizBrain = builder.quizBrain;
+const realSplitBrain = builder.splitBrain;
 afterEach(() => {
   builder.quizBrain = realQuizBrain;
+  builder.splitBrain = realSplitBrain;
   builder.editor = realEditor;
   builder.brain = realBrain;
   transport.push = realPush;
@@ -104,6 +106,8 @@ async function signedIn(artifacts: Artifacts) {
   transport.push = async () => {};
   // The AI has nothing to say unless a test scripts it, so the quiz shows its fixed options.
   builder.quizBrain = () => ({ options: async () => null });
+  // Requests stay one part unless a test splits them (#175).
+  builder.splitBrain = () => ({ parts: async () => null });
   const { mailer, sent } = testMailer();
   const env = testEnv({ ARTIFACTS: artifacts, EMAIL: mailer });
   const call = (path: string, init: RequestInit = {}) => worker.fetch(new Request(`https://heyyy.website${path}`, init), env);
@@ -383,7 +387,7 @@ test("the waiting page shows the current step, and its JSON says when to move on
   assert.match(html, /<p class="visually-hidden" role="status" aria-live="polite" id="step">Checking everyone can read it…<\/p>/);
   assert.match(html, /<noscript><meta http-equiv="refresh" content="5"><\/noscript>/);
   const running = await (await owner.get(`/sites/potato/requests/${id}.json`)).json();
-  assert.deepEqual(running, { finished: false, step: "checking", label: "Checking everyone can read it", next: `/sites/potato?request=${id}` });
+  assert.deepEqual(running, { finished: false, step: "checking", label: "Checking everyone can read it", part: null, next: `/sites/potato?request=${id}` });
   await finishRequest(owner.env.DB, id, "miss", "It can't do that yet.");
   const done = (await (await owner.get(`/sites/potato/requests/${id}.json`)).json()) as { finished: boolean };
   assert.equal(done.finished, true);
@@ -808,4 +812,94 @@ test("at 3 sites, /new goes back to the list instead of a quiz", async () => {
     assert.equal(response.headers.get("location"), "/");
   }
   assert.match(await owner.home(), /<h1>Your sites<\/h1>/);
+});
+
+// One thing per change (#175, ADR 0012).
+test("a request for two things becomes two changes, each live as it finishes", async () => {
+  const { builds } = fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const before = builds.length;
+  const split: string[] = [];
+  builder.splitBrain = () => ({
+    parts: async (request: string) => {
+      split.push(request);
+      return ["Add an About page", "Make the colors warmer"];
+    },
+  });
+  const { pushes, files } = fakeChanger([
+    { calls: [callOf("write_file", { path: "content/about.md", contents: "# About\n" })] },
+    { calls: [callOf("done", { summary: "Added an About page.", commit: "feat: add an about page" })] },
+    { calls: [callOf("write_file", { path: "assets/css/extended/colors.css", contents: "body{}\n" })] },
+    { calls: [callOf("done", { summary: "Made the colors warmer.", commit: "style: make the colors warmer" })] },
+  ]);
+  const response = await owner.ask("potato", "Add an About page and make the colors warmer");
+  assert.deepEqual(split, ["Add an About page and make the colors warmer"]);
+  assert.equal(files.get("/workspace/site/content/about.md"), "# About\n");
+  assert.equal(files.get("/workspace/site/assets/css/extended/colors.css"), "body{}\n");
+  // Two commits pushed, and the site built and went live after each one.
+  assert.equal(pushes.length, 2);
+  assert.equal(builds.length - before, 2);
+  const rows = await owner.env.DB.prepare("SELECT request, summary, subject FROM changes WHERE site_name = 'potato' ORDER BY id").bind().all<Record<string, string>>();
+  assert.deepEqual(
+    rows.results.map((row) => ({ ...row })),
+    [
+      { request: "Add an About page", summary: "Added an About page.", subject: "feat: add an about page" },
+      { request: "Make the colors warmer", summary: "Made the colors warmer.", subject: "style: make the colors warmer" },
+    ],
+  );
+  const html = await (await owner.follow(response)).text();
+  assert.match(html, /<p><strong>Done!<\/strong> All 2 changes are live\.<\/p><ul><li>Added an About page\.<\/li><li>Made the colors warmer\.<\/li><\/ul><p><a href="https:\/\/potato\.heyyy\.website\/"/);
+});
+
+test("a part heyyy can't do is skipped, and the rest still goes live", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  builder.splitBrain = () => ({ parts: async () => ["Add a photo of the shop", "Make the colors warmer"] });
+  const { pushes } = fakeChanger([
+    { calls: [callOf("cannot_do", { reason: "heyyy can't add pictures yet." })] },
+    { calls: [callOf("write_file", { path: "assets/css/extended/colors.css", contents: "body{}\n" })] },
+    { calls: [callOf("done", { summary: "Made the colors warmer.", commit: "style: make the colors warmer" })] },
+  ]);
+  const html = await (await owner.follow(await owner.ask("potato", "Add a photo of the shop and make the colors warmer"))).text();
+  assert.equal(pushes.length, 1);
+  assert.match(
+    html,
+    /<p><strong>Done!<\/strong> 1 of 2 changes are live\.<\/p><ul><li>Made the colors warmer\.<\/li><\/ul><p>heyyy couldn&#39;t do “Add a photo of the shop”: heyyy can&#39;t add pictures yet\.<\/p>/,
+  );
+});
+
+test("a tapped idea is one thing already, so it isn't split", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const split: string[] = [];
+  builder.splitBrain = () => ({ parts: async (request: string) => void split.push(request) });
+  fakeChanger([
+    { calls: [callOf("write_file", { path: "content/about.md", contents: "# About\n" })] },
+    { calls: [callOf("done", { summary: "Added an About page.", commit: "feat: add an about page" })] },
+  ]);
+  const html = await (await owner.follow(await owner.post("/sites/potato/change", { choice: "Add an About page" }, owner.cookie))).text();
+  assert.deepEqual(split, []);
+  assert.match(html, /<p><strong>Done!<\/strong> Added an About page\.<\/p>/);
+});
+
+test("the waiting page says which part is running", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const ownerRow = await owner.env.DB.prepare("SELECT owner_id FROM sites WHERE name = 'potato'").bind().first<{ owner_id: string }>();
+  const { startRequest, setPart, setStep } = await import("../src/requests.ts");
+  const id = await startRequest(owner.env.DB, "potato", ownerRow!.owner_id, "Add an About page, warmer colors and our hours");
+  // Before it's split, the part line is there but hidden, for the page's script to fill in.
+  assert.match(await (await owner.get(`/sites/potato/requests/${id}`)).text(), /<p class="part" id="part" role="status" hidden><\/p>/);
+  await setPart(owner.env.DB, id, ["Add an About page", "Make the colors warmer", "Add our hours"], 1);
+  await setStep(owner.env.DB, id, "changing");
+  const html = await (await owner.get(`/sites/potato/requests/${id}`)).text();
+  assert.match(html, /<p class="part" id="part" role="status">Part 2 of 3: Make the colors warmer<\/p>/);
+  assert.match(html, /You asked: “Add an About page, warmer colors and our hours”/);
+  const json = (await (await owner.get(`/sites/potato/requests/${id}.json`)).json()) as { part: string; step: string };
+  assert.equal(json.part, "Part 2 of 3: Make the colors warmer");
+  assert.equal(json.step, "changing");
 });
