@@ -6,6 +6,7 @@ Each app has its own glossary: its few nouns, used the same way in code, the dat
 
 - [heyyy](./apps/heyyy/GLOSSARY.md): the AI site builder. Owners, sites, requests and changes.
 - [mrlevine](./apps/mrlevine/GLOSSARY.md): the grading app. Students, games, quizzes, tests and grades.
+- [209](./apps/209/GLOSSARY.md): the lab logins. Students, rosters, periods, lab accounts, slips and the testing account.
 
 ## Relationships
 
