@@ -82,6 +82,12 @@ ${history(changes, now)}
 ${others}`;
 }
 
+// In place of the request quiz while a request runs (#227): what heyyy is doing, and the way to watch it.
+export function busyBlock(row: RequestRow): string {
+  return `<h2>heyyy is working on “${escape(row.request)}”</h2>
+<p><a href="/sites/${escape(row.site_name)}/requests/${escape(row.id)}">Watch it work</a></p>`;
+}
+
 function history(changes: ChangeRecord[], now: number): string {
   if (changes.length === 0) return "";
   return `<div class="history">

@@ -41,6 +41,15 @@ export async function getRequest(db: Database, id: string): Promise<RequestRow |
   return db.prepare("SELECT * FROM requests WHERE id = ?").bind(id).first<RequestRow>();
 }
 
+// The site's request still running (#227), if any: a site runs one at a time, because every request works in the
+// same Sandbox folder. One past STALE_MS died with its Workflow, so it no longer blocks.
+export async function runningRequest(db: Database, site: string, now = Date.now()): Promise<RequestRow | null> {
+  return db
+    .prepare("SELECT * FROM requests WHERE site_name = ? AND outcome IS NULL AND created_at > ? ORDER BY created_at DESC LIMIT 1")
+    .bind(site, now - STALE_MS)
+    .first<RequestRow>();
+}
+
 export async function setStep(db: Database, id: string, step: Exclude<Step, "finished">): Promise<void> {
   // Never move a finished request back to running.
   await db.prepare("UPDATE requests SET step = ? WHERE id = ? AND outcome IS NULL").bind(step, id).run();

@@ -23,8 +23,8 @@ import { ideasFor, saveIdeas } from "./ideas.ts";
 import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
-import { finishRequest, getRequest, result, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
-import { backToSite, clearFlash, readFlash, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
+import { finishRequest, getRequest, result, runningRequest, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
+import { backToSite, busyBlock, clearFlash, readFlash, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
 import { isThemePath, themeResponse } from "./theme.ts";
@@ -199,7 +199,8 @@ async function showSite(request: Request, env: Env, name: string, requestId: str
   if (!site) return text("Not found", 404);
   const cookieFlash = readFlash(request);
   const flash = cookieFlash ?? (requestId ? await requestFlash(env, owner, name, requestId) : null);
-  const ask = await requestBlock(env, site);
+  const running = await runningRequest(env.DB, name);
+  const ask = running ? busyBlock(running) : await requestBlock(env, site);
   return html(site.title, sitePage(site, flash, sites.length, await recentChanges(env.DB, name), ask), 200, {
     signedIn: true,
     wide: true,
@@ -236,6 +237,9 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   const asked = answerFrom(await request.formData(), MAX_REQUEST + 1);
   if (!asked) return backToSite(name, { kind: "error", text: "Pick an idea, or type the change you'd like." });
   if (asked.length > MAX_REQUEST) return backToSite(name, { kind: "error", text: `Keep the request to ${MAX_REQUEST} characters or fewer.` });
+  // One request at a time per site (#227): a second one goes to the running one's waiting page.
+  const running = await runningRequest(env.DB, name);
+  if (running) return new Response(null, { status: 303, headers: { location: `/sites/${name}/requests/${running.id}` } });
   return startInBackground(env, name, owner.id, asked);
 }
 

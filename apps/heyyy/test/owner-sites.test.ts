@@ -377,6 +377,38 @@ test("the waiting page shows the current step, and its JSON says when to move on
   assert.equal(done.finished, true);
 });
 
+test("a site runs one request at a time: the page shows the running one, and a second ask goes to its waiting page", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const ownerRow = await owner.env.DB.prepare("SELECT owner_id FROM sites WHERE name = 'potato'").bind().first<{ owner_id: string }>();
+  const { startRequest, finishRequest } = await import("../src/requests.ts");
+  const id = await startRequest(owner.env.DB, "potato", ownerRow!.owner_id, "Add our hours");
+  const page = await (await owner.get("/sites/potato")).text();
+  assert.match(page, /<h2>heyyy is working on “Add our hours”<\/h2>/);
+  assert.match(page, new RegExp(`<a href="/sites/potato/requests/${id}">Watch it work</a>`));
+  assert.doesNotMatch(page, /What&#39;s next for/);
+  // A request sent anyway makes no new row; it lands on the running one's waiting page.
+  const second = await owner.ask("potato", "Add a menu");
+  assert.equal(second.headers.get("location"), `/sites/potato/requests/${id}`);
+  assert.equal((await owner.env.DB.prepare("SELECT COUNT(*) AS n FROM requests WHERE site_name = 'potato'").bind().first<{ n: number }>())!.n, 1);
+  // Once it finishes, the quiz is back.
+  await finishRequest(owner.env.DB, id, "done", "Added hours.");
+  const after = await (await owner.get("/sites/potato")).text();
+  assert.match(after, /What&#39;s next for/);
+  assert.doesNotMatch(after, /Watch it work/);
+});
+
+test("a request that died with its Workflow no longer blocks the site", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const ownerRow = await owner.env.DB.prepare("SELECT owner_id FROM sites WHERE name = 'potato'").bind().first<{ owner_id: string }>();
+  const { startRequest, STALE_MS } = await import("../src/requests.ts");
+  await startRequest(owner.env.DB, "potato", ownerRow!.owner_id, "Old one", Date.now() - STALE_MS - 1000);
+  assert.match(await (await owner.get("/sites/potato")).text(), /What&#39;s next for/);
+});
+
 test("a first draft's wait says heyyy is making the site, with no prompt the owner never typed and no link away", async () => {
   fakeBuilder();
   const owner = await signedIn(fakeArtifacts().artifacts);
