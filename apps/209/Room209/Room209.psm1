@@ -384,6 +384,65 @@ $($slips -join "`n")
 "@
 }
 
+# Reads slips back out of the HTML files Format-Slips wrote (name, periods, username, password).
+function Read-Slips([string]$Html) {
+    $pattern = '(?s)<section class="slip">\s*<h2>(.*?)</h2>\s*<p class="period">(.*?)</p>\s*<dl>\s*<dt>Username</dt><dd><code>(.*?)</code></dd>\s*<dt>Starting password</dt><dd><code>(.*?)</code></dd>'
+    foreach ($match in [regex]::Matches($Html, $pattern)) {
+        [pscustomobject]@{
+            DisplayName = [Net.WebUtility]::HtmlDecode($match.Groups[1].Value)
+            Periods     = [Net.WebUtility]::HtmlDecode($match.Groups[2].Value)
+            Username    = [Net.WebUtility]::HtmlDecode($match.Groups[3].Value)
+            Password    = [Net.WebUtility]::HtmlDecode($match.Groups[4].Value)
+        }
+    }
+}
+
+# Merges slip files into one page. Files are given oldest first; if a username is in two files (a later reset), the newest wins.
+function Merge-Slips {
+    param([Parameter(Mandatory)][string[]]$HtmlFiles, [string]$Title = 'Lab sign-in slips')
+    $latest = @{}
+    foreach ($html in $HtmlFiles) { foreach ($slip in (Read-Slips $html)) { $latest[$slip.Username.ToLower()] = $slip } }
+    Format-Slips -Rows @($latest.Values) -Title $Title
+}
+
+function Export-SlipsPdf {
+    <#
+    .SYNOPSIS
+    Puts every slip in the slips folder into one PDF, sorted by period and name. Changes nothing on the server.
+    .DESCRIPTION
+    The PDF holds passwords. It stays in the report folder, outside the repo: print it, hand out the slips, then delete the PDF
+    and the slip files. If a username is in more than one file (a later reset), only the newest slip is used.
+    #>
+    param([string]$ConfigPath)
+    $config = if ($ConfigPath) { Import-209Config $ConfigPath } else { Import-209Config }
+    $folder = Join-Path $config.ReportFolder 'slips'
+    $files = @(Get-ChildItem $folder -Filter '*-slips-*.html' -ErrorAction SilentlyContinue | Sort-Object Name)
+    if (-not $files.Count) { Write-Host "No slip files in $folder."; return }
+    $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $edge) { throw 'Microsoft Edge was not found; it makes the PDF.' }
+
+    $stamp = Get-Date -Format 'yyyy-MM-dd-HHmm'
+    $html = Merge-Slips -HtmlFiles @($files | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -Title "Lab sign-in slips $stamp"
+    $count = @(Read-Slips $html).Count
+    $page = Join-Path $folder "all-$stamp.html"
+    $pdf = Join-Path $folder "all-slips-$stamp.pdf"
+    $profile = Join-Path ([IO.Path]::GetTempPath()) "209-edge-$stamp"
+    try {
+        [IO.File]::WriteAllText($page, $html, (New-Object Text.UTF8Encoding $false))
+        $uri = ([Uri]$page).AbsoluteUri
+        & $edge --headless=new --disable-gpu --no-first-run "--user-data-dir=$profile" --no-pdf-header-footer "--print-to-pdf=$pdf" $uri 2>$null | Out-Null
+        $deadline = (Get-Date).AddSeconds(30)
+        while (-not (Test-Path $pdf) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+    } finally {
+        Remove-Item $page -Force -ErrorAction SilentlyContinue
+        Remove-Item $profile -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (-not (Test-Path $pdf)) { throw 'Edge did not make the PDF.' }
+    Write-Host "$count slips from $($files.Count) files are in one PDF: $pdf"
+    Write-Host 'It holds passwords: print it, hand out the slips, then delete the PDF and the slip files.'
+    Get-Item $pdf
+}
+
 function Get-LabGroups {
     param([Parameter(Mandatory)][hashtable]$Config)
     @(Invoke-Command -ComputerName $Config.ComputerName -ArgumentList $Config.StudentsOU -ScriptBlock {
@@ -837,4 +896,4 @@ function Test-LabPcAccess {
 
 Export-ModuleMember -Function Import-209Config, Get-CanvasRoster, Get-LabAccounts, Join-Students, New-StatusReport, Show-LabStatus,
     Test-LabPcAccess, Get-AccessVerdict, New-StartingPassword, Get-PeriodGroup, New-AccountPlan, Format-Slips, Sync-LabAccounts,
-    Select-Students, New-ResetPlan, Reset-LabPasswords, New-UsernamePlan, Update-LabUsernames
+    Select-Students, New-ResetPlan, Reset-LabPasswords, New-UsernamePlan, Update-LabUsernames, Read-Slips, Merge-Slips, Export-SlipsPdf

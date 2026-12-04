@@ -238,5 +238,29 @@ Test-Case 'a long login_id is renamed to its first 20 characters' {
     Assert-Equal $plan.Targets[0].NewUpn 'glongnamelongname1234@lab.example'
 }
 
+# ---- One PDF of all slips (#262) ----
+function New-SlipRow($Name, $Periods, $User, $Pass) { [pscustomobject]@{ DisplayName = $Name; Periods = $Periods; Username = $User; Password = $Pass } }
+Test-Case 'slips survive being written and read back, including odd characters' {
+    $html = Format-Slips -Rows @(New-SlipRow "Zoe O'Hara <b>" '1 AP CSP; 3 AI' 'zohara1' 'Maple-Otter-1234')
+    $back = @(Read-Slips $html)
+    Assert-Equal $back.Count 1
+    Assert-Equal $back[0].DisplayName "Zoe O'Hara <b>"
+    Assert-Equal $back[0].Periods '1 AP CSP; 3 AI'
+    Assert-Equal $back[0].Password 'Maple-Otter-1234'
+}
+Test-Case 'merged slips come out sorted by period then name' {
+    $one = Format-Slips -Rows @((New-SlipRow 'Zed Last' '4 AP CSP' 'zlast1' 'Aspen-Fern-1111'), (New-SlipRow 'Amy First' '4 AP CSP' 'afirst2' 'Bison-Kiwi-2222'))
+    $two = Format-Slips -Rows @((New-SlipRow 'Max Early' '1 CF' 'mearly3' 'Cedar-Lotus-3333'))
+    $names = @(Read-Slips (Merge-Slips -HtmlFiles @($one, $two)) | ForEach-Object DisplayName)
+    Assert-Equal ($names -join ',') 'Max Early,Amy First,Zed Last'
+}
+Test-Case 'when a username is in two files, the newest slip wins' {
+    $old = Format-Slips -Rows @(New-SlipRow 'Amy First' '4 AP CSP' 'afirst2' 'Oldpass-Old-0001')
+    $new = Format-Slips -Rows @(New-SlipRow 'Amy First' '4 AP CSP' 'afirst2' 'Newpass-New-0002')
+    $slips = @(Read-Slips (Merge-Slips -HtmlFiles @($old, $new)))
+    Assert-Equal $slips.Count 1
+    Assert-Equal $slips[0].Password 'Newpass-New-0002'
+}
+
 if ($script:failures) { Write-Host "`n$($script:failures) failed"; exit 1 }
 Write-Host "`nall passed"

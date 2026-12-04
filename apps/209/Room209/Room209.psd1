@@ -8,7 +8,8 @@
     FunctionsToExport = @('Import-209Config', 'Get-CanvasRoster', 'Get-LabAccounts', 'Join-Students', 'New-StatusReport', 'Show-LabStatus', 'Test-LabPcAccess', 'Get-AccessVerdict',
                           'New-StartingPassword', 'Get-PeriodGroup', 'New-AccountPlan', 'Format-Slips', 'Sync-LabAccounts',
                           'Select-Students', 'New-ResetPlan', 'Reset-LabPasswords',
-                          'New-UsernamePlan', 'Update-LabUsernames')
+                          'New-UsernamePlan', 'Update-LabUsernames',
+                          'Read-Slips', 'Merge-Slips', 'Export-SlipsPdf')
     CmdletsToExport   = @()
     VariablesToExport = @()
     AliasesToExport   = @()
