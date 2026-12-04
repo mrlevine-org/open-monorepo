@@ -20,12 +20,12 @@ import { makeChange, MAX_REQUEST, type Brain, type EditBox } from "./change.ts";
 import { answerFrom, clickQuiz } from "./click-quiz.ts";
 import { recentChanges, recordChange } from "./history.ts";
 import { ideasFor, saveIdeas } from "./ideas.ts";
-import { createOwnerSite, MAX_SITES, ownsSite, sitesFor } from "./owner-sites.ts";
+import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
 import { finishRequest, getRequest, result, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
 import { backToSite, clearFlash, readFlash, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
-import { contextFor, FIRST_DRAFT, MAX_ANSWER, optionsFor, QUESTIONS, quizFor, saveAnswers, saveOptions, writeBrief, type QuizBrain } from "./quiz.ts";
+import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
 import { isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
@@ -57,7 +57,6 @@ export interface Env {
 
 const SITE_PATH = /^\/sites\/([a-z0-9-]+)$/;
 const CHANGE_PATH = /^\/sites\/([a-z0-9-]+)\/change$/;
-const BRIEF_PATH = /^\/sites\/([a-z0-9-]+)\/brief$/;
 const PUBLISH_PATH = /^\/sites\/([a-z0-9-]+)\/publish$/;
 const REQUEST_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})(\.json)?$/;
 
@@ -76,13 +75,11 @@ export default {
     if (request.method === "POST") {
       const change = CHANGE_PATH.exec(url.pathname);
       if (change) return changeSite(request, env, change[1]);
-      const brief = BRIEF_PATH.exec(url.pathname);
-      if (brief) return answerQuiz(request, env, brief[1]);
       const publish = PUBLISH_PATH.exec(url.pathname);
       if (publish) return republish(request, env, publish[1]);
       switch (url.pathname) {
-        case "/sites":
-          return newSite(request, env);
+        case "/new":
+          return answerNewSite(request, env);
         case "/auth/email":
           return emailLink(request, url, env);
         case "/auth/email/verify":
@@ -101,6 +98,8 @@ export default {
     switch (url.pathname) {
       case "/":
         return home(request, env);
+      case "/new":
+        return newSitePage(request, env);
       case "/auth/email/verify":
         return confirm(url);
       default:
@@ -122,44 +121,71 @@ ${emailForm()}`,
   );
 }
 
-// Signed in: straight to the one site, a choice of several, or a box to name the first (heyyy ADR 0010).
-async function sitesHome(env: Env, owner: Owner, message = "", status = 200): Promise<Response> {
+// Signed in: straight to the one site, a choice of several, or the start quiz for the first (ADRs 0010 and 0016).
+async function sitesHome(env: Env, owner: Owner): Promise<Response> {
   const sites = await sitesFor(env.DB, owner);
-  if (sites.length === 1 && !message) return new Response(null, { status: 303, headers: { location: `/sites/${sites[0].name}` } });
-  const alert = message ? `<p role="alert"><strong>${escape(message)}</strong></p>\n` : "";
-  const form =
-    sites.length < MAX_SITES
-      ? `<form method="post" action="/sites">
-<label for="title">${sites.length ? "Make another site" : "What's your site called?"}</label>
-<input id="title" name="title" type="text" maxlength="80" required placeholder="Grandma's Bakery">
-<button type="submit">${sites.length ? "Make it" : "Make my site"}</button>
-</form>`
-      : "";
-  if (sites.length === 0) {
-    return html(
-      "Welcome to heyyy",
-      `<h1>Welcome! Let's make your site.</h1>
-${alert}<p>Give it a name. You can change anything about it later, just by asking.</p>
-${form}`,
-      status,
-      { signedIn: true },
-    );
-  }
-  return html("Your sites", `${sitePicker(sites)}\n${alert}${form}`, status, { signedIn: true });
+  if (sites.length === 0) return new Response(null, { status: 303, headers: { location: "/new" } });
+  if (sites.length === 1) return new Response(null, { status: 303, headers: { location: `/sites/${sites[0].name}` } });
+  const another = sites.length < MAX_SITES ? `<p><a class="button" href="/new">Make another site</a></p>` : "";
+  return html("Your sites", `${sitePicker(sites)}\n${another}`, 200, { signedIn: true });
 }
 
-async function newSite(request: Request, env: Env): Promise<Response> {
+// Starting a site (#199, ADR 0016): the three quiz questions, then its name, one per screen. Nobody has to type.
+// The AI writes each question's options once; they're kept, so a reload shows the same ones.
+async function newSitePage(request: Request, env: Env, message = ""): Promise<Response> {
   const owner = await ownerFor(env.DB, request);
   if (!owner) return toHome();
-  const title = String((await request.formData()).get("title") ?? "");
-  const result = await createOwnerSite(env.DB, env.ARTIFACTS, owner, title);
-  if (!result.ok) return sitesHome(env, owner, result.reason, 400);
-  // Publish the starting site straight away, so its page has something to preview.
-  const live = await publish(env, result.site.name);
-  return backToSite(
-    result.site.name,
-    live ? { kind: "done", text: "Your site is ready. Three quick questions first, so heyyy knows what it's for." } : { kind: "notlive", text: "heyyy made your site but couldn't put it online yet." },
-  );
+  const sites = await sitesFor(env.DB, owner);
+  if (sites.length >= MAX_SITES) return toHome();
+  const started = await newSiteFor(env.DB, owner.id);
+  const at = Math.min(started.answers.length, START_QUESTIONS.length - 1);
+  let options = started.options;
+  if (!options) {
+    options = await optionsFor(builder.quizBrain(env), START_QUESTIONS[at], await contextFor(env.DB, owner.id, started.answers.slice(0, at)));
+    await saveNewSiteOptions(env.DB, owner.id, options);
+  }
+  const first = sites.length === 0;
+  const alert = message ? `<p role="alert"><strong>${escape(message)}</strong></p>\n` : "";
+  const intro = at === 0 ? `<p>${first ? "Four quick questions, and heyyy makes your first draft." : "Four quick questions, and heyyy makes its first draft."} Tap an answer, or type your own.</p>\n` : "";
+  const quiz = clickQuiz({
+    action: "/new",
+    step: `${at + 1} of ${START_QUESTIONS.length}`,
+    question: START_QUESTIONS[at].ask,
+    options,
+    hidden: { question: String(at) },
+    otherLabel: "Other",
+    otherPlaceholder: at === START_QUESTIONS.length - 1 ? "Type a name" : "Type your own answer",
+    maxOther: at === START_QUESTIONS.length - 1 ? MAX_TITLE : MAX_ANSWER,
+  });
+  const back = first ? "" : `\n<p><a href="/">Back to your sites</a></p>`;
+  return html(first ? "Welcome to heyyy" : "Make another site", `<h1>${first ? "Hey! Let's make your site." : "Let's make another site."}</h1>\n${alert}${intro}${quiz}${back}`, message ? 400 : 200, { signedIn: true });
+}
+
+// One answer. After the name, heyyy makes the site with the brief already in it, then builds the first draft (#170).
+async function answerNewSite(request: Request, env: Env): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (!owner) return toHome();
+  if ((await sitesFor(env.DB, owner)).length >= MAX_SITES) return toHome();
+  const started = await newSiteFor(env.DB, owner.id);
+  const form = await request.formData();
+  const at = started.answers.length;
+  const toQuiz = new Response(null, { status: 303, headers: { location: "/new" } });
+  // A second tab answering an old question: just show where things are.
+  if (String(form.get("question")) !== String(at)) return toQuiz;
+  const naming = at === START_QUESTIONS.length - 1;
+  const answer = answerFrom(form, naming ? MAX_TITLE : MAX_ANSWER);
+  if (!answer) return newSitePage(request, env, naming ? "Pick a name, or type your own." : "Pick an answer, or type your own.");
+  if (!naming) {
+    await saveNewSiteAnswers(env.DB, owner.id, [...started.answers, answer]);
+    return toQuiz;
+  }
+  const result = await createOwnerSite(env.DB, env.ARTIFACTS, owner, answer, Date.now(), aboutSection(started.answers));
+  if (!result.ok) return newSitePage(request, env, result.reason);
+  const name = result.site.name;
+  await saveAnswers(env.DB, name, started.answers, Date.now());
+  await clearNewSite(env.DB, owner.id);
+  // The owner watches the steps tick and lands on a site that already says what it's for.
+  return startInBackground(env, name, owner.id, FIRST_DRAFT);
 }
 
 async function showSite(request: Request, env: Env, name: string, requestId: string | null): Promise<Response> {
@@ -170,7 +196,7 @@ async function showSite(request: Request, env: Env, name: string, requestId: str
   if (!site) return text("Not found", 404);
   const cookieFlash = readFlash(request);
   const flash = cookieFlash ?? (requestId ? await requestFlash(env, owner, name, requestId) : null);
-  const ask = (await quizBlock(env, owner, site)) ?? (await requestBlock(env, site));
+  const ask = await requestBlock(env, site);
   return html(site.title, sitePage(site, flash, sites.length, await recentChanges(env.DB, name), ask), 200, {
     signedIn: true,
     wide: true,
@@ -178,30 +204,7 @@ async function showSite(request: Request, env: Env, name: string, requestId: str
   });
 }
 
-// The start quiz's next question, or null once it's done (#169). The AI writes each question's options once;
-// they're kept, so a reload shows the same ones.
-async function quizBlock(env: Env, owner: Owner, site: { name: string; title: string }): Promise<string | null> {
-  const quiz = await quizFor(env.DB, site.name);
-  if (quiz.finished) return null;
-  const at = Math.min(quiz.answers.length, QUESTIONS.length - 1);
-  let options = quiz.options;
-  if (!options) {
-    options = await optionsFor(builder.quizBrain(env), QUESTIONS[at], await contextFor(env.DB, owner.id, site.name, site.title, quiz.answers.slice(0, at)));
-    await saveOptions(env.DB, site.name, options);
-  }
-  return clickQuiz({
-    action: `/sites/${site.name}/brief`,
-    step: `${at + 1} of ${QUESTIONS.length}`,
-    question: QUESTIONS[at].ask,
-    options,
-    hidden: { question: String(at) },
-    otherLabel: "Other",
-    otherPlaceholder: "Type your own answer",
-    maxOther: MAX_ANSWER,
-  });
-}
-
-// The request area once the start quiz is done (#171, ADR 0014): the site's next ideas as a click quiz, and Other
+// The request area (#171, ADR 0014): the site's next ideas as a click quiz, and Other
 // for any request.
 async function requestBlock(env: Env, site: { name: string; title: string }): Promise<string> {
   return clickQuiz({
@@ -212,35 +215,6 @@ async function requestBlock(env: Env, site: { name: string; title: string }): Pr
     otherPlaceholder: "Type any change",
     maxOther: MAX_REQUEST,
   });
-}
-
-// One answer to the start quiz. After the third, the answers are committed as the brief's About section, then
-// they build the site's first draft.
-async function answerQuiz(request: Request, env: Env, name: string): Promise<Response> {
-  const owner = await ownerFor(env.DB, request);
-  if (!owner) return toHome();
-  const site = (await sitesFor(env.DB, owner)).find((s) => s.name === name);
-  if (!site) return text("Not found", 404);
-  const quiz = await quizFor(env.DB, name);
-  const form = await request.formData();
-  const at = quiz.answers.length;
-  // Already done, or a second tab answering an old question: just show where things are.
-  if (quiz.finished || String(form.get("question")) !== String(at) || at >= QUESTIONS.length) return new Response(null, { status: 303, headers: { location: `/sites/${name}` } });
-  const answer = answerFrom(form, MAX_ANSWER);
-  if (!answer) return backToSite(name, { kind: "error", text: "Pick an answer, or type your own." });
-  const answers = [...quiz.answers, answer];
-  if (answers.length < QUESTIONS.length) {
-    await saveAnswers(env.DB, name, answers);
-    return new Response(null, { status: 303, headers: { location: `/sites/${name}` } });
-  }
-  if (!(await writeBrief(env.ARTIFACTS, builder.editor(env, name), name, site.title, answers))) {
-    // Keep the first answers; the owner sends the last one again.
-    await saveAnswers(env.DB, name, quiz.answers);
-    return backToSite(name, { kind: "error", text: "heyyy couldn't save your answers just now. Please send the last one again." });
-  }
-  await saveAnswers(env.DB, name, answers, Date.now());
-  // The answers build the first draft (#170): the owner watches the steps tick and lands on a site that says what it's for.
-  return startInBackground(env, name, owner.id, FIRST_DRAFT);
 }
 
 // The banner for a finished request of this owner's, on this site; nothing for anyone else's.
@@ -256,8 +230,6 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   const owner = await ownerFor(env.DB, request);
   if (!owner) return toHome();
   if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
-  // The request box only shows once the start quiz is done (#169); a stale tab can't skip it.
-  if (!(await quizFor(env.DB, name)).finished) return new Response(null, { status: 303, headers: { location: `/sites/${name}` } });
   const asked = answerFrom(await request.formData(), MAX_REQUEST + 1);
   if (!asked) return backToSite(name, { kind: "error", text: "Pick an idea, or type the change you'd like." });
   if (asked.length > MAX_REQUEST) return backToSite(name, { kind: "error", text: `Keep the request to ${MAX_REQUEST} characters or fewer.` });
@@ -285,7 +257,11 @@ export async function runRequest(env: Env, id: string): Promise<void> {
   const name = row.site_name;
   try {
     const result = await makeChange(env.ARTIFACTS, builder.editor(env, name), builder.brain(env), name, row.request, (step) => setStep(env.DB, id, step));
-    if (!result.ok) return finishRequest(env.DB, id, result.kind, result.reason);
+    if (!result.ok) {
+      // A new site's first draft that didn't work still puts the starting site live, so its page has something to show.
+      if (row.request === FIRST_DRAFT) await publish(env, name);
+      return finishRequest(env.DB, id, result.kind, result.reason);
+    }
     console.log("Change committed", name, result.commit, result.files.join(", "));
     // The change is in the repo now, so it's history even if it doesn't go live this time.
     try {

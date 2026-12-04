@@ -3,7 +3,7 @@ import type { Database, Owner } from "./auth.ts";
 import { createSite, type Artifacts } from "./sites.ts";
 
 export const MAX_SITES = 3;
-const MAX_TITLE = 80;
+export const MAX_TITLE = 80;
 
 export interface Site {
   name: string;
@@ -40,7 +40,7 @@ export async function ownsSite(db: Database, owner: Owner, name: string): Promis
   return row !== null;
 }
 
-export async function createOwnerSite(db: Database, artifacts: Artifacts, owner: Owner, rawTitle: string, now = Date.now()): Promise<CreateResult> {
+export async function createOwnerSite(db: Database, artifacts: Artifacts, owner: Owner, rawTitle: string, now = Date.now(), about = ""): Promise<CreateResult> {
   const title = rawTitle.trim().replace(/\s+/g, " ");
   if (!title) return { ok: false, reason: "Give your site a name." };
   if (title.length > MAX_TITLE) return { ok: false, reason: `Keep the name to ${MAX_TITLE} characters or fewer.` };
@@ -57,7 +57,7 @@ export async function createOwnerSite(db: Database, artifacts: Artifacts, owner:
       .run();
     if (reserved.meta.changes !== 1) continue;
     try {
-      await createSite(artifacts, name, title);
+      await createSite(artifacts, name, title, undefined, about);
       return { ok: true, site: { name, title, created_at: now } };
     } catch {
       // The repo couldn't be made (for example, the name exists in Artifacts already): free the name, try the next.

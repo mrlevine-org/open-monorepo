@@ -11,7 +11,7 @@ heyyy's nouns. Use them the same way in code, the database and chat.
 | **Cap** | The most requests an owner can make in a day. Every owner has one; a student's is smaller. Every request counts, except one that failed because heyyy itself broke. |
 | **AI budget** | The most heyyy spends on AI in a month. When it is used up, heyyy pauses AI for everyone until the 1st. |
 | **Brief** | What a site is for, who visits, what they should do, how it sounds, and the owner's rules (what they said always, never or from now on). It lives in the site's `AGENTS.md`; the AI keeps it, and owners never see it in heyyy. Not "profile" or "plan". |
-| **Start quiz** | The three questions a site asks before anything else: what it's for, who visits, what they should do there. Each is a click quiz. The answers become the brief's About section. Answering isn't a request, so it never counts toward the cap. |
+| **Start quiz** | The four questions a new site starts with: what it's for, who visits, what they should do there, and its name. Each is a click quiz, so nobody has to type. The first three answers become the brief's About section. Answering isn't a request, so it never counts toward the cap. |
 | **Change** | One commit heyyy makes to a site, doing one thing. A request becomes one to three changes. Undo is a revert. |
 | **Up next** | The parts of a request beyond the first three, kept in the site's brief and offered first as options on the site page. |
 | **Miss** | A request heyyy couldn't answer at all. The owner is told plainly that heyyy can't do that yet, and the miss is saved for the roadmap. Not "failure", "limitation" or "error". |

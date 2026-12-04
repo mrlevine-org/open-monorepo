@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agents } from "../src/boilerplate.ts";
+import { agents, boilerplate } from "../src/boilerplate.ts";
 import { answerFrom, cleanOptions } from "../src/click-quiz.ts";
 import { ideasSection, withSection } from "../src/brief.ts";
-import { optionsFor, QUESTIONS, withAbout } from "../src/quiz.ts";
+import { aboutSection, optionsFor, QUESTIONS } from "../src/quiz.ts";
 
 test("AI options are trimmed to 2 to 4, without repeats, with exactly one recommended listed first", () => {
   const options = cleanOptions([
@@ -41,18 +41,20 @@ test("what's typed wins, then the picked option, else nothing", () => {
   assert.equal(answerFrom(form({}), 200), null);
 });
 
-test("the About section replaces the placeholder and keeps every other section", () => {
-  const brief = withAbout(agents("Potato"), "- For: Selling potatoes");
-  assert.match(brief, /^# Potato\n\n## About\n\n- For: Selling potatoes\n\n## Rules\n\n\(Only what/);
+test("the start quiz's answers are the About section of a new site's first brief", () => {
+  const brief = boilerplate("Potato", aboutSection(["Selling potatoes", "Neighbours", "Order a sack"]))["AGENTS.md"];
+  assert.match(brief, /^# Potato\n\n## About\n\n- For: Selling potatoes\n- Visitors: Neighbours\n- Visitors should: Order a sack\n\n## Rules\n\n\(Only what/);
   assert.doesNotMatch(brief, /Not written yet/);
   assert.match(brief, /## Up next\n\n\(Extra parts of requests, waiting their turn\.\)\n$/);
+  // Without answers, the placeholder stays.
+  assert.match(boilerplate("Potato")["AGENTS.md"], /Not written yet/);
   // About last in the file, or missing altogether.
-  assert.equal(withAbout("# X\n\n## Rules\n\n- a\n\n## About\n\nold\n", "new"), "# X\n\n## Rules\n\n- a\n\n## About\n\nnew\n");
-  assert.equal(withAbout("# X\n\n## Rules\n\n- a\n", "new"), "# X\n\n## About\n\nnew\n\n## Rules\n\n- a\n");
+  assert.equal(withSection("# X\n\n## Rules\n\n- a\n\n## About\n\nold\n", "About", "new"), "# X\n\n## Rules\n\n- a\n\n## About\n\nnew\n");
+  assert.equal(withSection("# X\n\n## Rules\n\n- a\n", "About", "new"), "# X\n\n## About\n\nnew\n\n## Rules\n\n- a\n");
 });
 
 test("when the AI fails or makes no sense, the fixed options are used", async () => {
-  const context = { title: "Potato", earlier: [], otherSites: [] };
+  const context = { earlier: [], otherSites: [] };
   assert.equal(await optionsFor({ options: async () => null }, QUESTIONS[0], context), QUESTIONS[0].fallback);
   assert.equal(
     await optionsFor({ options: async () => { throw new Error("down"); } }, QUESTIONS[0], context),

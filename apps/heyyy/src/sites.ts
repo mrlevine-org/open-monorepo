@@ -26,14 +26,14 @@ const NAME = /^[a-z0-9][a-z0-9-]{1,62}$/;
 // Tests swap `push` so nothing goes over the network.
 export const transport = { push: (args: Parameters<Push>[0]) => pushWithGit(args) };
 
-export async function createSite(artifacts: Artifacts, name: string, title: string, push: Push = (args) => transport.push(args)): Promise<CreatedSite> {
+export async function createSite(artifacts: Artifacts, name: string, title: string, push: Push = (args) => transport.push(args), about = ""): Promise<CreatedSite> {
   if (!NAME.test(name)) throw new Error("A site name is 2 to 63 lowercase letters, digits or dashes, starting with a letter or digit.");
 
   const created = await artifacts.create(name, { description: `heyyy site: ${title}`, setDefaultBranch: "main" });
   try {
     const fs = new MemoryFS();
     await git.init({ fs, dir: DIR, defaultBranch: "main" });
-    for (const [path, contents] of Object.entries(boilerplate(title))) {
+    for (const [path, contents] of Object.entries(boilerplate(title, about))) {
       await fs.promises.writeFile(`${DIR}/${path}`, contents);
       await git.add({ fs, dir: DIR, filepath: path });
     }

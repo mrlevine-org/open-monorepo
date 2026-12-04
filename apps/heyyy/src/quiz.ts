@@ -1,13 +1,8 @@
-// The start quiz (#169, ADRs 0011 and 0014): three fixed questions, one per screen. The AI writes the options from
-// the site's name, the owner's other sites and earlier answers; the answers become the brief's About section.
-// Answering doesn't count toward the cap: these aren't requests.
+// The start quiz (#169, #199, ADRs 0011, 0014 and 0016): three fixed questions, one per screen, then the site's name.
+// The AI writes the options from the owner's other sites and earlier answers. The answers become the brief's About
+// section, in the site's first commit. Answering doesn't count toward the cap: these aren't requests.
 import type { Database } from "./auth.ts";
-import { agents } from "./boilerplate.ts";
-import { withSection } from "./brief.ts";
-import type { SiteRepos } from "./build.ts";
-import type { EditBox } from "./change.ts";
 import { cleanOptions, type Option } from "./click-quiz.ts";
-import { gitPassword } from "./sites.ts";
 
 export const MAX_ANSWER = 200;
 
@@ -17,6 +12,8 @@ export const FIRST_DRAFT = "Write my site's first draft from my answers: a home 
 
 export interface Question {
   ask: string;
+  // Extra guidance for the AI, when the question needs it.
+  hint?: string;
   // How the answer reads in the brief's About section.
   about: string;
   // Used when the AI can't answer, so the quiz never blocks a new site.
@@ -58,36 +55,61 @@ export const QUESTIONS: Question[] = [
   },
 ];
 
-export interface QuizState {
+// The fourth question: the name comes last, so the AI can suggest names that fit (ADR 0016). The web address comes
+// from it, so the owner always picks.
+export const NAME_QUESTION: Question = {
+  ask: "What's it called?",
+  about: "Name",
+  hint: "Suggest names for the site: 1 to 4 words, warm and easy to say, fitting what they told you. Don't make up a person's name or a place they didn't give. The description says why the name fits.",
+  fallback: [
+    option("My website", "Simple. You can always ask heyyy to change the title.", true),
+    option("My little corner", "Friendly and personal."),
+  ],
+};
+
+export const START_QUESTIONS: Question[] = [...QUESTIONS, NAME_QUESTION];
+
+// A site being started: the answers so far and the options showing for the next question.
+export interface NewSite {
   answers: string[];
   options: Option[] | null;
-  finished: boolean;
 }
 
-export async function quizFor(db: Database, name: string): Promise<QuizState> {
-  const row = await db.prepare("SELECT answers, options, finished_at FROM quizzes WHERE site_name = ?").bind(name).first<{ answers: string; options: string | null; finished_at: number | null }>();
-  if (!row) return { answers: [], options: null, finished: false };
-  return { answers: parseList(row.answers), options: row.options ? cleanOptions(safeJson(row.options)) : null, finished: row.finished_at !== null };
+export async function newSiteFor(db: Database, ownerId: string): Promise<NewSite> {
+  const row = await db.prepare("SELECT answers, options FROM new_sites WHERE owner_id = ?").bind(ownerId).first<{ answers: string; options: string | null }>();
+  if (!row) return { answers: [], options: null };
+  return { answers: parseList(row.answers, START_QUESTIONS.length - 1), options: row.options ? cleanOptions(safeJson(row.options)) : null };
 }
 
-export async function saveOptions(db: Database, name: string, options: Option[]): Promise<void> {
+export async function saveNewSiteOptions(db: Database, ownerId: string, options: Option[], now = Date.now()): Promise<void> {
   await db
-    .prepare("INSERT INTO quizzes (site_name, options) VALUES (?, ?) ON CONFLICT (site_name) DO UPDATE SET options = excluded.options")
-    .bind(name, JSON.stringify(options))
+    .prepare("INSERT INTO new_sites (owner_id, options, updated_at) VALUES (?, ?, ?) ON CONFLICT (owner_id) DO UPDATE SET options = excluded.options, updated_at = excluded.updated_at")
+    .bind(ownerId, JSON.stringify(options), now)
     .run();
 }
 
 // Saving an answer clears the options: the next question gets its own.
-export async function saveAnswers(db: Database, name: string, answers: string[], finishedAt: number | null = null): Promise<void> {
+export async function saveNewSiteAnswers(db: Database, ownerId: string, answers: string[], now = Date.now()): Promise<void> {
   await db
-    .prepare("INSERT INTO quizzes (site_name, answers, options, finished_at) VALUES (?, ?, NULL, ?) ON CONFLICT (site_name) DO UPDATE SET answers = excluded.answers, options = NULL, finished_at = excluded.finished_at")
+    .prepare("INSERT INTO new_sites (owner_id, answers, options, updated_at) VALUES (?, ?, NULL, ?) ON CONFLICT (owner_id) DO UPDATE SET answers = excluded.answers, options = NULL, updated_at = excluded.updated_at")
+    .bind(ownerId, JSON.stringify(answers), now)
+    .run();
+}
+
+export async function clearNewSite(db: Database, ownerId: string): Promise<void> {
+  await db.prepare("DELETE FROM new_sites WHERE owner_id = ?").bind(ownerId).run();
+}
+
+// A made site's answers, kept so the owner's next site can build on them.
+export async function saveAnswers(db: Database, name: string, answers: string[], finishedAt: number): Promise<void> {
+  await db
+    .prepare("INSERT INTO quizzes (site_name, answers, finished_at) VALUES (?, ?, ?) ON CONFLICT (site_name) DO UPDATE SET answers = excluded.answers, finished_at = excluded.finished_at")
     .bind(name, JSON.stringify(answers), finishedAt)
     .run();
 }
 
 // What the AI knows when it writes options. The owner's other sites help it guess ("Grandma's Bakery" again).
 export interface QuizContext {
-  title: string;
   earlier: { ask: string; answer: string }[];
   otherSites: { title: string; answers: string[] }[];
 }
@@ -105,67 +127,30 @@ export async function optionsFor(brain: QuizBrain, question: Question, context: 
     const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), AI_WAIT_MS)));
     return cleanOptions(await Promise.race([brain.options(question, context), timeout])) ?? question.fallback;
   } catch (error) {
-    console.error("Quiz options failed", context.title, error);
+    console.error("Quiz options failed", question.ask, error);
     return question.fallback;
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function contextFor(db: Database, ownerId: string, name: string, title: string, answers: string[]): Promise<QuizContext> {
+export async function contextFor(db: Database, ownerId: string, answers: string[]): Promise<QuizContext> {
   const { results } = await db
-    .prepare("SELECT s.title, q.answers FROM sites s JOIN quizzes q ON q.site_name = s.name WHERE s.owner_id = ? AND s.name <> ? AND q.finished_at IS NOT NULL")
-    .bind(ownerId, name)
+    .prepare("SELECT s.title, q.answers FROM sites s JOIN quizzes q ON q.site_name = s.name WHERE s.owner_id = ? AND q.finished_at IS NOT NULL ORDER BY s.created_at")
+    .bind(ownerId)
     .all<{ title: string; answers: string }>();
   return {
-    title,
-    earlier: answers.map((answer, i) => ({ ask: QUESTIONS[i].ask, answer })),
-    otherSites: results.map((row) => ({ title: row.title, answers: parseList(row.answers) })),
+    earlier: answers.map((answer, i) => ({ ask: START_QUESTIONS[i].ask, answer })),
+    otherSites: results.map((row) => ({ title: row.title, answers: parseList(row.answers, QUESTIONS.length) })),
   };
 }
 
+// The brief's About section, from the first three answers.
 export function aboutSection(answers: string[]): string {
-  return answers.map((answer, i) => `- ${QUESTIONS[i].about}: ${answer}`).join("\n");
-}
-
-// Puts the About section into the brief's AGENTS.md, keeping every other section as it is.
-export function withAbout(brief: string, about: string): string {
-  return withSection(brief, "About", about);
-}
-
-const SOURCE = "/workspace/site";
-const TOKEN_TTL_SECONDS = 300;
-
-// Commits the answers to the site's AGENTS.md. Sites made before the brief existed (potato) get the whole file.
-// Hugo never publishes AGENTS.md, so nothing needs to go live.
-export async function writeBrief(repos: SiteRepos, box: EditBox, name: string, title: string, answers: string[]): Promise<boolean> {
-  try {
-    const repo = await repos.get(name);
-    const { remote } = await repo.info();
-    const password = gitPassword((await repo.createToken("write", TOKEN_TTL_SECONDS)).plaintext);
-    await box.run(["rm", "-rf", SOURCE], "/workspace");
-    await box.clone(remote, password, SOURCE);
-    const current = await box.run(["cat", `${SOURCE}/AGENTS.md`], SOURCE);
-    const brief = current.exitCode === 0 && current.stdout.trim() ? current.stdout : agents(title);
-    await box.write(`${SOURCE}/AGENTS.md`, withAbout(brief, aboutSection(answers)));
-    const claude = await box.run(["cat", `${SOURCE}/CLAUDE.md`], SOURCE);
-    if (claude.exitCode !== 0) await box.write(`${SOURCE}/CLAUDE.md`, "@AGENTS.md\n");
-    for (const argv of [
-      ["git", "add", "AGENTS.md", "CLAUDE.md"],
-      ["git", "-c", "user.name=heyyy", "-c", "user.email=sites@heyyy.website", "commit", "--quiet", "-m", "docs: write what the site is for"],
-    ] as [string, ...string[]][]) {
-      const result = await box.run(argv, SOURCE);
-      if (result.exitCode !== 0) {
-        console.error("Brief failed", name, argv.join(" "), result.stderr);
-        return false;
-      }
-    }
-    await box.push(remote, password, SOURCE);
-    return true;
-  } catch (error) {
-    console.error("Brief failed", name, error);
-    return false;
-  }
+  return answers
+    .slice(0, QUESTIONS.length)
+    .map((answer, i) => `- ${QUESTIONS[i].about}: ${answer}`)
+    .join("\n");
 }
 
 function safeJson(raw: string): unknown {
@@ -176,7 +161,7 @@ function safeJson(raw: string): unknown {
   }
 }
 
-function parseList(raw: string): string[] {
+function parseList(raw: string, max: number): string[] {
   const value = safeJson(raw);
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string").slice(0, QUESTIONS.length) : [];
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string").slice(0, max) : [];
 }

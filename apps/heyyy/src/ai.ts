@@ -56,18 +56,20 @@ const OPTIONS_TOOL = {
 } as const;
 
 const QUIZ_SYSTEM = `You help a non-technical person start a small website by guessing their answer to one question.
+- The site has no name yet: the owner picks it last.
 - Give 2 to 4 different, likely answers, written as the owner would say them. Mark exactly one recommended: the most likely.
-- Use the site's name, their earlier answers and their other sites. If the name says little, give common answers for small personal and business sites.
+- Use their earlier answers and their other sites. With nothing to go on, give common answers for small personal and business sites.
 - Plain, friendly words. No jargon. Nothing about payments or logins: the site can't do those yet.
 - Answer only by calling give_options.`;
 
 export function workersQuizBrain(ai: Ai): QuizBrain {
   return {
     async options(question, context) {
-      const lines = [`The site is called "${context.title}".`];
+      const lines: string[] = [];
       for (const earlier of context.earlier) lines.push(`Asked "${earlier.ask}", they answered: ${earlier.answer}`);
       for (const site of context.otherSites) lines.push(`They also have a site called "${site.title}": ${site.answers.join("; ")}`);
       lines.push(`The question now: ${question.ask}`);
+      if (question.hint) lines.push(question.hint);
       const output = (await ai.run(MODEL, {
         messages: [
           { role: "system", content: QUIZ_SYSTEM },

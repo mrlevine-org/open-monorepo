@@ -1,11 +1,12 @@
 // The files every new site starts from. Each site pins the version it came from in `.heyyy.json`,
-// so upgrades can later arrive as changes the owner accepts (CLAUDE.md).
+// so upgrades can later arrive as changes the owner accepts (CLAUDE.md). `about` is the start quiz's answers (#199).
+import { withSection } from "./brief.ts";
 export const BOILERPLATE_VERSION = "0.2.0";
 
-export function boilerplate(title: string): Record<string, string> {
+export function boilerplate(title: string, about = ""): Record<string, string> {
   return {
     ".heyyy.json": `${JSON.stringify({ boilerplate: BOILERPLATE_VERSION }, null, 2)}\n`,
-    "AGENTS.md": agents(title),
+    "AGENTS.md": about ? withSection(agents(title), "About", about) : agents(title),
     "CLAUDE.md": "@AGENTS.md\n",
     "README.md": `# ${title}\n\nA website made with [heyyy](https://heyyy.website). It's a Hugo site: run \`hugo server\` to preview it.\n`,
     "hugo.toml": `baseURL = "/"\nlanguageCode = "en"\ntitle = ${JSON.stringify(title)}\n`,
