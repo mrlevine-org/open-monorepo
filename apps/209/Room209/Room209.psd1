@@ -5,7 +5,7 @@
     Author            = 'Mr. Levine'
     Description       = 'Lab logins driven by Canvas rosters.'
     PowerShellVersion = '5.1'
-    FunctionsToExport = @('Import-209Config', 'Get-CanvasRoster', 'Get-LabAccounts', 'Join-Students', 'New-StatusReport', 'Show-LabStatus')
+    FunctionsToExport = @('Import-209Config', 'Get-CanvasRoster', 'Get-LabAccounts', 'Join-Students', 'New-StatusReport', 'Show-LabStatus', 'Test-LabPcAccess', 'Get-AccessVerdict')
     CmdletsToExport   = @()
     VariablesToExport = @()
     AliasesToExport   = @()

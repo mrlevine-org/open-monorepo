@@ -77,5 +77,12 @@ Test-Case 'a shorter cutoff catches more students' {
     Assert-Equal @($r.NotSignedIn).Count 2
 }
 
+Test-Case 'access verdicts say what is wrong in plain English' {
+    Assert-Equal (Get-AccessVerdict -Rpc $false -WinRM $false -Smb $false -CanRun $false) 'Off, or its firewall blocks everything'
+    Assert-Equal (Get-AccessVerdict -Rpc $true -WinRM $false -Smb $false -CanRun $false) 'On, but remote management is blocked or your account is refused'
+    Assert-Equal (Get-AccessVerdict -Rpc $true -WinRM $true -Smb $true -CanRun $false) 'Remoting is open but your account was refused'
+    Assert-Equal (Get-AccessVerdict -Rpc $true -WinRM $true -Smb $true -CanRun $true) 'Can run commands'
+}
+
 if ($script:failures) { Write-Host "`n$($script:failures) failed"; exit 1 }
 Write-Host "`nall passed"

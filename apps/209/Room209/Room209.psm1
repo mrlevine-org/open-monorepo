@@ -181,4 +181,43 @@ function Show-LabStatus {
     $report
 }
 
-Export-ModuleMember -Function Import-209Config, Get-CanvasRoster, Get-LabAccounts, Join-Students, New-StatusReport, Show-LabStatus
+function Test-TcpPort([string]$Computer, [int]$Port, [int]$TimeoutMs = 800) {
+    $client = New-Object Net.Sockets.TcpClient
+    try {
+        $pending = $client.BeginConnect($Computer, $Port, $null, $null)
+        $pending.AsyncWaitHandle.WaitOne($TimeoutMs) -and $client.Connected
+    } catch { $false } finally { $client.Close() }
+}
+
+# Turns what was found on one lab PC into a plain-English answer.
+function Get-AccessVerdict {
+    param([bool]$Rpc, [bool]$WinRM, [bool]$Smb, [bool]$CanRun)
+    if ($WinRM -and $CanRun) { return 'Can run commands' }
+    if ($WinRM) { return 'Remoting is open but your account was refused' }
+    if ($Rpc -or $Smb) { return 'On, but remote management is blocked or your account is refused' }
+    'Off, or its firewall blocks everything'
+}
+
+function Test-LabPcAccess {
+    <#
+    .SYNOPSIS
+    Read-only check of whether your account can run commands on the lab PCs (needed for pop-up messages and the testing account).
+    #>
+    param([string[]]$ComputerName, [string]$ConfigPath)
+    $config = if ($ConfigPath) { Import-209Config $ConfigPath } else { Import-209Config }
+    if (-not $ComputerName) {
+        $ComputerName = @(Invoke-Command -ComputerName $config.ComputerName -ScriptBlock {
+            Get-ADComputer -Filter "Name -like 'PCLAB*'" | Where-Object { $_.Name -ne $env:COMPUTERNAME } | Select-Object -ExpandProperty Name
+        } | Sort-Object)
+    }
+    foreach ($pc in $ComputerName) {
+        $rpc = Test-TcpPort $pc 135
+        $winrm = Test-TcpPort $pc 5985
+        $smb = Test-TcpPort $pc 445
+        $canRun = $false
+        if ($winrm) { try { $canRun = [bool](Invoke-Command -ComputerName $pc -ScriptBlock { $true } -ErrorAction Stop) } catch { $canRun = $false } }
+        [pscustomobject]@{ PC = $pc; Rpc135 = $rpc; WinRM5985 = $winrm; Smb445 = $smb; CanRun = $canRun; Verdict = Get-AccessVerdict -Rpc $rpc -WinRM $winrm -Smb $smb -CanRun $canRun }
+    }
+}
+
+Export-ModuleMember -Function Import-209Config, Get-CanvasRoster, Get-LabAccounts, Join-Students, New-StatusReport, Show-LabStatus, Test-LabPcAccess, Get-AccessVerdict
