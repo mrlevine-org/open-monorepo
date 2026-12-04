@@ -2,6 +2,8 @@
 
 Settled replaced in part by [0013](0013-undo-over-confirms-rules-over-settled.md) on 2026-12-03.
 
+Same-commit brief updates replaced by [0015](0015-history-like-the-monorepo.md) on 2026-12-03.
+
 Date: 2026-12-03. Decided by Mr. Levine.
 
 ## Decision
