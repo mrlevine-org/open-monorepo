@@ -1,0 +1,5 @@
+﻿# Student names and IDs are private student records. Never commit them.
+*.csv
+*.xlsx
+reports/
+out/

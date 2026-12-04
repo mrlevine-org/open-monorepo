@@ -1,0 +1,21 @@
+# 209
+
+Mr. Levine's computer-lab logins, named for his classroom. Canvas rosters decide who gets an account; 209 creates, tags, resets and turns off the lab accounts to match, and reports on them. The monorepo's root `CLAUDE.md` rules apply; this file only adds 209's.
+
+## How it works
+
+- **A PowerShell module on Mr. Levine's PC, not a Worker** ([ADR 0001](docs/adr/0001-powershell-on-the-pc.md)). It reads Canvas and runs commands on the lab server over PowerShell remoting.
+- **Settings and secrets live outside the repo**, in `C:\Users\clevine\Secrets\`: the Canvas token, the lab server's name, the OU, the output folder, the testing page's code. Load them at runtime. Never print, log or commit them.
+- **Every change to the server shows a preview first and runs only after Mr. Levine confirms** ([ADR 0005](docs/adr/0005-preview-then-confirm.md)). Read-only actions need no confirmation.
+- **Accounts are turned off, never deleted** ([ADR 0004](docs/adr/0004-turn-off-never-delete.md)).
+- Usernames are the Canvas login_id ([ADR 0002](docs/adr/0002-canvas-login-id.md)). Starting passwords are unique, on slips ([ADR 0003](docs/adr/0003-unique-passwords-on-slips.md)).
+- The shared testing account is wiped every night ([ADR 0006](docs/adr/0006-shared-testing-account.md)).
+- Use the words in [GLOSSARY.md](GLOSSARY.md), the same way in code and chat.
+- `scripts/poc/` holds the two proof-of-concept scripts (roster pull, roster-vs-accounts compare). The module replaces them.
+
+## Rules
+
+- **Student names, IDs and passwords are private records.** Rosters, reports and slips stay out of git (`.gitignore` covers `*.csv`, `reports/`, `out/`). Tests use made-up names only, never a real student.
+- **No hidden monitoring:** no screen capture, no keystroke logging. Screen monitoring is a classroom-management tool the school approves.
+- Never put a hostname, IP, domain name, account name or code in the repo; it will be public.
+- Claude never sends the coaches' note or any email. It drafts; Mr. Levine sends.
