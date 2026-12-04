@@ -301,7 +301,8 @@ async function waitingPage(request: Request, env: Env, name: string, id: string,
     return Response.json({ finished: !!done, step: row.step, label, next }, { headers: { "cache-control": "no-store" } });
   }
   if (done) return new Response(null, { status: 303, headers: { location: next } });
-  return html("Working on it", waitingBody(row, next), 200, { signedIn: true });
+  const firstDraft = row.request === FIRST_DRAFT;
+  return html(firstDraft ? "Making your site" : "Working on it", waitingBody(row, next, firstDraft), 200, { signedIn: true });
 }
 
 // Try again, when a saved change didn't go live.

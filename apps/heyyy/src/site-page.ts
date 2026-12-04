@@ -94,17 +94,24 @@ ${changes.map((change) => `<li>${escape(changeLine(change))} <span class="muted"
 
 // The waiting page (#162): what heyyy is doing now, checked every two seconds until the request finishes,
 // then on to the site page's banner. It keeps working if the tab closes: the request runs in the background.
-export function waitingBody(row: RequestRow, next: string): string {
+// A new site's first draft (#223) has no "You asked" (heyyy asked, not the owner) and no link back to a site that
+// isn't built yet.
+export function waitingBody(row: RequestRow, next: string, firstDraft = false): string {
   const label = STEP_LABELS[row.step as Exclude<Step, "finished">] ?? "Working on it";
   const json = `/sites/${escape(row.site_name)}/requests/${escape(row.id)}.json`;
-  return `<h1>Working on it</h1>
-<p class="muted">You asked: “${escape(row.request)}”</p>
+  const intro = firstDraft
+    ? `<h1>Making your site</h1>\n<p class="muted">heyyy is writing your first draft from your answers.</p>`
+    : `<h1>Working on it</h1>\n<p class="muted">You asked: “${escape(row.request)}”</p>`;
+  const after = firstDraft
+    ? `<p>This takes about a minute. Stay and watch it come together.</p>`
+    : `<p>This takes about a minute. You can close this page; heyyy keeps going, and your site page will show how it went.</p>
+<p><a href="${escape(next)}">Back to your site</a></p>`;
+  return `${intro}
 <ol class="steps" id="steps">
 ${STEPS.map((step) => stepItem(step, row.step)).join("\n")}
 </ol>
 <p class="visually-hidden" role="status" aria-live="polite" id="step">${escape(label)}…</p>
-<p>This takes about a minute. You can close this page; heyyy keeps going, and your site page will show how it went.</p>
-<p><a href="${escape(next)}">Back to your site</a></p>
+${after}
 <noscript><meta http-equiv="refresh" content="5"></noscript>
 <script>
 (async () => {

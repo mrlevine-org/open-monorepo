@@ -377,6 +377,23 @@ test("the waiting page shows the current step, and its JSON says when to move on
   assert.equal(done.finished, true);
 });
 
+test("a first draft's wait says heyyy is making the site, with no prompt the owner never typed and no link away", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const ownerRow = await owner.env.DB.prepare("SELECT owner_id FROM sites WHERE name = 'potato'").bind().first<{ owner_id: string }>();
+  const { startRequest } = await import("../src/requests.ts");
+  const id = await startRequest(owner.env.DB, "potato", ownerRow!.owner_id, FIRST_DRAFT);
+  const html = await (await owner.get(`/sites/potato/requests/${id}`)).text();
+  assert.match(html, /<title>Making your site/);
+  assert.match(html, /<h1>Making your site<\/h1>\n<p class="muted">heyyy is writing your first draft from your answers\.<\/p>/);
+  assert.match(html, /Stay and watch it come together\./);
+  assert.doesNotMatch(html, /You asked|Back to your site|close this page/);
+  // The current step's mark moves, except for people who asked for less motion.
+  assert.match(html, /\.steps \.now \.mark::after \{[^}]*animation: heyyy-spin/);
+  assert.match(html, /@media \(prefers-reduced-motion: reduce\) \{ \.steps \.now \.mark::after \{ animation: none;/);
+});
+
 test("a request page or its banner is only for the owner who asked", async () => {
   fakeBuilder();
   const owner = await signedIn(fakeArtifacts().artifacts);

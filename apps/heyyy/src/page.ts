@@ -73,6 +73,10 @@ const STYLE = `
   .steps li { display: flex; gap: 0.75rem; align-items: baseline; padding: 0.6rem 0; font-size: 1.2rem; }
   .steps .mark { width: 1.5rem; text-align: center; color: var(--coral); font-weight: 800; }
   .steps .now { font-weight: 700; }
+  .steps .now .mark { position: relative; color: transparent; }
+  .steps .now .mark::after { content: ""; position: absolute; left: 50%; top: 50%; width: 1.1rem; height: 1.1rem; margin: -0.55rem 0 0 -0.55rem; border: 3px solid var(--line); border-top-color: var(--coral); border-radius: 50%; box-sizing: border-box; animation: heyyy-spin 0.9s linear infinite; }
+  @keyframes heyyy-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .steps .now .mark::after { animation: none; border-color: var(--coral); } }
   .steps .next { color: var(--muted); }
   .steps .next .mark { color: var(--muted); }
   main.wide { max-width: 72rem; }
