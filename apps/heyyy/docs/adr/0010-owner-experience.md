@@ -2,6 +2,8 @@
 
 Request box with chips replaced in part by [0014](0014-click-quiz-everywhere.md) on 2026-12-03.
 
+Naming first replaced by [0016](0016-quiz-before-name.md) on 2026-12-03.
+
 Date: 2026-12-03. Decided by Mr. Levine.
 
 ## Decision
