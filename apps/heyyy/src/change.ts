@@ -170,7 +170,7 @@ export async function makeChange(
         }
         break;
       }
-      messages.push({ role: "tool", tool_call_id: call.id, content: await runTool(box, call.function.name, args, changed) });
+      messages.push({ role: "tool", tool_call_id: call.id, content: await tryTool(box, name, call.function.name, args, changed) });
     }
   }
   return { ok: false, name, kind: "error", reason: "heyyy couldn't finish this request. Try asking for a smaller change." };
@@ -220,6 +220,16 @@ async function verify(box: EditBox, name: string): Promise<{ kind: "pass" } | { 
     kind: "fix",
     feedback: `Not done: these pages fail WCAG 2.1 AA. Fix them, keeping as close to the request as you can, then call done again. If you had to do something different from what was asked, say so in done's summary.\n${listed}${more}`,
   };
+}
+
+// A tool that fails tells the AI in plain words, so it can carry on; the details go to the logs (#221).
+async function tryTool(box: EditBox, site: string, name: string, args: Record<string, unknown>, changed: Set<string>): Promise<string> {
+  try {
+    return await runTool(box, name, args, changed);
+  } catch (error) {
+    console.error("Tool failed", site, name, error);
+    return name === "list_files" ? "That folder doesn't exist yet." : "That didn't work. Try something else.";
+  }
 }
 
 async function runTool(box: EditBox, name: string, args: Record<string, unknown>, changed: Set<string>): Promise<string> {

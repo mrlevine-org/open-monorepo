@@ -128,6 +128,23 @@ test("a site with no brief yet still works", async () => {
   assert.doesNotMatch(JSON.stringify(seen[0]), /AGENTS\.md\):/);
 });
 
+test("a tool that fails tells the AI and the request carries on, instead of crashing", async () => {
+  const { repos } = fakeRepos();
+  const { box } = fakeBox();
+  // Like the Sandbox asked to list a folder that isn't there yet.
+  box.list = async () => {
+    throw new Error("ENOENT: no such directory");
+  };
+  const { brain, seen } = scripted(
+    { calls: [call("list_files", { dir: "content" })] },
+    { calls: [call("write_file", { path: "content/_index.md", contents: "Hi" })] },
+    { calls: [call("done", { summary: "Wrote the home page.", commit: "feat: write the home page" })] },
+  );
+  const result = await makeChange(repos, box, brain, "potato", "Write a home page");
+  assert.equal(result.ok, true);
+  assert.match(JSON.stringify(seen[1]), /That folder doesn't exist yet\./);
+});
+
 test("when the AI can't answer, it's a miss: nothing is committed or pushed", async () => {
   const { repos } = fakeRepos();
   const { box, ran, pushes } = fakeBox();
