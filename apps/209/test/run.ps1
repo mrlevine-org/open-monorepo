@@ -202,5 +202,41 @@ Test-Case 'a locked account is flagged in the reset plan, and the plan ID change
     Assert-Equal $plan.Id (New-ResetPlan -Students $students -Accounts $accounts).Id
 }
 
+# ---- Older accounts to login_id usernames (#260) ----
+function New-Older($Sam, $Display, $CanvasId, $Enabled = $true) {
+    $a = New-Tagged $Sam $Display $CanvasId '209: 1 AP CSP' @($g1.Name)
+    $a.Enabled = $Enabled; $a | Add-Member UserPrincipalName "$Sam@lab.example"; $a
+}
+Test-Case 'an older account is renamed to the login_id, a matching one is left alone' {
+    $older = @(
+        (New-Older 'BSample' 'Ben Sample' '2'),
+        (New-Older 'cplaceholder3' 'Cy Placeholder' '3')
+    )
+    $plan = New-UsernamePlan -Students $students -Accounts $older -Domain 'lab.example'
+    Assert-Equal @($plan.Targets).Count 1
+    Assert-Equal $plan.Targets[0].Account 'BSample'
+    Assert-Equal $plan.Targets[0].NewUsername 'bsample2'
+    Assert-Equal $plan.Targets[0].NewUpn 'bsample2@lab.example'
+}
+Test-Case 'students without an account and turned-off accounts are not renamed' {
+    $plan = New-UsernamePlan -Students $students -Accounts @(New-Older 'DTesterson' 'Di Testerson' '4' $false) -Domain 'lab.example'
+    Assert-Equal @($plan.Targets).Count 0
+    Assert-Equal @($plan.Skipped).Count 1
+}
+Test-Case 'a rename is skipped when the new username belongs to someone else' {
+    $older = @((New-Older 'BSample' 'Ben Sample' '2'), (New-Older 'bsample2' 'Somebody Else' '77'))
+    $plan = New-UsernamePlan -Students @($students | Where-Object CanvasId -eq 2) -Accounts $older -Domain 'lab.example'
+    Assert-Equal @($plan.Targets).Count 0
+    if (($plan.Skipped[0].Problem) -notmatch 'already used') { throw 'clash not reported' }
+    $outside = New-UsernamePlan -Students @($students | Where-Object CanvasId -eq 2) -Accounts @(New-Older 'BSample' 'Ben Sample' '2') -TakenUsernames @('bsample2') -Domain 'lab.example'
+    Assert-Equal @($outside.Targets).Count 0
+}
+Test-Case 'a long login_id is renamed to its first 20 characters' {
+    $long = @(Join-Students @(New-Row 'AP CSP - Mr. Levine' 'Mr. Levine - 1' 'Gus Longname' 'Longname, Gus' 'glongnamelongname1234' 7))
+    $plan = New-UsernamePlan -Students $long -Accounts @(New-Older 'GLongname' 'Gus Longname' '7') -Domain 'lab.example'
+    Assert-Equal $plan.Targets[0].NewUsername 'glongnamelongname123'
+    Assert-Equal $plan.Targets[0].NewUpn 'glongnamelongname1234@lab.example'
+}
+
 if ($script:failures) { Write-Host "`n$($script:failures) failed"; exit 1 }
 Write-Host "`nall passed"

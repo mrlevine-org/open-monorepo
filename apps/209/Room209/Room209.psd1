@@ -7,7 +7,8 @@
     PowerShellVersion = '5.1'
     FunctionsToExport = @('Import-209Config', 'Get-CanvasRoster', 'Get-LabAccounts', 'Join-Students', 'New-StatusReport', 'Show-LabStatus', 'Test-LabPcAccess', 'Get-AccessVerdict',
                           'New-StartingPassword', 'Get-PeriodGroup', 'New-AccountPlan', 'Format-Slips', 'Sync-LabAccounts',
-                          'Select-Students', 'New-ResetPlan', 'Reset-LabPasswords')
+                          'Select-Students', 'New-ResetPlan', 'Reset-LabPasswords',
+                          'New-UsernamePlan', 'Update-LabUsernames')
     CmdletsToExport   = @()
     VariablesToExport = @()
     AliasesToExport   = @()

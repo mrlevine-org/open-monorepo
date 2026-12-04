@@ -63,9 +63,9 @@ function Get-LabAccounts {
     Invoke-Command -ComputerName $Config.ComputerName -ArgumentList $Config.StudentsOU -ScriptBlock {
         param($ou)
         Get-ADUser -Filter * -SearchBase $ou -Properties DisplayName, Enabled, LockedOut, LastLogonDate, whenCreated, EmployeeID, Description, MemberOf |
-            Select-Object SamAccountName, Name, DisplayName, Enabled, LockedOut, LastLogonDate, whenCreated, EmployeeID, Description,
+            Select-Object SamAccountName, UserPrincipalName, Name, DisplayName, Enabled, LockedOut, LastLogonDate, whenCreated, EmployeeID, Description,
                 @{ n = 'Groups'; e = { @($_.MemberOf | ForEach-Object { ($_ -split ',')[0] -replace '^CN=', '' }) } }
-    } | Select-Object SamAccountName, Name, DisplayName, Enabled, LockedOut, LastLogonDate, whenCreated, EmployeeID, Description, Groups
+    } | Select-Object SamAccountName, UserPrincipalName, Name, DisplayName, Enabled, LockedOut, LastLogonDate, whenCreated, EmployeeID, Description, Groups
 }
 
 function ConvertTo-MatchKey([string]$Text) { ($Text -replace '[^A-Za-z0-9]', '').ToLower() }
@@ -592,17 +592,17 @@ function Reset-LabPasswords {
     $scope = (@(if ($Period) { "period '$Period'" }; if ($Student) { "student '$Student'" }) -join ' and ')
     if (-not $picked.Count) { Write-Host "No students on your rosters match $scope."; return }
     $plan = New-ResetPlan -Students $picked -Accounts @(Get-LabAccounts $config)
-    $args = (@(if ($Period) { "-Period '$Period'" }; if ($Student) { "-Student '$Student'" }) -join ' ')
+    $argText = (@(if ($Period) { "-Period '$Period'" }; if ($Student) { "-Student '$Student'" }) -join ' ')
 
     if (-not $Apply) {
         Show-ResetPlan $plan $scope
-        if (@($plan.Targets).Count) { Write-Host "To run exactly this plan: Reset-LabPasswords $args -Apply $($plan.Id)" }
+        if (@($plan.Targets).Count) { Write-Host "To run exactly this plan: Reset-LabPasswords $argText -Apply $($plan.Id)" }
         return $plan
     }
     if ($Apply -ne $plan.Id) {
         Write-Warning "Plan $Apply no longer matches the roster or the accounts, so nothing was changed. Here is the new preview."
         Show-ResetPlan $plan $scope
-        if (@($plan.Targets).Count) { Write-Host "To run this new plan: Reset-LabPasswords $args -Apply $($plan.Id)" }
+        if (@($plan.Targets).Count) { Write-Host "To run this new plan: Reset-LabPasswords $argText -Apply $($plan.Id)" }
         return
     }
 
@@ -650,6 +650,152 @@ function Reset-LabPasswords {
     $results
 }
 
+# ---- Older accounts to login_id usernames (#260) ---------------------------------------------------------------
+
+# The username a student should have under ADR 0002: the Canvas login_id, lowercased, cut to Windows' 20 characters.
+function Get-ExpectedUsername([string]$LoginId) {
+    $id = $LoginId.ToLower()
+    $id.Substring(0, [Math]::Min(20, $id.Length))
+}
+
+# Which existing accounts don't have their student's login_id username yet, and what they'd be renamed to.
+function New-UsernamePlan {
+    param(
+        [Parameter(Mandatory)][object[]]$Students,
+        [object[]]$Accounts = @(),
+        [string[]]$TakenUsernames = @(),
+        [Parameter(Mandatory)][string]$Domain
+    )
+    $index = New-AccountIndex $Accounts
+    $taken = @{}; foreach ($name in $TakenUsernames) { $taken[$name.ToLower()] = $true }
+    $targets = @(); $skipped = @(); $claimed = @{}
+    foreach ($student in ($Students | Sort-Object Name)) {
+        $hits = @(Find-LabAccount $student $index)
+        if (-not $hits.Count) { continue }    # no account yet: Sync-LabAccounts creates it with the right name
+        $account = $hits[0]
+        if ($claimed[$account.SamAccountName]) { continue }
+        $claimed[$account.SamAccountName] = $true
+        $loginId = ([string]$student.LoginId).ToLower()
+        if ($loginId -notmatch '^[a-z0-9._-]+$') { $skipped += [pscustomobject]@{ Student = $student.Name; Problem = 'Canvas login_id is missing or has characters a username cannot have' }; continue }
+        $expected = Get-ExpectedUsername $loginId
+        $upn = "$loginId@$Domain"
+        if ($account.SamAccountName -ceq $expected -and [string](Get-Prop $account 'UserPrincipalName') -eq $upn) { continue }
+        if (-not $account.Enabled) { $skipped += [pscustomobject]@{ Student = $student.Name; Problem = "Account $($account.SamAccountName) is turned off. Left as is." }; continue }
+        $holder = $index.ByUsername[(ConvertTo-MatchKey $expected)]
+        if (($holder -and $holder.SamAccountName -ne $account.SamAccountName) -or $taken[$expected]) {
+            $skipped += [pscustomobject]@{ Student = $student.Name; Problem = "Username $expected is already used by another account" }
+            continue
+        }
+        $last = Get-Prop $account 'LastLogonDate'
+        $targets += [pscustomobject]@{
+            Account = $account.SamAccountName; NewUsername = $expected; NewUpn = $upn
+            Student = $student.Name; Periods = $student.Periods
+            LastSignIn = if ($last) { ([datetime]$last).ToString('yyyy-MM-dd') } else { 'never' }
+        }
+    }
+    $canonical = @(
+        $targets | ForEach-Object { "U|$($_.Account)|$($_.NewUsername)|$($_.NewUpn)" }
+        $skipped | ForEach-Object { "S|$($_.Student)|$($_.Problem)" }
+    ) -join "`n"
+    [pscustomobject]@{ Id = Get-PlanId $canonical; Targets = $targets; Skipped = $skipped }
+}
+
+function Show-UsernamePlan {
+    param([Parameter(Mandatory)]$Plan, [string]$Scope)
+    Write-Host "PREVIEW of moving older accounts to login_id usernames$Scope. Nothing has changed yet. Plan $($Plan.Id)."
+    Write-Host ''
+    Write-Host "Rename $(@($Plan.Targets).Count) accounts and give each a new unique starting password (changed at first sign-in). Same account: files, groups and Canvas ID stay."
+    if (@($Plan.Targets).Count) { ($Plan.Targets | Select-Object Student, @{ n = 'Old username'; e = { $_.Account } }, @{ n = 'New username'; e = { $_.NewUsername } }, @{ n = 'Last sign-in (AD, can lag ~14 days)'; e = { $_.LastSignIn } } | Format-Table -AutoSize | Out-String -Width 220) | Write-Host }
+    Write-Host "Skip $(@($Plan.Skipped).Count) students:"
+    if (@($Plan.Skipped).Count) { ($Plan.Skipped | Format-Table -AutoSize -Wrap | Out-String -Width 220) | Write-Host }
+    Write-Host 'Anyone signed in right now stays signed in; the new username and password apply the next time they sign in.'
+}
+
+function Update-LabUsernames {
+    <#
+    .SYNOPSIS
+    Moves older student accounts (made before 209) to the Canvas login_id username, with a new starting password on a slip.
+    .DESCRIPTION
+    Without -Apply it only shows a preview and a plan ID. With -Apply <plan ID> it rebuilds the plan from fresh data and runs
+    it only if it is exactly the plan you previewed. It renames the account (same account, so files and groups stay), sets a
+    new unique starting password that must be changed at first sign-in, and writes slips and a log to the report folder.
+    .EXAMPLE
+    Update-LabUsernames
+    .EXAMPLE
+    Update-LabUsernames -Apply 1A2B3C4D
+    #>
+    param([string]$Period, [string]$Student, [string]$Apply, [string]$ConfigPath)
+    $config = if ($ConfigPath) { Import-209Config $ConfigPath } else { Import-209Config }
+    $students = @(Join-Students (Get-CanvasRoster $config))
+    if ($Period -or $Student) { $students = @(Select-Students -Students $students -Period $Period -Student $Student) }
+    $accounts = @(Get-LabAccounts $config)
+    $candidates = @($students | Where-Object { $_.LoginId } | ForEach-Object { Get-ExpectedUsername $_.LoginId })
+    $plan = New-UsernamePlan -Students $students -Accounts $accounts -TakenUsernames (Get-TakenUsernames $config $candidates) -Domain (Get-DomainFromOU $config.StudentsOU)
+    $scope = (@(if ($Period) { " for period '$Period'" }; if ($Student) { " for student '$Student'" }) -join '')
+    $argText = (@(if ($Period) { "-Period '$Period'" }; if ($Student) { "-Student '$Student'" }) -join ' ')
+    $command = ("Update-LabUsernames $argText".Trim())
+
+    if (-not $Apply) {
+        Show-UsernamePlan $plan $scope
+        if (@($plan.Targets).Count) { Write-Host "To run exactly this plan: $command -Apply $($plan.Id)" } else { Write-Host 'Nothing to do.' }
+        return $plan
+    }
+    if ($Apply -ne $plan.Id) {
+        Write-Warning "Plan $Apply no longer matches the roster or the accounts, so nothing was changed. Here is the new preview."
+        Show-UsernamePlan $plan $scope
+        if (@($plan.Targets).Count) { Write-Host "To run this new plan: $command -Apply $($plan.Id)" }
+        return
+    }
+
+    $passwords = @{}
+    $moves = @($plan.Targets | ForEach-Object {
+        $passwords[$_.Account] = New-StartingPassword
+        $_ | Select-Object *, @{ n = 'Password'; e = { $passwords[$_.Account] } }
+    })
+    $results = @(Invoke-Command -ComputerName $config.ComputerName -ArgumentList $config.StudentsOU, $moves -ScriptBlock {
+        param($ou, $moves)
+        $ErrorActionPreference = 'Stop'
+        foreach ($m in $moves) {
+            $renamed = $false
+            try {
+                $user = Get-ADUser -Identity $m.Account
+                if ($user.DistinguishedName -notlike "*,$ou") { throw "$($m.Account) is not in the Students OU; not changed." }
+                Set-ADUser -Identity $user -SamAccountName $m.NewUsername -UserPrincipalName $m.NewUpn
+                $renamed = $true
+                Set-ADAccountPassword -Identity $user -Reset -NewPassword (ConvertTo-SecureString $m.Password -AsPlainText -Force)
+                Set-ADUser -Identity $user -ChangePasswordAtLogon $true
+                Unlock-ADAccount -Identity $user
+                [pscustomobject]@{ Kind = 'rename'; Target = "$($m.Account) -> $($m.NewUsername)"; Ok = $true; Message = '' }
+            } catch {
+                $note = if ($renamed) { "Renamed to $($m.NewUsername), but the password was NOT reset (old password still works): " } else { 'Not renamed: ' }
+                [pscustomobject]@{ Kind = 'rename'; Target = "$($m.Account) -> $($m.NewUsername)"; Ok = $false; Message = $note + $_.Exception.Message }
+            }
+        }
+    } | Select-Object Kind, Target, Ok, Message)
+
+    $stamp = Get-Date -Format 'yyyy-MM-dd-HHmm'
+    $logFolder = Join-Path $config.ReportFolder 'log'
+    $slipFolder = Join-Path $config.ReportFolder 'slips'
+    New-Item -ItemType Directory -Force $logFolder, $slipFolder | Out-Null
+    $logFile = Join-Path $logFolder "$stamp-usernames.csv"
+    $results | Export-Csv $logFile -NoTypeInformation -Encoding UTF8
+
+    $done = @{}; $results | Where-Object Ok | ForEach-Object { $done[($_.Target -split ' -> ')[0]] = $true }
+    $slipRows = @($moves | Where-Object { $done[$_.Account] } | ForEach-Object {
+        [pscustomobject]@{ DisplayName = $_.Student; Periods = $_.Periods; Username = $_.NewUsername; Password = $_.Password }
+    })
+    if ($slipRows.Count) {
+        $slipFile = Join-Path $slipFolder "$stamp-slips-new-usernames.html"
+        Format-Slips -Rows $slipRows -Title "New username slips $stamp" | Set-Content $slipFile -Encoding UTF8
+    }
+    $failed = @($results | Where-Object { -not $_.Ok })
+    Write-Host "Done. Moved $($slipRows.Count) accounts to login_id usernames. Failed: $($failed.Count)."
+    if ($failed.Count) { ($failed | Format-Table -AutoSize -Wrap | Out-String -Width 220) | Write-Host }
+    if ($slipRows.Count) { Write-Host "Slips: $slipFile  (holds passwords: print, hand out, then delete it)" }
+    Write-Host "Log: $logFile"
+    $results
+}
+
 function Test-TcpPort([string]$Computer, [int]$Port, [int]$TimeoutMs = 800) {
     $client = New-Object Net.Sockets.TcpClient
     try {
@@ -691,4 +837,4 @@ function Test-LabPcAccess {
 
 Export-ModuleMember -Function Import-209Config, Get-CanvasRoster, Get-LabAccounts, Join-Students, New-StatusReport, Show-LabStatus,
     Test-LabPcAccess, Get-AccessVerdict, New-StartingPassword, Get-PeriodGroup, New-AccountPlan, Format-Slips, Sync-LabAccounts,
-    Select-Students, New-ResetPlan, Reset-LabPasswords
+    Select-Students, New-ResetPlan, Reset-LabPasswords, New-UsernamePlan, Update-LabUsernames
