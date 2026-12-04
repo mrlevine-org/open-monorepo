@@ -15,7 +15,7 @@ export function themeResponse(url: URL): Response {
 <head>
 <meta charset="utf-8">
 <meta name="go-import" content="${THEME_MODULE} git ${THEME_REPO}">
-<meta name="go-source" content="${THEME_MODULE} ${THEME_REPO} ${THEME_REPO}/tree/master{/dir} ${THEME_REPO}/blob/master{/dir}/{file}#L{line}">
+<meta name="go-source" content="${THEME_MODULE} ${THEME_REPO} ${THEME_REPO}/tree/main{/dir} ${THEME_REPO}/blob/main{/dir}/{file}#L{line}">
 <title>heyyy's theme</title>
 </head>
 <body><p><a href="${THEME_REPO}">heyyy's theme</a></p></body>
