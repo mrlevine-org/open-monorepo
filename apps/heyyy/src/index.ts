@@ -21,6 +21,7 @@ import { makeChange, MAX_REQUEST, type Brain, type EditBox } from "./change.ts";
 import { answerFrom, clickQuiz } from "./click-quiz.ts";
 import { changeLine, changesOfRequest, claimUndo, recentChanges, recordChange, releaseUndo } from "./history.ts";
 import { undoChange } from "./undo.ts";
+import { capFor, capReached, leftLine, requestsLeft } from "./caps.ts";
 import { ideasFor, saveIdeas } from "./ideas.ts";
 import { nextUpNext, saveUpNext, upNextFor, withUpNext } from "./up-next.ts";
 import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
@@ -217,7 +218,7 @@ async function showSite(request: Request, env: Env, name: string, requestId: str
   const cookieFlash = readFlash(request);
   const flash = cookieFlash ?? (requestId ? await requestFlash(env, owner, name, requestId) : null);
   const running = await runningRequest(env.DB, name);
-  const ask = running ? busyBlock(running) : await requestBlock(env, site);
+  const ask = running ? busyBlock(running) : await requestBlock(env, site, await requestsLeft(env.DB, owner), capFor(owner));
   return html(site.title, sitePage(site, flash, sites.length, await recentChanges(env.DB, name), ask), 200, {
     signedIn: true,
     wide: true,
@@ -227,7 +228,9 @@ async function showSite(request: Request, env: Env, name: string, requestId: str
 
 // The request area (#171, ADR 0014): the site's next ideas as a click quiz, and Other
 // for any request.
-async function requestBlock(env: Env, site: { name: string; title: string }): Promise<string> {
+async function requestBlock(env: Env, site: { name: string; title: string }, left: number, cap: number): Promise<string> {
+  // At the cap the quiz gives way to when it comes back (#132).
+  if (left === 0) return `<h2>That's all for today</h2>\n<p>${escape(capReached(cap))}</p>`;
   return clickQuiz({
     action: `/sites/${site.name}/change`,
     question: `What's next for ${site.title}?`,
@@ -235,7 +238,7 @@ async function requestBlock(env: Env, site: { name: string; title: string }): Pr
     otherLabel: "Other",
     otherPlaceholder: "Type any change",
     maxOther: MAX_REQUEST,
-  });
+  }) + `\n<p class="muted">${leftLine(left)}</p>`;
 }
 
 // The banner for a finished request of this owner's, on this site; nothing for anyone else's.
@@ -260,6 +263,7 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   // One request at a time per site (#227): a second one goes to the running one's waiting page.
   const running = await runningRequest(env.DB, name);
   if (running) return new Response(null, { status: 303, headers: { location: `/sites/${name}/requests/${running.id}` } });
+  if ((await requestsLeft(env.DB, owner)) === 0) return backToSite(name, { kind: "error", text: capReached(capFor(owner)) });
   return startInBackground(env, name, owner.id, asked);
 }
 

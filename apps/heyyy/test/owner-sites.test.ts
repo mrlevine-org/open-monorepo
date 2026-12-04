@@ -1009,6 +1009,33 @@ test("a request that made several changes offers an Undo for each, named", async
   assert.match(html, /<button type="submit" class="quiet">Undo “Make the colors warmer”<\/button>/);
 });
 
+test("the site page says how many requests are left today, and a request uses one", async () => {
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  fakeBuilder();
+  await owner.create("Potato");
+  assert.match(await (await owner.get("/sites/potato")).text(), /<p class="muted">50 requests left today\.<\/p>/);
+  fakeChanger([{ calls: [callOf("write_file", { path: "content/_index.md", contents: "Hi" })] }, { calls: [callOf("done", { summary: "Said hi." })] }]);
+  await owner.follow(await owner.ask("potato", "Say hi"));
+  assert.match(await (await owner.get("/sites/potato")).text(), /49 requests left today\./);
+});
+
+test("at the cap the quiz gives way to when requests come back, and nothing runs", async () => {
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  fakeBuilder();
+  await owner.create("Potato");
+  const ownerRow = await owner.env.DB.prepare("SELECT owner_id FROM sites WHERE name = 'potato'").bind().first<{ owner_id: string }>();
+  for (let i = 0; i < 50; i++) {
+    await owner.env.DB.prepare("INSERT INTO requests (id, site_name, owner_id, request, step, outcome, created_at) VALUES (?, 'potato', ?, 'x', 'finished', 'miss', ?)").bind(crypto.randomUUID(), ownerRow!.owner_id, Date.now()).run();
+  }
+  const page = await (await owner.get("/sites/potato")).text();
+  assert.match(page, /<h2>That's all for today<\/h2>\n<p>You&#39;ve used all 50 of today&#39;s requests\. They come back at midnight\.<\/p>/);
+  assert.doesNotMatch(page, /class="quiz"/);
+  const before = (await owner.env.DB.prepare("SELECT COUNT(*) AS n FROM requests").bind().first<{ n: number }>())!.n;
+  const refused = await (await owner.follow(await owner.ask("potato", "One more"))).text();
+  assert.match(refused, /You&#39;ve used all 50 of today&#39;s requests\./);
+  assert.equal((await owner.env.DB.prepare("SELECT COUNT(*) AS n FROM requests").bind().first<{ n: number }>())!.n, before);
+});
+
 test("the waiting page says which part is running", async () => {
   fakeBuilder();
   const owner = await signedIn(fakeArtifacts().artifacts);
