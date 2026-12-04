@@ -7,21 +7,52 @@ export interface ChangeRecord {
   created_at: number;
 }
 
+// A change with the id Undo needs.
+export interface ChangeRef extends ChangeRecord {
+  id: number;
+  commit_sha: string;
+}
+
 export const RECENT = 5;
 
-export async function recordChange(db: Database, site: string, request: string, summary: string, commit: string, subject: string, now = Date.now()): Promise<void> {
+export async function recordChange(db: Database, site: string, request: string, summary: string, commit: string, subject: string, now = Date.now(), requestId: string | null = null): Promise<void> {
   await db
-    .prepare("INSERT INTO changes (site_name, request, summary, commit_sha, subject, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(site, request, summary, commit, subject, now)
+    .prepare("INSERT INTO changes (site_name, request, summary, commit_sha, subject, created_at, request_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(site, request, summary, commit, subject, now, requestId)
     .run();
 }
 
 export async function recentChanges(db: Database, site: string, limit = RECENT): Promise<ChangeRecord[]> {
   const { results } = await db
-    .prepare("SELECT summary, subject, created_at FROM changes WHERE site_name = ? ORDER BY created_at DESC, id DESC LIMIT ?")
+    .prepare("SELECT summary, subject, created_at FROM changes WHERE site_name = ? AND undone_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ?")
     .bind(site, limit)
     .all<ChangeRecord>();
   return results;
+}
+
+// The changes a request made that can still be undone, in the order they were made (#133).
+export async function changesOfRequest(db: Database, site: string, requestId: string): Promise<ChangeRef[]> {
+  const { results } = await db
+    .prepare("SELECT id, summary, subject, commit_sha, created_at FROM changes WHERE site_name = ? AND request_id = ? AND undone_at IS NULL ORDER BY id")
+    .bind(site, requestId)
+    .all<ChangeRef>();
+  return results;
+}
+
+// Takes a change for undoing, once: false when it isn't this site's, or someone already undid it. `releaseUndo`
+// gives it back when the undo didn't work.
+export async function claimUndo(db: Database, site: string, id: number, now = Date.now()): Promise<ChangeRef | null> {
+  const change = await db
+    .prepare("SELECT id, summary, subject, commit_sha, created_at FROM changes WHERE id = ? AND site_name = ? AND undone_at IS NULL")
+    .bind(id, site)
+    .first<ChangeRef>();
+  if (!change) return null;
+  const { meta } = await db.prepare("UPDATE changes SET undone_at = ? WHERE id = ? AND undone_at IS NULL").bind(now, id).run();
+  return meta.changes === 1 ? change : null;
+}
+
+export async function releaseUndo(db: Database, id: number): Promise<void> {
+  await db.prepare("UPDATE changes SET undone_at = NULL WHERE id = ?").bind(id).run();
 }
 
 // How a change reads on the site page (ADR 0015): its commit line without the type, "Add an About page".

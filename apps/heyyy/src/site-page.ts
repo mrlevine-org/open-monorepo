@@ -9,10 +9,13 @@ import { escape } from "./page.ts";
 
 // How the last request went, shown once on the site page after a redirect.
 export type Flash =
-  | { kind: "done"; text: string }
+  | { kind: "done"; text: string; undo?: UndoOffer[] }
   | { kind: "miss"; text: string }
   | { kind: "error"; text: string }
-  | { kind: "notlive"; text: string };
+  | { kind: "notlive"; text: string; undo?: UndoOffer[] };
+
+// A change the banner offers to undo (#133).
+export type UndoOffer = ChangeRecord & { id: number };
 
 const FLASH_COOKIE = "heyyy_flash";
 const KINDS = new Set(["done", "miss", "error", "notlive"]);
@@ -68,20 +71,34 @@ function bannerLines(text: string): { lead: string; more: string } {
   return { lead: escape(first), more };
 }
 
+// One Undo button for a change; with several changes each says which one it undoes.
+function undoButtons(site: Site, undo: UndoOffer[] | undefined): string {
+  if (!undo?.length) return "";
+  return undo
+    .map((change) => {
+      const line = escape(changeLine(change));
+      const label = undo.length === 1 ? `Undo<span class="visually-hidden"> “${line}”</span>` : `Undo “${line}”`;
+      return `<form method="post" action="/sites/${escape(site.name)}/changes/${change.id}/undo"><button type="submit" class="quiet">${label}</button></form>`;
+    })
+    .join("\n");
+}
+
 function banner(site: Site, flash: Flash | null): string {
   if (!flash) return "";
   const { lead, more } = bannerLines(flash.text);
   const live = `<a href="${siteUrl(site.name)}" target="_blank" rel="noopener">See it live<span class="visually-hidden"> (opens in a new tab)</span></a>`;
   switch (flash.kind) {
     case "done":
-      return `<div class="banner" role="status"><p><strong>Done!</strong> ${lead}</p>${more}<p>${live}</p></div>`;
+      return `<div class="banner" role="status"><p><strong>Done!</strong> ${lead}</p>${more}<p>${live}</p>
+${undoButtons(site, flash.undo)}</div>`;
     case "miss":
       return `<div class="banner" role="alert"><p><strong>heyyy can't do that yet.</strong> ${lead}</p>${more}<p>Nothing on your site changed.</p></div>`;
     case "error":
       return `<div class="banner" role="alert"><p><strong>That didn't work.</strong> ${lead}</p>${more}</div>`;
     case "notlive":
       return `<div class="banner" role="alert"><p><strong>Your change is saved, but it isn't live yet.</strong> ${lead}</p>${more}
-<form method="post" action="/sites/${escape(site.name)}/publish"><button type="submit">Try again</button></form></div>`;
+<form method="post" action="/sites/${escape(site.name)}/publish"><button type="submit">Try again</button></form>
+${undoButtons(site, flash.undo)}</div>`;
   }
 }
 

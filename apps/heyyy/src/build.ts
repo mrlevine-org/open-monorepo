@@ -12,7 +12,8 @@ export interface SiteRepos {
 
 // What a build does in its container. The real one is `sandboxBox`; tests use a fake.
 export interface BuildBox {
-  clone(remote: string, password: string, dir: string): Promise<void>;
+  // `full` clones the whole history, which undo needs; everything else only needs the latest files.
+  clone(remote: string, password: string, dir: string, full?: boolean): Promise<void>;
   run(argv: [string, ...string[]], cwd: string): Promise<{ exitCode: number; stdout: string; stderr: string }>;
   list(dir: string): Promise<BuiltFile[]>;
   read(path: string): Promise<{ body: ReadableStream<Uint8Array>; size: number }>;

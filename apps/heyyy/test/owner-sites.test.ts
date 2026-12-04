@@ -916,6 +916,99 @@ test("parts past the first three wait in Up next, first among the options, and l
   assert.match(after, /value="Add a map"/);
 });
 
+// Undo (#133, ADR 0013).
+function undoBox(options: { revert?: number } = {}) {
+  const ran: string[] = [];
+  const pushes: string[] = [];
+  builder.editor = (): EditBox => ({
+    clone: async () => {},
+    run: async (argv) => {
+      ran.push(argv.join(" "));
+      if (argv.includes("revert") && argv.includes("--no-commit")) return { exitCode: options.revert ?? 0, stdout: "", stderr: "conflict" };
+      if (argv.includes("diff")) return { exitCode: 1, stdout: "", stderr: "" };
+      return { exitCode: 0, stdout: argv.includes("rev-parse") ? "abc1234def\n" : "", stderr: "" };
+    },
+    list: async () => [],
+    read: async () => streamOf(""),
+    write: async () => {},
+    push: async (remote) => void pushes.push(remote),
+  });
+  return { ran, pushes };
+}
+
+async function madeChange(owner: Awaited<ReturnType<typeof signedIn>>) {
+  fakeBuilder();
+  await owner.create("Potato");
+  fakeChanger([
+    { calls: [callOf("write_file", { path: "content/about.md", contents: "# About\n" })] },
+    { calls: [callOf("done", { summary: "Added an About page.", commit: "feat: add an about page" })] },
+  ]);
+  return (await owner.follow(await owner.ask("potato", "Add an About page"))).text();
+}
+
+test("a Done banner has an Undo button that reverts the change, rebuilds, and drops it from Recent changes", async () => {
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  const html = await madeChange(owner);
+  const id = (await owner.env.DB.prepare("SELECT id FROM changes").bind().first<{ id: number }>())!.id;
+  assert.match(html, new RegExp(`<form method="post" action="/sites/potato/changes/${id}/undo"><button type="submit" class="quiet">Undo<span class="visually-hidden"> “Add an about page”</span></button></form>`));
+  const { ran, pushes } = undoBox();
+  const builds = fakeBuilder().builds;
+  const after = await (await owner.follow(await owner.post(`/sites/potato/changes/${id}/undo`, {}, owner.cookie))).text();
+  assert.match(after, /<strong>Done!<\/strong> Undid “Add an about page”\./);
+  assert.ok(ran.some((line) => line.endsWith("revert --no-commit abc1234def")));
+  assert.ok(ran.some((line) => line.includes("commit --quiet -m revert: add an about page")));
+  assert.equal(pushes.length, 1);
+  assert.equal(builds.length, 1);
+  assert.doesNotMatch(after, /Recent changes/);
+  // Undoing it again does nothing.
+  const twice = await (await owner.follow(await owner.post(`/sites/potato/changes/${id}/undo`, {}, owner.cookie))).text();
+  assert.match(twice, /That change is already undone\./);
+  assert.equal(pushes.length, 1);
+});
+
+test("an undo that conflicts says so, saves nothing, and leaves the change listed", async () => {
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await madeChange(owner);
+  const id = (await owner.env.DB.prepare("SELECT id FROM changes").bind().first<{ id: number }>())!.id;
+  const { pushes } = undoBox({ revert: 1 });
+  const html = await (await owner.follow(await owner.post(`/sites/potato/changes/${id}/undo`, {}, owner.cookie))).text();
+  assert.match(html, /heyyy can&#39;t undo “Add an about page” by itself, because later changes build on it\./);
+  assert.equal(pushes.length, 0);
+  assert.match(html, /Recent changes/);
+});
+
+test("undo is refused while a request runs, and for a change on someone else's site", async () => {
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await madeChange(owner);
+  const id = (await owner.env.DB.prepare("SELECT id FROM changes").bind().first<{ id: number }>())!.id;
+  const { pushes } = undoBox();
+  const ownerRow = await owner.env.DB.prepare("SELECT owner_id FROM sites WHERE name = 'potato'").bind().first<{ owner_id: string }>();
+  await owner.env.DB.prepare("INSERT INTO sites (name, owner_id, title, created_at) VALUES ('other', ?, 'Other', 0)").bind(ownerRow!.owner_id).run();
+  const wrongSite = await (await owner.follow(await owner.post(`/sites/other/changes/${id}/undo`, {}, owner.cookie))).text();
+  assert.match(wrongSite, /That change is already undone\./);
+  const { startRequest } = await import("../src/requests.ts");
+  await startRequest(owner.env.DB, "potato", ownerRow!.owner_id, "Something");
+  const busy = await (await owner.follow(await owner.post(`/sites/potato/changes/${id}/undo`, {}, owner.cookie))).text();
+  assert.match(busy, /heyyy is working on a request for this site/);
+  assert.equal(pushes.length, 0);
+});
+
+test("a request that made several changes offers an Undo for each, named", async () => {
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  fakeBuilder();
+  await owner.create("Potato");
+  builder.splitBrain = () => ({ parts: async () => ["Add an About page", "Make the colors warmer"] });
+  fakeChanger([
+    { calls: [callOf("write_file", { path: "content/about.md", contents: "# About\n" })] },
+    { calls: [callOf("done", { summary: "Added an About page.", commit: "feat: add an about page" })] },
+    { calls: [callOf("write_file", { path: "assets/css/extended/colors.css", contents: "body{}\n" })] },
+    { calls: [callOf("done", { summary: "Made the colors warmer.", commit: "style: make the colors warmer" })] },
+  ]);
+  const html = await (await owner.follow(await owner.ask("potato", "Add an About page and make the colors warmer"))).text();
+  assert.match(html, /<button type="submit" class="quiet">Undo “Add an about page”<\/button>/);
+  assert.match(html, /<button type="submit" class="quiet">Undo “Make the colors warmer”<\/button>/);
+});
+
 test("the waiting page says which part is running", async () => {
   fakeBuilder();
   const owner = await signedIn(fakeArtifacts().artifacts);

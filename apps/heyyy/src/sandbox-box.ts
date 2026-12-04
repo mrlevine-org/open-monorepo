@@ -16,10 +16,10 @@ export function sandboxBox(namespace: DurableObjectNamespace<Sandbox>, name: str
   return {
     // The read token (2 minutes, this repo only) goes to this one git process as an HTTP header,
     // never into the command line, .git/config, or the environment Hugo runs in.
-    async clone(remote, password, dir) {
+    async clone(remote, password, dir, full = false) {
       const header = `Authorization: Basic ${btoa(`x:${password}`)}`;
       const env = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.extraHeader", GIT_CONFIG_VALUE_0: header, GIT_TERMINAL_PROMPT: "0" };
-      const result = await run(["git", "clone", "--depth", "1", "--quiet", remote, dir], "/workspace", env);
+      const result = await run(["git", "clone", ...(full ? [] : ["--depth", "1"]), "--quiet", remote, dir], "/workspace", env);
       if (result.exitCode !== 0) throw new Error(`git clone exited ${result.exitCode}: ${result.stderr.trim()}`);
     },
     // Same header trick as the clone, with a write token for one push.

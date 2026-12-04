@@ -19,7 +19,8 @@ import { buildSite, type BuildBox, type BuildResult, type SiteRepos } from "./bu
 import { checkSite } from "./check.ts";
 import { makeChange, MAX_REQUEST, type Brain, type EditBox } from "./change.ts";
 import { answerFrom, clickQuiz } from "./click-quiz.ts";
-import { recentChanges, recordChange } from "./history.ts";
+import { changeLine, changesOfRequest, claimUndo, recentChanges, recordChange, releaseUndo } from "./history.ts";
+import { undoChange } from "./undo.ts";
 import { ideasFor, saveIdeas } from "./ideas.ts";
 import { nextUpNext, saveUpNext, upNextFor, withUpNext } from "./up-next.ts";
 import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
@@ -62,6 +63,7 @@ export interface Env {
 const SITE_PATH = /^\/sites\/([a-z0-9-]+)$/;
 const CHANGE_PATH = /^\/sites\/([a-z0-9-]+)\/change$/;
 const PUBLISH_PATH = /^\/sites\/([a-z0-9-]+)\/publish$/;
+const UNDO_PATH = /^\/sites\/([a-z0-9-]+)\/changes\/(\d+)\/undo$/;
 const REQUEST_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})(\.json)?$/;
 
 export default {
@@ -81,6 +83,8 @@ export default {
       if (change) return changeSite(request, env, change[1]);
       const publish = PUBLISH_PATH.exec(url.pathname);
       if (publish) return republish(request, env, publish[1]);
+      const undo = UNDO_PATH.exec(url.pathname);
+      if (undo) return undoSite(request, env, undo[1], Number(undo[2]));
       switch (url.pathname) {
         case "/new":
           return answerNewSite(request, env);
@@ -239,7 +243,10 @@ async function requestFlash(env: Env, owner: Owner, name: string, id: string): P
   const row = await getRequest(env.DB, id);
   if (!row || row.site_name !== name || row.owner_id !== owner.id) return null;
   const done = result(row);
-  return done ? { kind: done.outcome, text: done.message } : null;
+  if (!done) return null;
+  // A change that went in can be undone from its banner (#133, ADR 0013).
+  if (done.outcome === "done" || done.outcome === "notlive") return { kind: done.outcome, text: done.message, undo: await changesOfRequest(env.DB, name, id) };
+  return { kind: done.outcome, text: done.message };
 }
 
 // Starts one request for an owner's site and opens its waiting page (#130, #162).
@@ -307,7 +314,7 @@ export async function runRequest(env: Env, id: string): Promise<void> {
       console.log("Change committed", name, result.commit, result.files.join(", "));
       // The change is in the repo now, so it's history even if it doesn't go live this time.
       try {
-        await recordChange(env.DB, name, parts[i], result.summary, result.commit, result.subject);
+        await recordChange(env.DB, name, parts[i], result.summary, result.commit, result.subject, Date.now(), id);
       } catch (error) {
         console.error("Couldn't record change", name, error);
       }
@@ -384,6 +391,37 @@ async function republish(request: Request, env: Env, name: string): Promise<Resp
   if (!(await ownsSite(env.DB, owner, name))) return notFound();
   const live = await publish(env, name);
   return backToSite(name, live ? { kind: "done", text: "Your site is up to date." } : { kind: "notlive", text: "heyyy still couldn't put it online. Please try again in a few minutes." });
+}
+
+// Undoes one change an owner's banner offered (#133): a new commit that reverts it, then the site is rebuilt.
+async function undoSite(request: Request, env: Env, name: string, id: number): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (!owner) return toHome();
+  if (!(await ownsSite(env.DB, owner, name))) return notFound();
+  // A site works on one thing at a time (#227): the Sandbox folder is shared.
+  if (await runningRequest(env.DB, name)) return backToSite(name, { kind: "error", text: "heyyy is working on a request for this site. Try the undo again in a minute." });
+  const change = await claimUndo(env.DB, name, id);
+  if (!change) return backToSite(name, { kind: "error", text: "That change is already undone." });
+  const line = changeLine(change);
+  let outcome: Awaited<ReturnType<typeof undoChange>>;
+  try {
+    outcome = await undoChange(env.ARTIFACTS, builder.editor(env, name), name, change.commit_sha, line);
+  } catch (error) {
+    console.error("Undo crashed", name, id, error);
+    outcome = { ok: false, kind: "error" };
+  }
+  if (!outcome.ok) {
+    await releaseUndo(env.DB, id);
+    return backToSite(name, {
+      kind: "error",
+      text:
+        outcome.kind === "conflict"
+          ? `heyyy can't undo “${line}” by itself, because later changes build on it. Ask for what you want instead.`
+          : "heyyy couldn't undo that. Please try again in a minute.",
+    });
+  }
+  const live = await publish(env, name);
+  return backToSite(name, live ? { kind: "done", text: `Undid “${line}”.` } : { kind: "notlive", text: `Undid “${line}”, but it isn't live yet.` });
 }
 
 // Builds what's committed and makes it the live version (#75, #76). Details go to the logs, not the owner.

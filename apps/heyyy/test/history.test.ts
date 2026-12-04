@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ago, changeLine, recentChanges, recordChange } from "../src/history.ts";
+import { ago, changeLine, changesOfRequest, claimUndo, recentChanges, recordChange, releaseUndo } from "../src/history.ts";
 import { testDatabase } from "./fakes.ts";
 
 const MINUTE = 60_000;
@@ -37,4 +37,19 @@ test("a change reads as its commit line without the type, or its summary from be
   assert.equal(changeLine({ summary: "Added an About page.", subject: "feat: add an About page", created_at: 0 }), "Add an About page");
   assert.equal(changeLine({ summary: "x", subject: "docs: call the site the shop", created_at: 0 }), "Call the site the shop");
   assert.equal(changeLine({ summary: "Wrote a home page about your garden.", subject: null, created_at: 0 }), "Wrote a home page about your garden.");
+});
+
+test("an undone change leaves Recent changes, can be claimed once, and is given back if the undo fails", async () => {
+  const db = await siteDb();
+  await recordChange(db, "potato", "one", "Change 1", "sha1", "feat: change 1", MINUTE, "r1");
+  await recordChange(db, "potato", "two", "Change 2", "sha2", "feat: change 2", 2 * MINUTE, "r1");
+  const made = await changesOfRequest(db, "potato", "r1");
+  assert.deepEqual(made.map((c) => c.summary), ["Change 1", "Change 2"]);
+  assert.equal(await claimUndo(db, "bakery", made[0].id), null);
+  assert.equal((await claimUndo(db, "potato", made[0].id))?.commit_sha, "sha1");
+  assert.equal(await claimUndo(db, "potato", made[0].id), null);
+  assert.deepEqual((await recentChanges(db, "potato")).map((c) => c.summary), ["Change 2"]);
+  assert.deepEqual((await changesOfRequest(db, "potato", "r1")).map((c) => c.summary), ["Change 2"]);
+  await releaseUndo(db, made[0].id);
+  assert.equal((await recentChanges(db, "potato")).length, 2);
 });
