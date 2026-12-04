@@ -66,7 +66,16 @@ async function builtFile(pathname) {
   return null;
 }
 
-const all = await pages();
+// Hugo's redirect pages (aliases, like /page/1/ -> /) are only a meta refresh: they navigate away before axe can
+// run, and have nothing to check.
+const REDIRECT = /<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["']?0\s*;/i;
+async function isRedirect(path) {
+  const file = await builtFile(path);
+  return file !== null && REDIRECT.test(file.body.toString("utf8"));
+}
+
+const all = [];
+for (const path of await pages()) if (!(await isRedirect(path))) all.push(path);
 const checked = all.slice(0, MAX_PAGES);
 const violations = [];
 // Containers give Chrome a 64 MB /dev/shm, which it fills and crashes on: use /tmp instead.
