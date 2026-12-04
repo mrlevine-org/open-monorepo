@@ -9,6 +9,7 @@ heyyy.website: an AI site builder. People sign in with an email link, heyyy make
 - **Every site can leave as a plain git repo, any time.** A "Move my site to GitHub" export comes later.
 - Sites start from shared Hugo boilerplate, versioned: each site pins one version, and upgrades arrive as changes the owner accepts.
 - **Sites import heyyy's fork of PaperMod as a vendored Hugo Module; heyyy never hand-edits `_vendor/`, `go.mod` or `go.sum`, approves other modules and embeds behind fixed checks, and commits a change only if it passes the WCAG 2.1 AA check** ([ADR 0006](docs/adr/0006-theme-fork-vendored-modules.md)).
+- **The theme is [mrlevine-org/heyyy-theme](https://github.com/mrlevine-org/heyyy-theme), imported as `heyyy.website/theme`.** New sites get it vendored from `src/theme-files.ts`; to move to a new tag, run `node scripts/vendor-theme.mjs vX.Y.Z` (needs Go and Hugo) and bump `BOILERPLATE_VERSION`.
 - Use the words in [GLOSSARY.md](GLOSSARY.md), the same way in code, the database and chat.
 
 ## Rules

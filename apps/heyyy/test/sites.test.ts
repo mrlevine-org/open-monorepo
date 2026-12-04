@@ -48,13 +48,22 @@ test("a new site is one commit holding the boilerplate, pinned to its version", 
   assert.equal(log[0].commit.author.name, "heyyy");
 
   const files = await git.listFiles({ fs, dir });
-  assert.deepEqual(files.sort(), [".heyyy.json", "AGENTS.md", "CLAUDE.md", "README.md", "content/_index.md", "hugo.toml", "layouts/index.html"]);
+  // The site's own files, then heyyy's theme, vendored (ADR 0006).
+  const own = files.filter((file) => !file.startsWith("_vendor/")).sort();
+  assert.deepEqual(own, [".heyyy.json", "AGENTS.md", "CLAUDE.md", "README.md", "go.mod", "go.sum", "hugo.yaml"]);
+  assert.ok(files.includes("_vendor/modules.txt"));
+  assert.ok(files.includes("_vendor/heyyy.website/theme/layouts/baseof.html"));
+  assert.ok(files.includes("_vendor/heyyy.website/theme/LICENSE"));
 
   const pin = JSON.parse((await fs.promises.readFile(`${dir}/.heyyy.json`, "utf8")) as string);
   assert.equal(pin.boilerplate, BOILERPLATE_VERSION);
   assert.equal(await fs.promises.readFile(`${dir}/CLAUDE.md`, "utf8"), "@AGENTS.md\n");
   assert.match((await fs.promises.readFile(`${dir}/AGENTS.md`, "utf8")) as string, /^# Test Site\n[\s\S]*## About[\s\S]*## Rules[\s\S]*## How to work here[\s\S]*## Ideas[\s\S]*## Up next/);
-  assert.match((await fs.promises.readFile(`${dir}/layouts/index.html`, "utf8")) as string, /<html lang=/);
+  const read = async (path: string) => (await fs.promises.readFile(`${dir}/${path}`, "utf8")) as string;
+  assert.match(await read("hugo.yaml"), /^baseURL: \/\nlanguageCode: en\ntitle: "Test Site"\nmodule:\n  imports:\n    - path: heyyy\.website\/theme\n/);
+  assert.match(await read("go.mod"), /^module heyyy\.website\/sites\/test-site\n\ngo 1\.21\n\nrequire heyyy\.website\/theme v\d+\.\d+\.\d+ \/\/ indirect\n$/);
+  assert.match(await read("go.sum"), /^heyyy\.website\/theme v/);
+  assert.match(await read("_vendor/heyyy.website/theme/LICENSE"), /MIT License/);
 });
 
 test("if the push fails, the empty repo is deleted", async () => {

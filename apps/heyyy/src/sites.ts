@@ -33,7 +33,7 @@ export async function createSite(artifacts: Artifacts, name: string, title: stri
   try {
     const fs = new MemoryFS();
     await git.init({ fs, dir: DIR, defaultBranch: "main" });
-    for (const [path, contents] of Object.entries(boilerplate(title, about))) {
+    for (const [path, contents] of Object.entries(boilerplate(name, title, about))) {
       await fs.promises.writeFile(`${DIR}/${path}`, contents);
       await git.add({ fs, dir: DIR, filepath: path });
     }

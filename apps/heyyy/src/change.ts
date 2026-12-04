@@ -75,7 +75,7 @@ function tool(name: string, description: string, properties: Record<string, Reco
 
 const SYSTEM = `You change a small website for its owner. The site is a Hugo site; its files are in your tools.
 - Look at the files you need, make the smallest change that answers the request, then call done.
-- The home page text is in content/_index.md and its layout in layouts/index.html. Settings are in hugo.toml.
+- The brief's "How to work here" says where things are in this site.
 - Never touch _vendor/, go.mod, go.sum or anything under .git.
 - Keep every page accessible (WCAG 2.1 AA): text contrast of at least 4.5:1, a text alternative for every image, one h1 per page, a lang attribute, links that say where they go.
 - When you call done, heyyy builds the site and checks every page. If a page fails, you'll get the problems to fix before it counts as done.

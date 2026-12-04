@@ -56,12 +56,12 @@ test("on a several-answer question, every pick and what's typed count, once each
 });
 
 test("the start quiz's answers are the About section of a new site's first brief", () => {
-  const brief = boilerplate("Potato", aboutSection(["Selling potatoes", "Neighbours", "Order a sack"]))["AGENTS.md"];
+  const brief = boilerplate("potato", "Potato", aboutSection(["Selling potatoes", "Neighbours", "Order a sack"]))["AGENTS.md"];
   assert.match(brief, /^# Potato\n\n## About\n\n- For: Selling potatoes\n- Visitors: Neighbours\n- Visitors should: Order a sack\n\n## Rules\n\n\(Only what/);
   assert.doesNotMatch(brief, /Not written yet/);
   assert.match(brief, /## Up next\n\n\(Extra parts of requests, waiting their turn\.\)\n$/);
   // Without answers, the placeholder stays.
-  assert.match(boilerplate("Potato")["AGENTS.md"], /Not written yet/);
+  assert.match(boilerplate("potato", "Potato")["AGENTS.md"], /Not written yet/);
   // About last in the file, or missing altogether.
   assert.equal(withSection("# X\n\n## Rules\n\n- a\n\n## About\n\nold\n", "About", "new"), "# X\n\n## Rules\n\n- a\n\n## About\n\nnew\n");
   assert.equal(withSection("# X\n\n## Rules\n\n- a\n", "About", "new"), "# X\n\n## About\n\nnew\n\n## Rules\n\n- a\n");
