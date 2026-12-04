@@ -734,3 +734,78 @@ test("the owner's other sites help the AI guess", async () => {
   await owner.get("/new");
   assert.deepEqual(seen, [{ title: "Potato", answers: STARTED }]);
 });
+
+// No dead ends (#228): whatever an owner taps or types, the page that comes back says what to do next.
+const BACK = /<h1>We can't find that page<\/h1>[\s\S]*<a class="button" href="\/">Go to heyyy<\/a>/;
+
+test("a wrong address, a missing site, or someone else's site lands on a page that leads back", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const lost = [
+    await owner.get("/nope"),
+    await owner.get("/sites/missing"),
+    await owner.get("/sites/potato/requests/00000000-0000-0000-0000-000000000000"),
+    await owner.post("/nope", {}, owner.cookie),
+    await owner.ask("missing", "Add a menu"),
+    await owner.post("/sites/missing/publish", {}, owner.cookie),
+    await owner.get("/auth/email"),
+  ];
+  for (const response of lost) {
+    assert.equal(response.status, 404);
+    assert.match(await response.text(), BACK);
+  }
+  // A method nothing uses gets the same page.
+  const put = await worker.fetch(new Request("https://heyyy.website/", { method: "PUT" }), owner.env);
+  assert.equal(put.status, 405);
+  assert.match(await put.text(), BACK);
+});
+
+test("every sign-in screen, opened while signed in, goes straight to the owner's sites", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const screens = [
+    await owner.get("/auth/email/verify?token=old-emailed-link"),
+    await owner.post("/auth/email/verify", { token: "old-emailed-link" }, owner.cookie),
+    await owner.post("/auth/email", { email: "owner@example.com" }, owner.cookie),
+  ];
+  for (const response of screens) {
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), "/");
+  }
+  // And "/" goes on to the site itself.
+  assert.equal((await owner.get("/")).headers.get("location"), "/sites/potato");
+});
+
+test("signed out, every page of an owner's goes to the sign-in page", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const signedOut = (path: string, method = "GET") => worker.fetch(new Request(`https://heyyy.website${path}`, { method, body: method === "POST" ? new URLSearchParams({ other: "x" }) : undefined }), owner.env);
+  for (const response of [
+    await signedOut("/sites/potato"),
+    await signedOut("/new"),
+    await signedOut("/new", "POST"),
+    await signedOut("/sites/potato/change", "POST"),
+    await signedOut("/sites/potato/publish", "POST"),
+    await signedOut("/sites/potato/requests/00000000-0000-0000-0000-000000000000"),
+  ]) {
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), "/");
+  }
+  assert.match(await (await signedOut("/")).text(), /Email me a sign-in link/);
+});
+
+test("at 3 sites, /new goes back to the list instead of a quiz", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  await owner.create("Bakery");
+  await owner.create("Garden");
+  for (const response of [await owner.get("/new"), await owner.answer(0, { other: "A cafe" })]) {
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), "/");
+  }
+  assert.match(await owner.home(), /<h1>Your sites<\/h1>/);
+});

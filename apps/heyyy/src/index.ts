@@ -88,10 +88,10 @@ export default {
         case "/auth/sign-out":
           return signOut(request, env);
         default:
-          return text("Not found", 404);
+          return notFound();
       }
     }
-    if (request.method !== "GET") return text("Method not allowed", 405);
+    if (request.method !== "GET") return notFound(405);
     if (isThemePath(url.pathname)) return themeResponse(url);
     const page = SITE_PATH.exec(url.pathname);
     if (page) return showSite(request, env, page[1], url.searchParams.get("request"));
@@ -103,14 +103,24 @@ export default {
       case "/new":
         return newSitePage(request, env);
       case "/auth/email/verify":
-        return confirm(url);
+        return confirm(request, url, env);
       default:
-        return text("Not found", 404);
+        return notFound();
     }
   },
 };
 
 const toHome = () => new Response(null, { status: 303, headers: { location: "/" } });
+
+// Whatever the address, the owner lands on a page that says so and leads back (#228). "/" goes on to their
+// sites, or to sign in.
+function notFound(status = 404): Response {
+  return html(
+    "Page not found",
+    `<h1>We can't find that page</h1>\n<p>It may have moved, or the address may be mistyped.</p>\n<p><a class="button" href="/">Go to heyyy</a></p>`,
+    status,
+  );
+}
 
 async function home(request: Request, env: Env): Promise<Response> {
   const owner = await ownerFor(env.DB, request);
@@ -196,7 +206,7 @@ async function showSite(request: Request, env: Env, name: string, requestId: str
   if (!owner) return toHome();
   const sites = await sitesFor(env.DB, owner);
   const site = sites.find((s) => s.name === name);
-  if (!site) return text("Not found", 404);
+  if (!site) return notFound();
   const cookieFlash = readFlash(request);
   const flash = cookieFlash ?? (requestId ? await requestFlash(env, owner, name, requestId) : null);
   const running = await runningRequest(env.DB, name);
@@ -233,7 +243,7 @@ async function requestFlash(env: Env, owner: Owner, name: string, id: string): P
 async function changeSite(request: Request, env: Env, name: string): Promise<Response> {
   const owner = await ownerFor(env.DB, request);
   if (!owner) return toHome();
-  if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
+  if (!(await ownsSite(env.DB, owner, name))) return notFound();
   const asked = answerFrom(await request.formData(), MAX_REQUEST + 1);
   if (!asked) return backToSite(name, { kind: "error", text: "Pick an idea, or type the change you'd like." });
   if (asked.length > MAX_REQUEST) return backToSite(name, { kind: "error", text: `Keep the request to ${MAX_REQUEST} characters or fewer.` });
@@ -297,7 +307,7 @@ async function waitingPage(request: Request, env: Env, name: string, id: string,
   const owner = await ownerFor(env.DB, request);
   if (!owner) return json ? text("Signed out", 401) : toHome();
   const row = await getRequest(env.DB, id);
-  if (!row || row.site_name !== name || row.owner_id !== owner.id) return text("Not found", 404);
+  if (!row || row.site_name !== name || row.owner_id !== owner.id) return json ? text("Not found", 404) : notFound();
   const done = result(row);
   const next = `/sites/${name}?request=${id}`;
   if (json) {
@@ -313,7 +323,7 @@ async function waitingPage(request: Request, env: Env, name: string, id: string,
 async function republish(request: Request, env: Env, name: string): Promise<Response> {
   const owner = await ownerFor(env.DB, request);
   if (!owner) return toHome();
-  if (!(await ownsSite(env.DB, owner, name))) return text("Not found", 404);
+  if (!(await ownsSite(env.DB, owner, name))) return notFound();
   const live = await publish(env, name);
   return backToSite(name, live ? { kind: "done", text: "Your site is up to date." } : { kind: "notlive", text: "heyyy still couldn't put it online. Please try again in a few minutes." });
 }
@@ -361,6 +371,8 @@ function emailForm(value = ""): string {
 }
 
 async function emailLink(request: Request, url: URL, env: Env): Promise<Response> {
+  // Every sign-in screen, opened while signed in, goes straight to the owner's sites (#228).
+  if (await ownerFor(env.DB, request)) return toHome();
   const raw = String((await request.formData()).get("email") ?? "");
   const email = normalizeEmail(raw);
   if (!email) {
@@ -378,7 +390,8 @@ async function emailLink(request: Request, url: URL, env: Env): Promise<Response
 
 // The emailed link opens this page instead of signing in straight away:
 // email scanners open links before people do, and that would use up a one-time link.
-function confirm(url: URL): Response {
+async function confirm(request: Request, url: URL, env: Env): Promise<Response> {
+  if (await ownerFor(env.DB, request)) return toHome();
   const token = url.searchParams.get("token") ?? "";
   return html(
     "Sign in to heyyy",
@@ -391,6 +404,7 @@ function confirm(url: URL): Response {
 }
 
 async function verify(request: Request, env: Env): Promise<Response> {
+  if (await ownerFor(env.DB, request)) return toHome();
   const token = String((await request.formData()).get("token") ?? "");
   const session = token ? await redeemSignInLink(env.DB, token) : null;
   if (!session) {
