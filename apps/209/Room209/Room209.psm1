@@ -339,9 +339,10 @@ function New-AccountPlan {
 
 # One printable page of slips. Names and passwords are HTML-encoded. The file holds passwords: print it, then delete it.
 function Format-Slips {
-    param([Parameter(Mandatory)][object[]]$Rows, [string]$Title = 'Lab sign-in slips')
+    param([Parameter(Mandatory)][object[]]$Rows, [string]$Title = 'Lab sign-in slips', [switch]$KeepOrder)
     $encode = { param($text) [Net.WebUtility]::HtmlEncode([string]$text) }
-    $slips = foreach ($row in ($Rows | Sort-Object Periods, DisplayName)) {
+    $ordered = if ($KeepOrder) { $Rows } else { $Rows | Sort-Object @{ e = { Get-PeriodNumber $_.Periods } }, Periods, DisplayName }
+    $slips = foreach ($row in $ordered) {
         @"
 <section class="slip">
   <h2>$(& $encode $row.DisplayName)</h2>
@@ -399,10 +400,29 @@ function Read-Slips([string]$Html) {
 
 # Merges slip files into one page. Files are given oldest first; if a username is in two files (a later reset), the newest wins.
 function Merge-Slips {
-    param([Parameter(Mandatory)][string[]]$HtmlFiles, [string]$Title = 'Lab sign-in slips')
+    param([Parameter(Mandatory)][string[]]$HtmlFiles, [string]$Title = 'Lab sign-in slips', [object[]]$Students = @())
     $latest = @{}
     foreach ($html in $HtmlFiles) { foreach ($slip in (Read-Slips $html)) { $latest[$slip.Username.ToLower()] = $slip } }
-    Format-Slips -Rows @($latest.Values) -Title $Title
+    # Sort by period (in number order: 1-3, 4-6, 10-12, ...), then last name A to Z, then first name.
+    # Last names come from the roster, matched by username; without a match, the last word of the name is used.
+    $byUsername = @{}
+    foreach ($student in $Students) { if ($student.LoginId) { $byUsername[(Get-ExpectedUsername $student.LoginId)] = $student } }
+    $keyed = foreach ($slip in $latest.Values) {
+        $student = $byUsername[$slip.Username.ToLower()]
+        $words = @(([string]$slip.DisplayName) -split '\s+' | Where-Object { $_ })
+        $surname = if ($student) { [string]$student.Surname } elseif ($words.Count) { $words[-1] } else { '' }
+        $given = if ($student) { [string]$student.GivenName } elseif ($words.Count) { $words[0] } else { '' }
+        $periods = if ($student) { $student.Periods } else { $slip.Periods }
+        [pscustomobject]@{ Slip = $slip; Number = (Get-PeriodNumber $periods); Surname = $surname; Given = $given }
+    }
+    $rows = @($keyed | Sort-Object Number, Surname, Given | ForEach-Object Slip)
+    Format-Slips -Rows $rows -Title $Title -KeepOrder
+}
+
+# The number a period list starts at, so 1-3 sorts before 4-6 before 10-12 (a student in two periods goes in their first).
+function Get-PeriodNumber([string]$Periods) {
+    $numbers = @(([string]$Periods -split ';') | ForEach-Object { if ($_.Trim() -match '^(\d+)') { [int]$Matches[1] } })
+    if ($numbers.Count) { ($numbers | Measure-Object -Minimum).Minimum } else { 999 }
 }
 
 function Export-SlipsPdf {
@@ -422,7 +442,10 @@ function Export-SlipsPdf {
     if (-not $edge) { throw 'Microsoft Edge was not found; it makes the PDF.' }
 
     $stamp = Get-Date -Format 'yyyy-MM-dd-HHmm'
-    $html = Merge-Slips -HtmlFiles @($files | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -Title "Lab sign-in slips $stamp"
+    # Last names come from the Canvas roster (read-only). If Canvas can't be reached, names are sorted by their last word.
+    $students = @()
+    try { $students = @(Join-Students (Get-CanvasRoster $config)) } catch { Write-Warning "Could not read the Canvas roster ($($_.Exception.Message)); sorting by the last word of each name." }
+    $html = Merge-Slips -HtmlFiles @($files | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -Title "Lab sign-in slips $stamp" -Students $students
     $count = @(Read-Slips $html).Count
     $page = Join-Path $folder "all-$stamp.html"
     $pdf = Join-Path $folder "all-slips-$stamp.pdf"
@@ -896,4 +919,4 @@ function Test-LabPcAccess {
 
 Export-ModuleMember -Function Import-209Config, Get-CanvasRoster, Get-LabAccounts, Join-Students, New-StatusReport, Show-LabStatus,
     Test-LabPcAccess, Get-AccessVerdict, New-StartingPassword, Get-PeriodGroup, New-AccountPlan, Format-Slips, Sync-LabAccounts,
-    Select-Students, New-ResetPlan, Reset-LabPasswords, New-UsernamePlan, Update-LabUsernames, Read-Slips, Merge-Slips, Export-SlipsPdf
+    Select-Students, New-ResetPlan, Reset-LabPasswords, New-UsernamePlan, Update-LabUsernames, Read-Slips, Merge-Slips, Export-SlipsPdf, Get-PeriodNumber

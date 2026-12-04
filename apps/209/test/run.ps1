@@ -248,11 +248,34 @@ Test-Case 'slips survive being written and read back, including odd characters' 
     Assert-Equal $back[0].Periods '1 AP CSP; 3 AI'
     Assert-Equal $back[0].Password 'Maple-Otter-1234'
 }
-Test-Case 'merged slips come out sorted by period then name' {
-    $one = Format-Slips -Rows @((New-SlipRow 'Zed Last' '4 AP CSP' 'zlast1' 'Aspen-Fern-1111'), (New-SlipRow 'Amy First' '4 AP CSP' 'afirst2' 'Bison-Kiwi-2222'))
-    $two = Format-Slips -Rows @((New-SlipRow 'Max Early' '1 CF' 'mearly3' 'Cedar-Lotus-3333'))
-    $names = @(Read-Slips (Merge-Slips -HtmlFiles @($one, $two)) | ForEach-Object DisplayName)
+Test-Case 'merged slips are sorted by period in number order, then last name A to Z' {
+    $roster = @(
+        (New-Row 'CF - Mr. Levine' 'Mr. Levine - 1-3(A)' 'Zed Early' 'Early, Zed' 'zearly1' 1),
+        (New-Row 'CF - Mr. Levine' 'Mr. Levine - 1-3(A)' 'Amy Early' 'Early, Amy' 'aearly2' 2),
+        (New-Row 'CF - Mr. Levine' 'Mr. Levine - 1-3(A)' 'Bob Adams' 'Adams, Bob' 'badams3' 3),
+        (New-Row 'CSP - Mr. Levine' 'Mr. Levine - 4-6(A)' 'Cy Silva Gutierrez' 'Silva Gutierrez, Cy' 'csilvagutierrez4' 4),
+        (New-Row 'AI - Mr. Levine' 'Mr. Levine - 10-12(A)' 'Di Baker' 'Baker, Di' 'dbaker5' 5),
+        (New-Row 'CSP - Mr. Levine' 'Mr. Levine - 18-20(A)' 'Eve Zane' 'Zane, Eve' 'ezane6' 6),
+        (New-Row 'CSP - Mr. Levine' 'Mr. Levine - 15-17(A)' 'Fay Young' 'Young, Fay' 'fyoung7' 7),
+        (New-Row 'CSP - Mr. Levine' 'Mr. Levine - 18-20(A)' 'Gus Both' 'Both, Gus' 'gboth8' 8),
+        (New-Row 'AI - Mr. Levine' 'Mr. Levine - 10-12(A)' 'Gus Both' 'Both, Gus' 'gboth8' 8)
+    )
+    $roster2 = @(Join-Students $roster)
+    $make = { param($name, $login) $s = $roster2 | Where-Object LoginId -eq $login; New-SlipRow $name $s.Periods $login 'Aspen-Fern-1111' }
+    $file1 = Format-Slips -Rows @((& $make 'Fay Young' 'fyoung7'), (& $make 'Zed Early' 'zearly1'), (& $make 'Eve Zane' 'ezane6'))
+    $file2 = Format-Slips -Rows @((& $make 'Di Baker' 'dbaker5'), (& $make 'Gus Both' 'gboth8'), (& $make 'Cy Silva Gutierrez' 'csilvagutierrez4'), (& $make 'Bob Adams' 'badams3'), (& $make 'Amy Early' 'aearly2'))
+    $names = @(Read-Slips (Merge-Slips -HtmlFiles @($file1, $file2) -Students $roster2) | ForEach-Object DisplayName)
+    Assert-Equal ($names -join ',') 'Bob Adams,Amy Early,Zed Early,Cy Silva Gutierrez,Di Baker,Gus Both,Fay Young,Eve Zane'
+}
+Test-Case 'without roster data, slips sort by the last word of the name' {
+    $one = Format-Slips -Rows @((New-SlipRow 'Zed Last' '4 AP CSP' 'zlast1' 'Aspen-Fern-1111'), (New-SlipRow 'Amy First' '4 AP CSP' 'afirst2' 'Bison-Kiwi-2222'), (New-SlipRow 'Max Early' '1 CF' 'mearly3' 'Cedar-Lotus-3333'))
+    $names = @(Read-Slips (Merge-Slips -HtmlFiles @($one)) | ForEach-Object DisplayName)
     Assert-Equal ($names -join ',') 'Max Early,Amy First,Zed Last'
+}
+Test-Case 'period numbers: 1-3, 4-6, 10-12, 15-17, 18-20, and a two-period student takes the earlier' {
+    $order = @('18-20(A) AP', '10-12(A) AI', '4-6(A) AP', '1-3(A) CF', '15-17(A) AP') | Sort-Object { Get-PeriodNumber $_ }
+    Assert-Equal ($order -join ' | ') '1-3(A) CF | 4-6(A) AP | 10-12(A) AI | 15-17(A) AP | 18-20(A) AP'
+    Assert-Equal (Get-PeriodNumber '18-20(A) AP; 10-12(A) AI') 10
 }
 Test-Case 'when a username is in two files, the newest slip wins' {
     $old = Format-Slips -Rows @(New-SlipRow 'Amy First' '4 AP CSP' 'afirst2' 'Oldpass-Old-0001')

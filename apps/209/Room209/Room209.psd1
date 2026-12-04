@@ -9,7 +9,7 @@
                           'New-StartingPassword', 'Get-PeriodGroup', 'New-AccountPlan', 'Format-Slips', 'Sync-LabAccounts',
                           'Select-Students', 'New-ResetPlan', 'Reset-LabPasswords',
                           'New-UsernamePlan', 'Update-LabUsernames',
-                          'Read-Slips', 'Merge-Slips', 'Export-SlipsPdf')
+                          'Read-Slips', 'Merge-Slips', 'Export-SlipsPdf', 'Get-PeriodNumber')
     CmdletsToExport   = @()
     VariablesToExport = @()
     AliasesToExport   = @()
