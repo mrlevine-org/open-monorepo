@@ -63,3 +63,15 @@ test("heyyy's color pairs meet WCAG 2.1 AA for normal text", async () => {
     assert.ok(contrast(fg, bg) >= 4.5, `${fg} on ${bg} is ${contrast(fg, bg).toFixed(2)}:1`);
   }
 });
+
+test("heyyy.website/theme tells Go where the theme's code is, and sends people to it", async () => {
+  const env = testEnv();
+  for (const path of ["/theme?go-get=1", "/theme/layouts?go-get=1"]) {
+    const response = await worker.fetch(new Request(`https://heyyy.website${path}`), env);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /<meta name="go-import" content="heyyy\.website\/theme git https:\/\/github\.com\/mrlevine-org\/heyyy-theme">/);
+  }
+  const person = await worker.fetch(new Request("https://heyyy.website/theme"), env);
+  assert.equal(person.status, 302);
+  assert.equal(person.headers.get("location"), "https://github.com/mrlevine-org/heyyy-theme");
+});

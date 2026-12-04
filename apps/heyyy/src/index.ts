@@ -27,6 +27,7 @@ import { finishRequest, getRequest, result, setStep, startRequest, STEP_LABELS, 
 import { backToSite, clearFlash, readFlash, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
+import { isThemePath, themeResponse } from "./theme.ts";
 import { isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
 
@@ -91,6 +92,7 @@ export default {
       }
     }
     if (request.method !== "GET") return text("Method not allowed", 405);
+    if (isThemePath(url.pathname)) return themeResponse(url);
     const page = SITE_PATH.exec(url.pathname);
     if (page) return showSite(request, env, page[1], url.searchParams.get("request"));
     const waiting = REQUEST_PATH.exec(url.pathname);
