@@ -170,7 +170,7 @@ async function showSite(request: Request, env: Env, name: string, requestId: str
   if (!site) return text("Not found", 404);
   const cookieFlash = readFlash(request);
   const flash = cookieFlash ?? (requestId ? await requestFlash(env, owner, name, requestId) : null);
-  const ask = (await quizBlock(env, owner, site)) ?? (await requestBlock(env, site.name));
+  const ask = (await quizBlock(env, owner, site)) ?? (await requestBlock(env, site));
   return html(site.title, sitePage(site, flash, sites.length, await recentChanges(env.DB, name), ask), 200, {
     signedIn: true,
     wide: true,
@@ -203,11 +203,11 @@ async function quizBlock(env: Env, owner: Owner, site: { name: string; title: st
 
 // The request area once the start quiz is done (#171, ADR 0014): the site's next ideas as a click quiz, and Other
 // for any request.
-async function requestBlock(env: Env, name: string): Promise<string> {
+async function requestBlock(env: Env, site: { name: string; title: string }): Promise<string> {
   return clickQuiz({
-    action: `/sites/${name}/change`,
-    question: "What should change?",
-    options: await ideasFor(env.DB, name),
+    action: `/sites/${site.name}/change`,
+    question: `What's next for ${site.title}?`,
+    options: await ideasFor(env.DB, site.name),
     otherLabel: "Other",
     otherPlaceholder: "Type any change",
     maxOther: MAX_REQUEST,

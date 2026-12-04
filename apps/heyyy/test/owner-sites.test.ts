@@ -180,7 +180,7 @@ test("the site page shows the site, a link to it live, and one box to ask", asyn
   assert.match(html, /<iframe src="https:\/\/potato\.heyyy\.website\/" title="Preview of Potato"/);
   assert.match(html, /<a href="https:\/\/potato\.heyyy\.website\/" target="_blank" rel="noopener">potato\.heyyy\.website<span class="visually-hidden"> \(opens in a new tab\)<\/span><\/a>/);
   assert.match(html, /<form method="post" action="\/sites\/potato\/change" class="quiz">/);
-  assert.match(html, /<legend>What should change\?<\/legend>/);
+  assert.match(html, /<legend>What&#39;s next for Potato\?<\/legend>/);
   assert.match(html, /<button type="submit">Send<\/button>/);
   // No plumbing for owners (heyyy ADR 0010).
   assert.doesNotMatch(html, /Build|commit|<code>|bytes/);
@@ -524,7 +524,7 @@ test("a new site asks question 1 of 3 as a click quiz, in place of the request b
   assert.equal(html.match(/class="tag"/g)?.length, 1);
   assert.match(html, /<label for="quiz-other" class="option-label">Other<\/label>\n<input id="quiz-other" name="other" type="text" maxlength="200"/);
   assert.match(html, /<button type="submit">Send<\/button>/);
-  assert.doesNotMatch(html, /What should change\?|action="\/sites\/potato\/change"/);
+  assert.doesNotMatch(html, /What&#39;s next|action="\/sites\/potato\/change"/);
   // The site is still there to look at.
   assert.match(html, /<iframe src="https:\/\/potato\.heyyy\.website\/"/);
 });
@@ -589,7 +589,7 @@ test("three answers become the brief's About section, then build the site's firs
 
   const html = await (await owner.follow(last)).text();
   assert.match(html, /<strong>Done!<\/strong> Wrote a home page about your garden\./);
-  assert.match(html, /<legend>What should change\?<\/legend>/);
+  assert.match(html, /<legend>What&#39;s next for Potato\?<\/legend>/);
   assert.doesNotMatch(html, /action="\/sites\/potato\/brief"/);
   assert.match(html, /<h2>Recent changes<\/h2>\n<ul>\n<li>Wrote a home page about your garden\./);
   // Answering made no requests; the draft is the one heyyy made for the owner.
@@ -609,7 +609,7 @@ test("if the first draft misses, the quiz is still done and the owner can ask", 
   await owner.get("/sites/potato");
   const html = await (await owner.follow(await answer(owner, "potato", { question: "2", choice: "Get in touch with me" }))).text();
   assert.match(html, /<strong>heyyy can't do that yet\.<\/strong> heyyy couldn&#39;t tell what to write\./);
-  assert.match(html, /<legend>What should change\?<\/legend>/);
+  assert.match(html, /<legend>What&#39;s next for Potato\?<\/legend>/);
 });
 
 test("the quiz asks again when nothing is picked, and ignores an old tab's answer", async () => {
