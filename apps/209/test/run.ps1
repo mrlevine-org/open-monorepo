@@ -34,12 +34,11 @@ Test-Case 'Join-Students makes one row per student and joins their periods' {
     Assert-Equal $students.Count 5
     $ada = $students | Where-Object CanvasId -eq 1
     Assert-Equal $ada.Periods '1 AP CSP; 3 AI in the World'
-    Assert-Equal $ada.Legacy 'AExample'
 }
 
 $accounts = @(
     (New-Account 'aexample1' 'Ada Example' $true $false ([datetime]'2026-12-01')),
-    (New-Account 'BSample' 'Sample, Ben' $true $true ([datetime]'2026-11-20')),
+    (New-Account 'BSample' 'Ben Sample' $true $true ([datetime]'2026-11-20')),
     (New-Account 'cplaceholder3' 'Cy Placeholder' $true $false ([datetime]'2026-09-01')),
     (New-Account 'dtesterson4' 'Di Testerson' $false $false ([datetime]'2026-10-01')),
     (New-Account 'zold9' 'Old Account' $true $false ([datetime]'2025-01-01'))
@@ -51,7 +50,7 @@ Test-Case 'a student with no account is missing' {
     Assert-Equal $report.Missing[0].Student 'Eve Nobody'
     Assert-Equal $report.Missing[0].Username 'enobody5'
 }
-Test-Case 'an older initial+last-name account still matches, and a locked one is reported' {
+Test-Case 'an older account matches by its full display name, and a locked one is reported' {
     Assert-Equal @($report.LockedOut).Count 1
     Assert-Equal $report.LockedOut[0].Account 'BSample'
 }
@@ -71,6 +70,12 @@ Test-Case 'an account that never signed in counts as not signed in' {
     $never = @(New-Account 'aexample1' 'Ada Example')
     $r = New-StatusReport -Students @($students | Where-Object CanvasId -eq 1) -Accounts $never -Now $now
     Assert-Equal @($r.NotSignedIn).Count 1
+}
+Test-Case "a sibling's old account with the same initial and last name is not a match (#256)" {
+    $fay = @(Join-Students @(New-Row 'AP CSP - Mr. Levine' 'Mr. Levine - 1' 'Fay Sibling' 'Sibling, Fay' 'fsibling6' 6))
+    $r = New-StatusReport -Students $fay -Accounts @(New-Account 'FSibling' 'Finn Sibling' $true $false ([datetime]'2026-05-01')) -Now $now
+    Assert-Equal @($r.Missing).Count 1
+    Assert-Equal $r.UnmatchedAccounts 1
 }
 Test-Case 'a shorter cutoff catches more students' {
     $r = New-StatusReport -Students $students -Accounts $accounts -Now $now -StaleDays 10

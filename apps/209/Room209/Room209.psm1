@@ -73,29 +73,23 @@ function Join-Students {
     param([Parameter(Mandatory)][object[]]$Roster)
     foreach ($group in ($Roster | Group-Object CanvasId)) {
         $first = $group.Group[0]
-        $parts = $first.SortName -split ',\s*', 2
-        $last = $parts[0]
-        $given = if ($parts.Count -gt 1) { $parts[1] } else { '' }
-        $initial = if ($given.Length -gt 0) { $given.Substring(0, 1) } else { '' }
         $periods = $group.Group | ForEach-Object { (($_.Section -split ' - ')[-1]) + ' ' + (($_.Course -split ' - ')[0]) } | Sort-Object -Unique
         [pscustomobject]@{
             CanvasId = $first.CanvasId
             Name     = $first.Name
             LoginId  = $first.LoginId
-            Legacy   = $initial + ($last -replace '\s', '')
             Periods  = $periods -join '; '
         }
     }
 }
 
-# Matches a student to a lab account: Canvas login_id, then display name, then first initial + last name (older accounts).
+# Matches a student to a lab account: the Canvas login_id as username, else the account's full display name (older accounts).
+# Never by first initial + last name: that matched new students to a sibling's or another student's old account (#256).
 function Find-LabAccount {
     param([Parameter(Mandatory)]$Student, [Parameter(Mandatory)][hashtable]$ByUsername, [Parameter(Mandatory)][hashtable]$ByDisplayName)
     $hit = $ByUsername[(ConvertTo-MatchKey $Student.LoginId)]
     if ($hit) { return @($hit) }
     $hit = $ByDisplayName[(ConvertTo-MatchKey $Student.Name)]
-    if ($hit) { return @($hit) }
-    $hit = $ByUsername[(ConvertTo-MatchKey $Student.Legacy)]
     if ($hit) { return @($hit) }
     @()
 }
