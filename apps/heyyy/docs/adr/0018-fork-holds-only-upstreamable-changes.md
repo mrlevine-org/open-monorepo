@@ -6,7 +6,7 @@ Adds to [0006](0006-theme-fork-vendored-modules.md).
 
 ## Decision
 
-- **heyyy-theme, the fork of PaperMod, holds only what PaperMod itself could take:** accessibility fixes, bug fixes and small generic changes, such as an image hook that fingerprints images. Its module path (`heyyy.website/theme`) is the one exception.
+- **heyyy-theme, the fork of PaperMod, holds only what PaperMod itself could take:** accessibility fixes, bug fixes and small generic changes, such as a missing text alternative or a color pair that fails contrast. Its module path (`heyyy.website/theme`) is the one exception.
 - **Anything heyyy-specific goes in a separate Hugo module:** ready-made parts (gallery, menu, packages, order form) and heyyy's own look. It imports the theme and is vendored like any other module. Its shape is grilled in #233, after the MVP.
 - **A site's own changes stay in that site's `layouts/` and `assets/`,** as 0006 says.
 - **A fix sent upstream is branched from PaperMod's own `master`,** so its pull request holds only that fix.
