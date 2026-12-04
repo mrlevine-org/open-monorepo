@@ -586,18 +586,23 @@ test("the AI writes each question's options once, from earlier answers, and sugg
       ];
     },
   });
+  // The first question is always heyyy's own options: the AI has nothing to go on yet.
   const first = await (await owner.get("/new")).text();
+  assert.match(first, /<span class="option-label">Telling people about my business<\/span> <span class="tag">Recommended<\/span>/);
+  assert.equal(asked.length, 0);
+  await owner.answer(0, { choice: "Selling potatoes" });
+  const second = await (await owner.get("/new")).text();
   // The recommended one comes first.
-  assert.match(first, /value="Selling potatoes"><span class="number" aria-hidden="true">1\.<\/span><span><span class="option-label">Selling potatoes<\/span> <span class="tag">Recommended<\/span>/);
+  assert.match(second, /value="Selling potatoes"><span class="number" aria-hidden="true">1\.<\/span><span><span class="option-label">Selling potatoes<\/span> <span class="tag">Recommended<\/span>/);
   await owner.get("/new");
   assert.equal(asked.length, 1, "a reload shows the same options without asking the AI again");
-  for (const [i, answer] of ["Selling potatoes", "Neighbours", "Order a sack"].entries()) {
-    await owner.answer(i, { choice: answer });
+  for (const [i, answer] of ["Neighbours", "Order a sack"].entries()) {
+    await owner.answer(i + 1, { choice: answer });
     await owner.get("/new");
   }
-  assert.deepEqual(asked.map((a) => a.ask), ["What's your site for?", "Who visits it?", "What should visitors do there?", "What's it called?"]);
-  assert.deepEqual(asked[3].earlier, ["Selling potatoes", "Neighbours", "Order a sack"]);
-  assert.match(asked[3].hint!, /Suggest names/);
+  assert.deepEqual(asked.map((a) => a.ask), ["Who visits it?", "What should visitors do there?", "What's it called?"]);
+  assert.deepEqual(asked[2].earlier, ["Selling potatoes", "Neighbours", "Order a sack"]);
+  assert.match(asked[2].hint!, /Suggest names/);
 });
 
 test("if the first draft misses, the starting site still goes live and the owner can ask", async () => {
@@ -663,6 +668,8 @@ test("the owner's other sites help the AI guess", async () => {
       return null;
     },
   });
+  await owner.get("/new");
+  await owner.answer(0, { choice: "Something" });
   await owner.get("/new");
   assert.deepEqual(seen, [{ title: "Potato", answers: STARTED }]);
 });

@@ -69,11 +69,15 @@ test("the start quiz's answers are the About section of a new site's first brief
 
 test("when the AI fails or makes no sense, the fixed options are used", async () => {
   const context = { earlier: [], otherSites: [] };
-  assert.equal(await optionsFor({ options: async () => null }, QUESTIONS[0], context), QUESTIONS[0].fallback);
+  assert.equal(await optionsFor({ options: async () => null }, QUESTIONS[1], context), QUESTIONS[1].fallback);
   assert.equal(
-    await optionsFor({ options: async () => { throw new Error("down"); } }, QUESTIONS[0], context),
-    QUESTIONS[0].fallback,
+    await optionsFor({ options: async () => { throw new Error("down"); } }, QUESTIONS[1], context),
+    QUESTIONS[1].fallback,
   );
+  // A fixed question never asks the AI.
+  let asked = false;
+  assert.equal(await optionsFor({ options: async () => ((asked = true), null) }, QUESTIONS[0], context), QUESTIONS[0].fallback);
+  assert.equal(asked, false);
 });
 
 test("the Ideas section is rewritten with the recommended idea first, and nothing else moves", () => {

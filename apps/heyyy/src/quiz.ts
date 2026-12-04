@@ -14,11 +14,13 @@ export interface Question {
   ask: string;
   // The owner can pick several answers (#202).
   multi?: boolean;
+  // Always heyyy's own options, never the AI's: for a question the AI has nothing to go on for.
+  fixed?: boolean;
   // Extra guidance for the AI, when the question needs it.
   hint?: string;
   // How the answer reads in the brief's About section.
   about: string;
-  // Used when the AI can't answer, so the quiz never blocks a new site.
+  // heyyy's own options: always for a fixed question, and whenever the AI can't answer, so the quiz never blocks.
   fallback: Option[];
 }
 
@@ -27,6 +29,8 @@ const option = (label: string, description: string, recommended = false): Option
 export const QUESTIONS: Question[] = [
   {
     ask: "What's your site for?",
+    // Asked first, with no name or earlier answers yet, and other sites are usually unrelated.
+    fixed: true,
     about: "For",
     fallback: [
       option("Telling people about my business", "What you offer, where you are, and how to reach you.", true),
@@ -127,6 +131,7 @@ const AI_WAIT_MS = 15_000;
 
 // The AI's options for a question, or the fixed ones when it's slow, down or makes no sense.
 export async function optionsFor(brain: QuizBrain, question: Question, context: QuizContext): Promise<Option[]> {
+  if (question.fixed) return question.fallback;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), AI_WAIT_MS)));
