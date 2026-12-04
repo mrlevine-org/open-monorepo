@@ -3,7 +3,7 @@
 import { cookie } from "./auth.ts";
 import { MAX_REQUEST } from "./change.ts";
 import { ago, changeLine, type ChangeRecord } from "./history.ts";
-import type { Site } from "./owner-sites.ts";
+import { MAX_SITES, type Site } from "./owner-sites.ts";
 import { STEP_LABELS, type RequestRow, type Step } from "./requests.ts";
 import { escape } from "./page.ts";
 
@@ -66,7 +66,9 @@ function banner(site: Site, flash: Flash | null): string {
 // quiz is done, its questions take the request's place (#169, #171). The box comes first so a phone shows it
 // without scrolling; on a laptop the preview sits on the left (page.ts).
 export function sitePage(site: Site, flash: Flash | null, siteCount: number, changes: ChangeRecord[], ask: string, now = Date.now()): string {
-  const others = siteCount > 1 ? `<p><a href="/">All your sites</a></p>\n` : "";
+  // An owner with one site lands straight here, so this is their way to /new (#220).
+  const links = [siteCount > 1 ? `<a href="/">All your sites</a>` : "", siteCount < MAX_SITES ? `<a href="/new">Make another site</a>` : ""].filter(Boolean);
+  const others = links.length ? `<p>${links.join(" · ")}</p>\n` : "";
   return `<h1>${escape(site.title)}</h1>
 ${banner(site, flash)}
 <div class="site">

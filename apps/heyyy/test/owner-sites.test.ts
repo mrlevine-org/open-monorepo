@@ -244,8 +244,9 @@ test("the site page shows the site, a link to it live, and one box to ask", asyn
   assert.match(html, /<button type="submit">Send<\/button>/);
   // No plumbing for owners (heyyy ADR 0010).
   assert.doesNotMatch(html, /Build|commit|<code>|bytes/);
-  // One site: no list of sites to go back to; no banner without a request.
+  // One site: no list of sites to go back to, but a way to make another (#220); no banner without a request.
   assert.doesNotMatch(html, /All your sites|class="banner"/);
+  assert.match(html, /<p><a href="\/new">Make another site<\/a><\/p>/);
 });
 
 test("owners with two or more sites pick one, and each page links back to the list", async () => {
@@ -258,7 +259,18 @@ test("owners with two or more sites pick one, and each page links back to the li
   assert.match(home, /<a href="\/sites\/potato"><strong>Potato<\/strong><\/a>/);
   assert.match(home, /<a href="\/sites\/bakery"><strong>Bakery<\/strong><\/a>/);
   assert.match(home, /<a class="button" href="\/new">Make another site<\/a>/);
-  assert.match(await (await owner.get("/sites/bakery")).text(), /<a href="\/">All your sites<\/a>/);
+  assert.match(await (await owner.get("/sites/bakery")).text(), /<p><a href="\/">All your sites<\/a> · <a href="\/new">Make another site<\/a><\/p>/);
+});
+
+test("at the site limit, a site page offers no way to make another", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  await owner.create("Bakery");
+  await owner.create("Garden");
+  const html = await (await owner.get("/sites/garden")).text();
+  assert.match(html, /<a href="\/">All your sites<\/a>/);
+  assert.doesNotMatch(html, /Make another site/);
 });
 
 test("a name that's taken in Artifacts gets a short random ending, and nothing is half-made", async () => {
