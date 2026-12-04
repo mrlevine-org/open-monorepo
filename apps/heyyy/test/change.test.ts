@@ -23,7 +23,7 @@ function fakeRepos() {
 const PASS = JSON.stringify({ pages: 1, checked: 1, violations: [] });
 
 // `checks` are the checker's answers in order (default: every page passes); "crash" makes it fail to run.
-function fakeBox(options: { pushFails?: boolean; commitFails?: boolean; hugoFails?: boolean; checks?: string[] } = {}) {
+function fakeBox(options: { pushFails?: boolean; commitFails?: boolean; hugoFails?: boolean; checks?: string[]; briefStaged?: boolean } = {}) {
   const files = new Map<string, string>([
     ["/workspace/site/content/_index.md", "---\ntitle: Potato\n---\nWelcome!\n"],
     ["/workspace/site/hugo.toml", 'title = "Potato"\n'],
@@ -45,6 +45,7 @@ function fakeBox(options: { pushFails?: boolean; commitFails?: boolean; hugoFail
         return text === undefined ? { exitCode: 1, stdout: "", stderr: "No such file" } : { exitCode: 0, stdout: text, stderr: "" };
       }
       if (argv[0] === "git" && argv.includes("commit") && options.commitFails) return { exitCode: 1, stdout: "", stderr: "nope" };
+      if (argv[0] === "git" && argv.includes("diff")) return { exitCode: options.briefStaged ? 1 : 0, stdout: "", stderr: "" };
       return { exitCode: 0, stdout: argv.includes("rev-parse") ? "abc1234\n" : "", stderr: "" };
     },
     async list(dir) {
@@ -102,9 +103,9 @@ test("a request becomes one commit, pushed with a write token", async () => {
   assert.match(JSON.stringify(seen[1]), /Welcome!/);
 });
 
-test("the AI is shown the site's brief on every request, and can update it with the change", async () => {
+test("the AI is shown the site's brief on every request, and a brief-only request is one docs commit", async () => {
   const { repos } = fakeRepos();
-  const { box, files } = fakeBox();
+  const { box, files, ran } = fakeBox({ briefStaged: true });
   files.set("/workspace/site/AGENTS.md", "# Potato\n\n## Rules\n- Never show prices.\n");
   const { brain, seen } = scripted(
     { calls: [call("write_file", { path: "AGENTS.md", contents: "# Potato\n\n## Rules\n- Never show prices.\n- Call it the shop.\n" })] },
@@ -114,6 +115,9 @@ test("the AI is shown the site's brief on every request, and can update it with 
   assert.equal(result.ok, true);
   assert.match(JSON.stringify(seen[0]), /Never show prices/);
   assert.deepEqual((result as { files: string[] }).files, ["AGENTS.md"]);
+  const commits = ran.filter((line) => line.includes(" commit "));
+  assert.equal(commits.length, 1);
+  assert.match(commits[0], /commit --quiet -m docs: call the site the shop -m/);
 });
 
 test("a site with no brief yet still works", async () => {
@@ -299,4 +303,42 @@ test("tool calls after a failed done are answered, so the conversation stays val
   const answers = last.filter((m) => m.role === "tool").slice(-2);
   assert.equal(answers.length, 2);
   assert.match(answers[1].content ?? "", /Not run/);
+});
+
+test("a change and its brief update are two commits, the change first, and the change's is the one recorded", async () => {
+  const { repos } = fakeRepos();
+  const { box, files, ran } = fakeBox({ briefStaged: true });
+  files.set("/workspace/site/AGENTS.md", "# Potato\n\n## Ideas\n\n(none)\n");
+  const ideas = [{ label: "Add a menu", description: "", recommended: true }, { label: "Add hours", description: "", recommended: false }];
+  const { brain } = scripted(
+    { calls: [call("write_file", { path: "content/_index.md", contents: "Hi" })] },
+    { calls: [call("done", { summary: "Said hi.", commit: "feat: say hi", ideas })] },
+  );
+  const result = await makeChange(repos, box, brain, "potato", "Say hi");
+  assert.equal(result.ok, true);
+  const steps = ran.filter((line) => line.startsWith("git add") || line.includes(" commit ") || line.includes("rev-parse"));
+  assert.deepEqual(
+    steps.map((line) => line.replace(/ -m Asked: .*/, "").replace("git -c user.name=heyyy -c user.email=sites@heyyy.website ", "git ")),
+    [
+      "git add -A -- content/_index.md",
+      "git commit --quiet -m feat: say hi",
+      "git rev-parse HEAD",
+      "git add -A -- AGENTS.md",
+      "git commit --quiet -m docs: refresh the site's next ideas",
+    ],
+  );
+  assert.equal((result as { commit: string }).commit, "abc1234");
+  assert.match(files.get("/workspace/site/AGENTS.md")!, /## Ideas\n\n- Add a menu\n- Add hours\n/);
+});
+
+test("ideas that didn't change the brief make no docs commit", async () => {
+  const { repos } = fakeRepos();
+  const { box, files, ran } = fakeBox();
+  files.set("/workspace/site/AGENTS.md", "# Potato\n");
+  const { brain } = scripted(
+    { calls: [call("write_file", { path: "content/_index.md", contents: "Hi" })] },
+    { calls: [call("done", { summary: "Said hi.", commit: "feat: say hi", ideas: [{ label: "A" }, { label: "B" }] })] },
+  );
+  await makeChange(repos, box, brain, "potato", "Say hi");
+  assert.equal(ran.filter((line) => line.includes(" commit ")).length, 1);
 });

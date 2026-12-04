@@ -154,10 +154,11 @@ export async function makeChange(
         if (verdict.kind === "pass") {
           const summary = text(args.summary);
           const message = { subject: commitSubject(args.commit, summary), body: `Asked: "${request.trim()}"` };
-          // The ideas go in the brief with the change, so the repo always says what's next (#171).
+          // The ideas go in the brief, so the repo always says what's next (#171).
+          const aiChangedBrief = changed.has("AGENTS.md");
           const ideas = cleanOptions(args.ideas);
           if (ideas && (await writeIdeas(box, ideas))) changed.add("AGENTS.md");
-          return commitAndPush(box, name, message, summary, [...changed].sort(), remote, password, ideas);
+          return commitAndPush(box, name, message, summary, [...changed].sort(), remote, password, ideas, aiChangedBrief);
         }
         if (verdict.kind === "unavailable") return { ok: false, name, kind: "error", reason: UNCHECKED };
         checks++;
@@ -271,6 +272,12 @@ function lowerFirst(value: string): string {
   return value.charAt(0).toLowerCase() + value.slice(1);
 }
 
+// The brief's files. They're committed apart from the change, the way the monorepo keeps CLAUDE.md and ADRs
+// apart from code (ADR 0015).
+const BRIEF_FILES = ["AGENTS.md", "CLAUDE.md"];
+
+// Commits the change, then the brief as its own docs commit, then pushes both. The change's commit is the one
+// recorded, and what undo reverts (#133). A request that only changed the brief is just the docs commit.
 async function commitAndPush(
   box: EditBox,
   name: string,
@@ -280,26 +287,53 @@ async function commitAndPush(
   remote: string,
   password: string,
   ideas: Option[] | null,
+  aiChangedBrief: boolean,
 ): Promise<ChangeResult> {
-  const steps: [string, ...string[]][] = [
-    ["git", "add", "-A"],
-    ["git", "-c", "user.name=heyyy", "-c", "user.email=sites@heyyy.website", "commit", "--quiet", "-m", message.subject, "-m", message.body],
-  ];
-  for (const argv of steps) {
-    const result = await box.run(argv, SOURCE);
-    if (result.exitCode !== 0) {
-      console.error("Change failed", name, argv.join(" "), result.stderr);
-      return { ok: false, name, kind: "error", reason: "heyyy couldn't save the change." };
+  const failed = (argv: string[], stderr: string): ChangeResult => {
+    console.error("Change failed", name, argv.join(" "), stderr);
+    return { ok: false, name, kind: "error", reason: "heyyy couldn't save the change." };
+  };
+  const commit = (subject: string): [string, ...string[]] => ["git", "-c", "user.name=heyyy", "-c", "user.email=sites@heyyy.website", "commit", "--quiet", "-m", subject, "-m", message.body];
+  const siteFiles = files.filter((file) => !BRIEF_FILES.includes(file));
+  const briefFiles = files.filter((file) => BRIEF_FILES.includes(file));
+  let changeCommit = "";
+
+  if (siteFiles.length) {
+    for (const argv of [["git", "add", "-A", "--", ...siteFiles], commit(message.subject)] as [string, ...string[]][]) {
+      const result = await box.run(argv, SOURCE);
+      if (result.exitCode !== 0) return failed(argv, result.stderr);
+    }
+    changeCommit = (await box.run(["git", "rev-parse", "HEAD"], SOURCE)).stdout.trim();
+  }
+
+  if (briefFiles.length) {
+    const add: [string, ...string[]] = ["git", "add", "-A", "--", ...briefFiles];
+    const added = await box.run(add, SOURCE);
+    if (added.exitCode !== 0) return failed(add, added.stderr);
+    // Exit 1 means something is staged: the brief really changed.
+    const staged = await box.run(["git", "diff", "--cached", "--quiet"], SOURCE);
+    if (staged.exitCode === 1) {
+      const subject = !siteFiles.length ? docsSubject(message.subject) : aiChangedBrief ? "docs: update the site's brief" : "docs: refresh the site's next ideas";
+      const argv = commit(subject);
+      const result = await box.run(argv, SOURCE);
+      if (result.exitCode !== 0) return failed(argv, result.stderr);
+      if (!changeCommit) changeCommit = (await box.run(["git", "rev-parse", "HEAD"], SOURCE)).stdout.trim();
     }
   }
-  const head = await box.run(["git", "rev-parse", "HEAD"], SOURCE);
+
+  if (!changeCommit) return { ok: false, name, kind: "miss", reason: summary || "heyyy didn't find anything to change." };
   try {
     await box.push(remote, password, SOURCE);
   } catch (error) {
     console.error("Push failed", name, error);
     return { ok: false, name, kind: "error", reason: "heyyy made the change but couldn't save it to your site. Nothing changed." };
   }
-  return { ok: true, name, summary: summary || "Changed your site.", commit: head.stdout.trim(), files, ideas };
+  return { ok: true, name, summary: summary || "Changed your site.", commit: changeCommit, files, ideas };
+}
+
+// A brief-only request ("from now on call it the shop") keeps the AI's words with the docs type.
+export function docsSubject(subject: string): string {
+  return `docs: ${subject.replace(/^[a-z]+: /, "")}`;
 }
 
 function parse(raw: string): Record<string, unknown> {
