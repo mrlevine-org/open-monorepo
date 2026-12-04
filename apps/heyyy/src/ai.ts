@@ -57,7 +57,8 @@ const OPTIONS_TOOL = {
 
 const QUIZ_SYSTEM = `You help a non-technical person start a small website by guessing their answer to one question.
 - The site has no name yet: the owner picks it last.
-- Give 2 to 4 different, likely answers, written as the owner would say them. Mark exactly one recommended: the most likely.
+- Give 2 to 4 likely answers, written as the owner would say them. Mark exactly one recommended: the most likely.
+- Make every option clearly different from the others: a different idea, never a rewording. If two would read alike, keep one and think of another.
 - Use their earlier answers and their other sites. With nothing to go on, give common answers for small personal and business sites.
 - Plain, friendly words. No jargon. Nothing about payments or logins: the site can't do those yet.
 - Answer only by calling give_options.`;

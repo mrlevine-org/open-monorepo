@@ -19,9 +19,12 @@ export interface ClickQuiz {
   otherLabel: string;
   otherPlaceholder: string;
   maxOther: number;
+  // Checkboxes instead of radio buttons: the owner can pick several (#202).
+  multi?: boolean;
 }
 
-// The form posts `choice` (the picked option's words) and `other` (what was typed). Typing wins: see answerFrom.
+// The form posts `choice` (the picked option's words, once per pick) and `other` (what was typed). On a one-answer
+// quiz typing wins; on a several-answer quiz both count. See answerFrom.
 // Sending the words, not a number, means a page that's out of date still sends what the owner saw.
 export function clickQuiz(quiz: ClickQuiz): string {
   const hidden = Object.entries(quiz.hidden ?? {})
@@ -30,7 +33,7 @@ export function clickQuiz(quiz: ClickQuiz): string {
   const step = quiz.step ? `<span class="step">${escape(quiz.step)}</span> ` : "";
   const options = quiz.options
     .map(
-      (option, i) => `<label class="option"><input type="radio" name="choice" value="${escape(option.label)}"><span class="number" aria-hidden="true">${i + 1}.</span><span><span class="option-label">${escape(option.label)}</span>${
+      (option, i) => `<label class="option"><input type="${quiz.multi ? "checkbox" : "radio"}" name="choice" value="${escape(option.label)}"><span class="number" aria-hidden="true">${i + 1}.</span><span><span class="option-label">${escape(option.label)}</span>${
         option.recommended ? ` <span class="tag">Recommended</span>` : ""
       }<span class="option-description">${escape(option.description)}</span></span></label>`,
     )
@@ -38,7 +41,7 @@ export function clickQuiz(quiz: ClickQuiz): string {
   return `<form method="post" action="${escape(quiz.action)}" class="quiz">
 ${hidden}
 <fieldset>
-<legend>${step}${escape(quiz.question)}</legend>
+<legend>${step}${escape(quiz.question)}${quiz.multi ? ` <span class="pick-any">Pick all that fit.</span>` : ""}</legend>
 ${options}
 <div class="option other"><span class="number" aria-hidden="true">${quiz.options.length + 1}.</span><span><label for="quiz-other" class="option-label">${escape(quiz.otherLabel)}</label>
 <input id="quiz-other" name="other" type="text" maxlength="${quiz.maxOther}" placeholder="${escape(quiz.otherPlaceholder)}" autocomplete="off"></span></div>
@@ -54,22 +57,23 @@ const QUIZ_SCRIPT = `<script>
 for (const quiz of document.querySelectorAll(".quiz")) {
   const other = quiz.querySelector("[name=other]");
   other.addEventListener("input", () => {
-    if (other.value.trim()) for (const radio of quiz.querySelectorAll("[name=choice]")) radio.checked = false;
+    if (other.value.trim()) for (const radio of quiz.querySelectorAll("[name=choice][type=radio]")) radio.checked = false;
   });
   quiz.addEventListener("change", (event) => {
-    if (event.target.name === "choice") other.value = "";
+    if (event.target.name === "choice" && event.target.type === "radio") other.value = "";
   });
 }
 </script>`;
 
-// What the owner answered: what they typed, else the option they picked, else nothing. Either is the owner's own
-// words to heyyy, so a picked option is trusted no more than typing.
-export function answerFrom(form: FormData, max: number): string | null {
-  for (const field of ["other", "choice"]) {
-    const value = String(form.get(field) ?? "").replace(/\s+/g, " ").trim();
-    if (value) return value.slice(0, max);
-  }
-  return null;
+// What the owner answered. One answer: what they typed, else the option they picked. Several: every option they
+// picked, then what they typed, in one line. Nothing at all is null. Either way it's the owner's own words to heyyy,
+// so a picked option is trusted no more than typing.
+export function answerFrom(form: FormData, max: number, multi = false): string | null {
+  const clean = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").trim();
+  const typed = clean(form.get("other"));
+  const picked = form.getAll("choice").map(clean).filter(Boolean);
+  const parts = multi ? [...new Set([...picked, typed].filter(Boolean))] : [typed || picked[0] || ""].filter(Boolean);
+  return parts.length ? parts.join(", ").slice(0, max) : null;
 }
 
 // Options from the AI, made safe to show: 2 to 4 with labels, no repeats, exactly one recommended and listed first.

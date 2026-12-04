@@ -156,6 +156,7 @@ async function newSitePage(request: Request, env: Env, message = ""): Promise<Re
     otherLabel: "Other",
     otherPlaceholder: at === START_QUESTIONS.length - 1 ? "Type a name" : "Type your own answer",
     maxOther: at === START_QUESTIONS.length - 1 ? MAX_TITLE : MAX_ANSWER,
+    multi: START_QUESTIONS[at].multi,
   });
   const back = first ? "" : `\n<p><a href="/">Back to your sites</a></p>`;
   return html(first ? "Welcome to heyyy" : "Make another site", `<h1>${first ? "Hey! Let's make your site." : "Let's make another site."}</h1>\n${alert}${intro}${quiz}${back}`, message ? 400 : 200, { signedIn: true });
@@ -173,8 +174,8 @@ async function answerNewSite(request: Request, env: Env): Promise<Response> {
   // A second tab answering an old question: just show where things are.
   if (String(form.get("question")) !== String(at)) return toQuiz;
   const naming = at === START_QUESTIONS.length - 1;
-  const answer = answerFrom(form, naming ? MAX_TITLE : MAX_ANSWER);
-  if (!answer) return newSitePage(request, env, naming ? "Pick a name, or type your own." : "Pick an answer, or type your own.");
+  const answer = answerFrom(form, naming ? MAX_TITLE : MAX_ANSWER, START_QUESTIONS[at].multi);
+  if (!answer) return newSitePage(request, env, naming ? "Pick a name, or type your own." : START_QUESTIONS[at].multi ? "Pick at least one, or type your own." : "Pick an answer, or type your own.");
   if (!naming) {
     await saveNewSiteAnswers(env.DB, owner.id, [...started.answers, answer]);
     return toQuiz;

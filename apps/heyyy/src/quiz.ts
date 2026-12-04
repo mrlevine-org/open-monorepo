@@ -12,6 +12,8 @@ export const FIRST_DRAFT = "Write my site's first draft from my answers: a home 
 
 export interface Question {
   ask: string;
+  // The owner can pick several answers (#202).
+  multi?: boolean;
   // Extra guidance for the AI, when the question needs it.
   hint?: string;
   // How the answer reads in the brief's About section.
@@ -36,6 +38,9 @@ export const QUESTIONS: Question[] = [
   {
     ask: "Who visits it?",
     about: "Visitors",
+    // Most sites have more than one kind of visitor.
+    multi: true,
+    hint: "They can pick several, so make each option one kind of visitor.",
     fallback: [
       option("Customers nearby", "People who might buy from you or stop by.", true),
       option("Family and friends", "People who already know you."),

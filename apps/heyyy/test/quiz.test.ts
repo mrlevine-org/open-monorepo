@@ -41,6 +41,20 @@ test("what's typed wins, then the picked option, else nothing", () => {
   assert.equal(answerFrom(form({}), 200), null);
 });
 
+test("on a several-answer question, every pick and what's typed count, once each", () => {
+  const data = new FormData();
+  data.append("choice", "Customers nearby");
+  data.append("choice", " Family and  friends ");
+  data.append("choice", "Customers nearby");
+  data.set("other", "My church group");
+  assert.equal(answerFrom(data, 200, true), "Customers nearby, Family and friends, My church group");
+  // One answer only: typing still wins.
+  assert.equal(answerFrom(data, 200), "My church group");
+  const none = new FormData();
+  none.set("other", " ");
+  assert.equal(answerFrom(none, 200, true), null);
+});
+
 test("the start quiz's answers are the About section of a new site's first brief", () => {
   const brief = boilerplate("Potato", aboutSection(["Selling potatoes", "Neighbours", "Order a sack"]))["AGENTS.md"];
   assert.match(brief, /^# Potato\n\n## About\n\n- For: Selling potatoes\n- Visitors: Neighbours\n- Visitors should: Order a sack\n\n## Rules\n\n\(Only what/);

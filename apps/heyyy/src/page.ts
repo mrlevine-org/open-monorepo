@@ -53,7 +53,8 @@ const STYLE = `
   .quiz .step { display: block; font-size: 0.95rem; font-weight: 600; color: var(--muted); }
   .option { display: flex; gap: 0.6rem; align-items: flex-start; background: var(--card); border: 2px solid var(--line); border-radius: 1rem; padding: 0.75rem 1rem; margin: 0 0 0.5rem; font-weight: 400; cursor: pointer; }
   .option:has(input:checked), .option.other:has(input:not(:placeholder-shown)) { border-color: var(--coral); }
-  .option input[type="radio"] { width: 1.25rem; height: 1.25rem; margin: 0.2rem 0 0; flex: none; accent-color: var(--coral); }
+  .quiz .pick-any { display: block; font-size: 0.95rem; font-weight: 400; color: var(--muted); }
+  .option input[type="radio"], .option input[type="checkbox"] { width: 1.25rem; height: 1.25rem; margin: 0.2rem 0 0; flex: none; accent-color: var(--coral); }
   .option .number { color: var(--muted); font-weight: 600; min-width: 1.25rem; }
   .option > span:last-child { flex: 1; min-width: 0; }
   .option-label { display: inline; font-weight: 700; margin: 0; }

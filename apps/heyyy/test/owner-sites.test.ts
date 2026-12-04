@@ -187,7 +187,7 @@ test("four answers make the site with its brief in the first commit, then build 
   await owner.get("/new");
   await owner.answer(0, { choice: "Showing my work or hobby" });
   await owner.get("/new");
-  // Typing wins over a picked option.
+  // Who visits takes several: the pick and what's typed both count.
   await owner.answer(1, { choice: "Customers nearby", other: "  Neighbours on   my street " });
   await owner.get("/new");
   await owner.answer(2, { choice: "Get in touch with me" });
@@ -203,7 +203,7 @@ test("four answers make the site with its brief in the first commit, then build 
   const last = await owner.answer(3, { choice: "Grandma's Garden" });
   assert.match(last.headers.get("location")!, /^\/sites\/grandmas-garden\/requests\/[0-9a-f-]{36}$/);
   assert.deepEqual(created, ["grandmas-garden"]);
-  assert.match(firstBrief, /^# Grandma's Garden\n\n## About\n\n- For: Showing my work or hobby\n- Visitors: Neighbours on my street\n- Visitors should: Get in touch with me\n\n## Rules\n/);
+  assert.match(firstBrief, /^# Grandma's Garden\n\n## About\n\n- For: Showing my work or hobby\n- Visitors: Customers nearby, Neighbours on my street\n- Visitors should: Get in touch with me\n\n## Rules\n/);
   // The draft was committed and put live.
   assert.equal(pushes.length, 1);
   assert.match(files.get("/workspace/site/content/_index.md")!, /for my neighbours/);
@@ -217,7 +217,7 @@ test("four answers make the site with its brief in the first commit, then build 
   assert.deepEqual(rows.results.map((row) => ({ ...row })), [{ request: FIRST_DRAFT, outcome: "done" }]);
   assert.equal((await owner.env.DB.prepare("SELECT COUNT(*) AS n FROM new_sites").bind().first<{ n: number }>())!.n, 0);
   const kept = await owner.env.DB.prepare("SELECT answers FROM quizzes WHERE site_name = 'grandmas-garden'").bind().first<{ answers: string }>();
-  assert.deepEqual(JSON.parse(kept!.answers), ["Showing my work or hobby", "Neighbours on my street", "Get in touch with me"]);
+  assert.deepEqual(JSON.parse(kept!.answers), ["Showing my work or hobby", "Customers nearby, Neighbours on my street", "Get in touch with me"]);
 });
 
 test("an owner with one site goes straight to its page", async () => {
@@ -609,6 +609,32 @@ test("if the first draft misses, the starting site still goes live and the owner
   assert.match(html, /<strong>heyyy can't do that yet\.<\/strong> heyyy couldn&#39;t tell what to write\./);
   assert.match(html, /<legend>What&#39;s next for Potato\?<\/legend>/);
   assert.deepEqual(builds, ["potato"]);
+});
+
+test("who visits takes several answers, as checkboxes, and they all go in the brief", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  let firstBrief = "";
+  transport.push = async ({ fs, dir }) => {
+    firstBrief = (await fs.promises.readFile(`${dir}/AGENTS.md`, "utf8")) as string;
+  };
+  await owner.get("/new");
+  await owner.answer(0, { choice: "Showing my work or hobby" });
+  const second = await (await owner.get("/new")).text();
+  assert.match(second, /<legend><span class="step">2 of 4<\/span> Who visits it\? <span class="pick-any">Pick all that fit\.<\/span><\/legend>/);
+  assert.equal(second.match(/<input type="checkbox" name="choice"/g)?.length, 4);
+  assert.doesNotMatch(second, /<input type="radio"/);
+  const empty = await owner.answer(1, {});
+  assert.match(await empty.text(), /Pick at least one, or type your own\./);
+  const picks = new URLSearchParams([["question", "1"], ["choice", "Customers nearby"], ["choice", "Family and friends"], ["other", "Neighbours"]]);
+  await worker.fetch(new Request("https://heyyy.website/new", { method: "POST", body: picks, headers: { cookie: owner.cookie } }), owner.env);
+  // The other questions are still one answer.
+  assert.match(await (await owner.get("/new")).text(), /3 of 4[\s\S]*<input type="radio"/);
+  await owner.answer(2, { choice: "Get in touch with me" });
+  await owner.get("/new");
+  fakeChanger([{ calls: [callOf("cannot_do", { reason: "Not now." })] }]);
+  await owner.answer(3, { other: "Potato" });
+  assert.match(firstBrief, /- Visitors: Customers nearby, Family and friends, Neighbours\n/);
 });
 
 test("the quiz asks again when nothing is picked, and ignores an old tab's answer", async () => {
