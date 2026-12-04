@@ -522,6 +522,134 @@ function Sync-LabAccounts {
     $results
 }
 
+# ---- Password resets (slice 6) ---------------------------------------------------------------------------------
+
+# Picks students by period text, and/or one student by exact Canvas login_id, Canvas ID or full name. Needs at least one,
+# so a reset can never run on the whole roster by accident.
+function Select-Students {
+    param([Parameter(Mandatory)][object[]]$Students, [string]$Period, [string]$Student)
+    if (-not $Period -and -not $Student) { throw 'Say which students: -Period or -Student (a reset never runs on the whole roster).' }
+    $picked = @($Students)
+    if ($Period) { $picked = @($picked | Where-Object { $_.Periods -like "*$Period*" }) }
+    if ($Student) {
+        $key = ConvertTo-MatchKey $Student
+        $picked = @($picked | Where-Object { (ConvertTo-MatchKey $_.LoginId) -eq $key -or [string]$_.CanvasId -eq $Student.Trim() -or (ConvertTo-MatchKey $_.Name) -eq $key })
+    }
+    $picked
+}
+
+# What a reset would do, without doing it: which accounts get a new password, and which students are skipped.
+function New-ResetPlan {
+    param([Parameter(Mandatory)][object[]]$Students, [object[]]$Accounts = @())
+    $index = New-AccountIndex $Accounts
+    $targets = @(); $skipped = @(); $claimed = @{}
+    foreach ($student in ($Students | Sort-Object Name)) {
+        $hits = @(Find-LabAccount $student $index)
+        if (-not $hits.Count) { $skipped += [pscustomobject]@{ Student = $student.Name; Problem = 'Has no account yet. Run Sync-LabAccounts first.' }; continue }
+        $account = $hits[0]
+        if ($claimed[$account.SamAccountName]) { $skipped += [pscustomobject]@{ Student = $student.Name; Problem = "Matches the same account ($($account.SamAccountName)) as $($claimed[$account.SamAccountName])" }; continue }
+        $claimed[$account.SamAccountName] = $student.Name
+        if (-not $account.Enabled) { $skipped += [pscustomobject]@{ Student = $student.Name; Problem = "Account $($account.SamAccountName) is turned off. Left as is." }; continue }
+        $targets += [pscustomobject]@{
+            Account = $account.SamAccountName; Student = $student.Name; Periods = $student.Periods
+            LockedOut = [bool](Get-Prop $account 'LockedOut')
+        }
+    }
+    $canonical = @(
+        $targets | ForEach-Object { "R|$($_.Account)|$($_.LockedOut)" }
+        $skipped | ForEach-Object { "S|$($_.Student)|$($_.Problem)" }
+    ) -join "`n"
+    [pscustomobject]@{ Id = Get-PlanId $canonical; Targets = $targets; Skipped = $skipped }
+}
+
+function Show-ResetPlan {
+    param([Parameter(Mandatory)]$Plan, [string]$Scope)
+    Write-Host "PREVIEW of a password reset for $Scope. Nothing has changed yet. Plan $($Plan.Id)."
+    Write-Host ''
+    Write-Host "Give $(@($Plan.Targets).Count) accounts a new unique starting password (must be changed at first sign-in; locked accounts are unlocked):"
+    if (@($Plan.Targets).Count) { ($Plan.Targets | Select-Object Student, @{ n = 'Username'; e = { $_.Account } }, @{ n = 'Locked now'; e = { if ($_.LockedOut) { 'yes' } else { '' } } } | Format-Table -AutoSize | Out-String -Width 220) | Write-Host }
+    Write-Host "Skip $(@($Plan.Skipped).Count) students:"
+    if (@($Plan.Skipped).Count) { ($Plan.Skipped | Format-Table -AutoSize -Wrap | Out-String -Width 220) | Write-Host }
+    Write-Host 'A student signed in right now stays signed in; the new password applies the next time they sign in.'
+}
+
+function Reset-LabPasswords {
+    <#
+    .SYNOPSIS
+    Gives one student, or a whole period, a new unique starting password.
+    .DESCRIPTION
+    Without -Apply it only shows a preview and a plan ID. With -Apply <plan ID> it rebuilds the plan from fresh data and runs
+    it only if it is exactly the plan you previewed. The student must change the password at first sign-in. Slips (with the
+    passwords) and a log (without them) go to the report folder, outside the repo. Accounts are never turned on, off or deleted.
+    .EXAMPLE
+    Reset-LabPasswords -Student aabla29035
+    .EXAMPLE
+    Reset-LabPasswords -Period '4-6(A)' -Apply 1A2B3C4D
+    #>
+    param([string]$Period, [string]$Student, [string]$Apply, [string]$ConfigPath)
+    $config = if ($ConfigPath) { Import-209Config $ConfigPath } else { Import-209Config }
+    $picked = @(Select-Students -Students @(Join-Students (Get-CanvasRoster $config)) -Period $Period -Student $Student)
+    $scope = (@(if ($Period) { "period '$Period'" }; if ($Student) { "student '$Student'" }) -join ' and ')
+    if (-not $picked.Count) { Write-Host "No students on your rosters match $scope."; return }
+    $plan = New-ResetPlan -Students $picked -Accounts @(Get-LabAccounts $config)
+    $args = (@(if ($Period) { "-Period '$Period'" }; if ($Student) { "-Student '$Student'" }) -join ' ')
+
+    if (-not $Apply) {
+        Show-ResetPlan $plan $scope
+        if (@($plan.Targets).Count) { Write-Host "To run exactly this plan: Reset-LabPasswords $args -Apply $($plan.Id)" }
+        return $plan
+    }
+    if ($Apply -ne $plan.Id) {
+        Write-Warning "Plan $Apply no longer matches the roster or the accounts, so nothing was changed. Here is the new preview."
+        Show-ResetPlan $plan $scope
+        if (@($plan.Targets).Count) { Write-Host "To run this new plan: Reset-LabPasswords $args -Apply $($plan.Id)" }
+        return
+    }
+
+    $passwords = @{}
+    $resets = @($plan.Targets | ForEach-Object {
+        $passwords[$_.Account] = New-StartingPassword
+        $_ | Select-Object *, @{ n = 'Password'; e = { $passwords[$_.Account] } }
+    })
+    $results = @(Invoke-Command -ComputerName $config.ComputerName -ArgumentList $config.StudentsOU, $resets -ScriptBlock {
+        param($ou, $resets)
+        $ErrorActionPreference = 'Stop'
+        foreach ($r in $resets) {
+            try {
+                $user = Get-ADUser -Identity $r.Account
+                if ($user.DistinguishedName -notlike "*,$ou") { throw "$($r.Account) is not in the Students OU; not changed." }
+                Set-ADAccountPassword -Identity $user -Reset -NewPassword (ConvertTo-SecureString $r.Password -AsPlainText -Force)
+                Set-ADUser -Identity $user -ChangePasswordAtLogon $true
+                Unlock-ADAccount -Identity $user
+                [pscustomobject]@{ Kind = 'reset'; Target = $r.Account; Ok = $true; Message = '' }
+            } catch { [pscustomobject]@{ Kind = 'reset'; Target = $r.Account; Ok = $false; Message = $_.Exception.Message } }
+        }
+    } | Select-Object Kind, Target, Ok, Message)
+
+    $stamp = Get-Date -Format 'yyyy-MM-dd-HHmm'
+    $label = '-reset-' + ((@($Period, $Student) | Where-Object { $_ }) -join '-' -replace '[^A-Za-z0-9-]', '')
+    $logFolder = Join-Path $config.ReportFolder 'log'
+    $slipFolder = Join-Path $config.ReportFolder 'slips'
+    New-Item -ItemType Directory -Force $logFolder, $slipFolder | Out-Null
+    $logFile = Join-Path $logFolder "$stamp$label.csv"
+    $results | Export-Csv $logFile -NoTypeInformation -Encoding UTF8
+
+    $done = @{}; $results | Where-Object Ok | ForEach-Object { $done[$_.Target] = $true }
+    $slipRows = @($resets | Where-Object { $done[$_.Account] } | ForEach-Object {
+        [pscustomobject]@{ DisplayName = $_.Student; Periods = $_.Periods; Username = $_.Account; Password = $_.Password }
+    })
+    if ($slipRows.Count) {
+        $slipFile = Join-Path $slipFolder "$stamp-slips$label.html"
+        Format-Slips -Rows $slipRows -Title "Password reset slips $stamp" | Set-Content $slipFile -Encoding UTF8
+    }
+    $failed = @($results | Where-Object { -not $_.Ok })
+    Write-Host "Done. Reset $($slipRows.Count) passwords. Failed: $($failed.Count)."
+    if ($failed.Count) { ($failed | Format-Table -AutoSize -Wrap | Out-String -Width 220) | Write-Host }
+    if ($slipRows.Count) { Write-Host "Slips: $slipFile  (holds passwords: print, hand out, then delete it)" }
+    Write-Host "Log: $logFile"
+    $results
+}
+
 function Test-TcpPort([string]$Computer, [int]$Port, [int]$TimeoutMs = 800) {
     $client = New-Object Net.Sockets.TcpClient
     try {
@@ -562,4 +690,5 @@ function Test-LabPcAccess {
 }
 
 Export-ModuleMember -Function Import-209Config, Get-CanvasRoster, Get-LabAccounts, Join-Students, New-StatusReport, Show-LabStatus,
-    Test-LabPcAccess, Get-AccessVerdict, New-StartingPassword, Get-PeriodGroup, New-AccountPlan, Format-Slips, Sync-LabAccounts
+    Test-LabPcAccess, Get-AccessVerdict, New-StartingPassword, Get-PeriodGroup, New-AccountPlan, Format-Slips, Sync-LabAccounts,
+    Select-Students, New-ResetPlan, Reset-LabPasswords

@@ -173,5 +173,34 @@ Test-Case 'slips encode names, so odd characters print as text' {
     if ($html -notmatch '<html lang="en">') { throw 'page language missing' }
 }
 
+# ---- Password resets (slice 6) ----
+Test-Case 'a reset needs a period or a student, never the whole roster' {
+    $threw = $false
+    try { Select-Students -Students $students } catch { $threw = $true }
+    if (-not $threw) { throw 'a reset with no scope was allowed' }
+}
+Test-Case 'a period picks only students in it, and a student is found by login_id, Canvas ID or full name' {
+    Assert-Equal @(Select-Students -Students $students -Period '3 AI').Count 1
+    Assert-Equal (Select-Students -Students $students -Student 'BSAMPLE2').Name 'Ben Sample'
+    Assert-Equal (Select-Students -Students $students -Student '3').Name 'Cy Placeholder'
+    Assert-Equal (Select-Students -Students $students -Student 'ada example').CanvasId 1
+    Assert-Equal @(Select-Students -Students $students -Student 'Sample').Count 0
+}
+Test-Case 'a reset plan targets enabled accounts and skips missing and turned-off ones' {
+    $plan = New-ResetPlan -Students $students -Accounts $accounts
+    Assert-Equal @($plan.Targets).Count 3
+    Assert-Equal (($plan.Targets.Account | Sort-Object) -join ',') 'aexample1,BSample,cplaceholder3'
+    $reasons = ($plan.Skipped | ForEach-Object { "$($_.Student): $($_.Problem)" }) -join ' | '
+    if ($reasons -notmatch 'Di Testerson: Account dtesterson4 is turned off') { throw "turned-off account not skipped: $reasons" }
+    if ($reasons -notmatch 'Eve Nobody: Has no account') { throw "missing account not skipped: $reasons" }
+}
+Test-Case 'a locked account is flagged in the reset plan, and the plan ID changes with the plan' {
+    $plan = New-ResetPlan -Students $students -Accounts $accounts
+    Assert-Equal (($plan.Targets | Where-Object Account -eq 'BSample').LockedOut) $true
+    $other = New-ResetPlan -Students @($students | Where-Object CanvasId -eq 1) -Accounts $accounts
+    if ($plan.Id -eq $other.Id) { throw 'plan ID did not change' }
+    Assert-Equal $plan.Id (New-ResetPlan -Students $students -Accounts $accounts).Id
+}
+
 if ($script:failures) { Write-Host "`n$($script:failures) failed"; exit 1 }
 Write-Host "`nall passed"
