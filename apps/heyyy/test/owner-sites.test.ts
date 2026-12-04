@@ -870,6 +870,28 @@ test("a part heyyy can't do is skipped, and the rest still goes live", async () 
   );
 });
 
+test("what heyyy can't do is saved as a miss, each part on its own, but heyyy's own errors aren't", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const saved = async () => (await owner.env.DB.prepare("SELECT site_name, part, reason FROM misses ORDER BY id").bind().all<Record<string, string>>()).results.map((row) => ({ ...row }));
+  fakeChanger([{ calls: [callOf("cannot_do", { reason: "heyyy can't add pictures yet." })] }]);
+  await owner.follow(await owner.ask("potato", "Add a photo of the shop"));
+  assert.deepEqual(await saved(), [{ site_name: "potato", part: "Add a photo of the shop", reason: "heyyy can't add pictures yet." }]);
+  builder.splitBrain = () => ({ parts: async () => ["Add a video", "Make the colors warmer"] });
+  fakeChanger([
+    { calls: [callOf("cannot_do", { reason: "heyyy can't add videos yet." })] },
+    { calls: [callOf("write_file", { path: "assets/css/extended/colors.css", contents: "body{}\n" })] },
+    { calls: [callOf("done", { summary: "Made the colors warmer.", commit: "style: make the colors warmer" })] },
+  ]);
+  await owner.follow(await owner.ask("potato", "Add a video and make the colors warmer"));
+  assert.deepEqual((await saved()).map((row) => row.part), ["Add a photo of the shop", "Add a video"]);
+  builder.splitBrain = () => ({ parts: async () => null });
+  builder.editor = (): EditBox => ({ ...quietBox, clone: async () => { throw new Error("down"); } });
+  await owner.follow(await owner.ask("potato", "Say hello"));
+  assert.equal((await saved()).length, 2);
+});
+
 test("a tapped idea is one thing already, so it isn't split", async () => {
   fakeBuilder();
   const owner = await signedIn(fakeArtifacts().artifacts);

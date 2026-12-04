@@ -20,6 +20,7 @@ import { checkSite } from "./check.ts";
 import { makeChange, MAX_REQUEST, type Brain, type EditBox } from "./change.ts";
 import { answerFrom, clickQuiz } from "./click-quiz.ts";
 import { changeLine, changesOfRequest, claimUndo, recentChanges, recordChange, releaseUndo } from "./history.ts";
+import { recordMiss } from "./misses.ts";
 import { undoChange } from "./undo.ts";
 import { capFor, capReached, leftLine, requestsLeft } from "./caps.ts";
 import { ideasFor, saveIdeas } from "./ideas.ts";
@@ -305,6 +306,15 @@ export async function runRequest(env: Env, id: string): Promise<void> {
         // A part heyyy can't do is skipped; an error (heyyy itself broke) would hit the next part too, so it stops
         // there (#175).
         missed.push({ part: parts[i], reason: result.reason });
+        // A miss is saved for the roadmap (#89); an error is heyyy breaking, not something it can't do, and a first
+        // draft is heyyy's own request, not the owner's.
+        if (result.kind === "miss" && row.request !== FIRST_DRAFT) {
+          try {
+            await recordMiss(env.DB, name, id, parts[i], result.reason);
+          } catch (error) {
+            console.error("Couldn't save miss", name, error);
+          }
+        }
         if (result.kind === "error" || parts.length === 1) {
           if (!done.length) {
             // A new site's first draft that didn't work still puts the starting site live, so its page has something to show.
