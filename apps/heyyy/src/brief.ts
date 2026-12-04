@@ -17,3 +17,8 @@ export function withSection(brief: string, heading: string, body: string): strin
 export function ideasSection(ideas: Option[]): string {
   return ideas.map((idea) => `- ${idea.label}${idea.description ? `: ${idea.description}` : ""}`).join("\n");
 }
+
+// The Up next section: one line each, oldest first; a placeholder when nothing waits.
+export function upNextSection(items: string[]): string {
+  return items.length ? items.map((item) => `- ${item}`).join("\n") : "(Extra parts of requests, waiting their turn.)";
+}

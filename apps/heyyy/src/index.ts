@@ -21,6 +21,7 @@ import { makeChange, MAX_REQUEST, type Brain, type EditBox } from "./change.ts";
 import { answerFrom, clickQuiz } from "./click-quiz.ts";
 import { recentChanges, recordChange } from "./history.ts";
 import { ideasFor, saveIdeas } from "./ideas.ts";
+import { nextUpNext, saveUpNext, upNextFor, withUpNext } from "./up-next.ts";
 import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
@@ -226,7 +227,7 @@ async function requestBlock(env: Env, site: { name: string; title: string }): Pr
   return clickQuiz({
     action: `/sites/${site.name}/change`,
     question: `What's next for ${site.title}?`,
-    options: await ideasFor(env.DB, site.name),
+    options: withUpNext(await ideasFor(env.DB, site.name), await upNextFor(env.DB, site.name)),
     otherLabel: "Other",
     otherPlaceholder: "Type any change",
     maxOther: MAX_REQUEST,
@@ -275,7 +276,10 @@ export async function runRequest(env: Env, id: string): Promise<void> {
   if (!row || row.outcome) return;
   const name = row.site_name;
   try {
-    const parts = await partsOf(env, row.site_name, row.request);
+    const upNext = await upNextFor(env.DB, name);
+    const { parts, later } = await partsOf(env, name, row.request, upNext);
+    // What Up next holds once this request's changes are in: without the item the owner tapped, with the extra parts.
+    const plannedUpNext = nextUpNext(upNext, upNext.includes(row.request) ? row.request : null, later);
     const done: string[] = [];
     const missed: { part: string; reason: string }[] = [];
     let live = true;
@@ -284,6 +288,7 @@ export async function runRequest(env: Env, id: string): Promise<void> {
       const result = await makeChange(env.ARTIFACTS, builder.editor(env, name), builder.brain(env), name, parts[i], (step) => setStep(env.DB, id, step), {
         asked: row.request,
         ideas: i === parts.length - 1,
+        upNext: plannedUpNext,
       });
       if (!result.ok) {
         // A part heyyy can't do is skipped; an error (heyyy itself broke) would hit the next part too, so it stops
@@ -313,13 +318,19 @@ export async function runRequest(env: Env, id: string): Promise<void> {
           console.error("Couldn't save ideas", name, error);
         }
       }
+      // The brief already has the new Up next; the site page reads it from here.
+      try {
+        await saveUpNext(env.DB, name, plannedUpNext);
+      } catch (error) {
+        console.error("Couldn't save Up next", name, error);
+      }
       // Each part goes live as it finishes: a win partway through, not one long wait (ADR 0012).
       await setStep(env.DB, id, "publishing");
       live = await publish(env, name);
       done.push(result.summary);
     }
     if (!done.length) return finishRequest(env.DB, id, "miss", partsMessage(parts, done, missed, live));
-    await finishRequest(env.DB, id, live ? "done" : "notlive", parts.length === 1 ? done[0] : partsMessage(parts, done, missed, live));
+    await finishRequest(env.DB, id, live ? "done" : "notlive", parts.length === 1 ? done[0] : partsMessage(parts, done, missed, live, later));
   } catch (error) {
     console.error("Request crashed", name, id, error);
     await finishRequest(env.DB, id, "error", "heyyy couldn't finish that. Please try again in a minute.");
@@ -328,24 +339,25 @@ export async function runRequest(env: Env, id: string): Promise<void> {
 
 // What a split request's banner says: how many changes are live, each one, then each part heyyy couldn't do and
 // why, and any it never started (#175).
-export function partsMessage(parts: string[], done: string[], missed: { part: string; reason: string }[], live: boolean): string {
+export function partsMessage(parts: string[], done: string[], missed: { part: string; reason: string }[], live: boolean, later: string[] = []): string {
   const state = live ? "live" : "saved";
   const lines = done.length === parts.length ? [`All ${parts.length} changes are ${state}.`] : done.length ? [`${done.length} of ${parts.length} changes are ${state}.`] : [];
   for (const summary of done) lines.push(`- ${summary}`);
   for (const miss of missed) lines.push(`heyyy couldn't do “${miss.part}”: ${miss.reason}`);
   const notStarted = parts.slice(done.length + missed.length);
   if (notStarted.length) lines.push(`heyyy stopped before ${notStarted.map((part) => `“${part}”`).join(" and ")}. Ask again in a minute.`);
+  if (later.length) lines.push(`Saved in Up next, first in your list: ${later.map((part) => `“${part}”`).join(", ")}.`);
   return lines.join("\n");
 }
 
-// The request's one-thing parts (ADR 0012). A first draft and a tapped idea are one thing already, so they skip the
-// AI. Parts past the first three are logged for now; #176 keeps them as Up next.
-async function partsOf(env: Env, name: string, request: string): Promise<string[]> {
-  if (request === FIRST_DRAFT) return [request];
-  if ((await ideasFor(env.DB, name)).some((idea) => idea.label === request)) return [request];
+// The request's one-thing parts (ADR 0012): at most MAX_PARTS to do now, and `later`, the rest, for Up next (#176).
+// A first draft, a tapped idea and a tapped Up next item are one thing already, so they skip the AI.
+async function partsOf(env: Env, name: string, request: string, upNext: string[]): Promise<{ parts: string[]; later: string[] }> {
+  const one = { parts: [request], later: [] };
+  if (request === FIRST_DRAFT || upNext.includes(request)) return one;
+  if ((await ideasFor(env.DB, name)).some((idea) => idea.label === request)) return one;
   const parts = await splitRequest(builder.splitBrain(env), request);
-  if (parts.length > MAX_PARTS) console.log("Parts for later", name, JSON.stringify(parts.slice(MAX_PARTS)));
-  return parts.slice(0, MAX_PARTS);
+  return { parts: parts.slice(0, MAX_PARTS), later: parts.slice(MAX_PARTS) };
 }
 
 // The waiting page (#162): what's happening now, until the request finishes and the site page shows how it went.

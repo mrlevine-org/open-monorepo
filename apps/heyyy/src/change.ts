@@ -1,7 +1,7 @@
 // Answers a request: the AI reads and edits the site's files in the Sandbox, and heyyy commits and pushes them (#130, ADRs 0008 and 0009).
 // The model only ever sees five tools, and the paths they accept are limited to what ADR 0006 lets heyyy change.
 import { OUTPUT, runHugo, type BuildBox, type SiteRepos } from "./build.ts";
-import { ideasSection, withSection } from "./brief.ts";
+import { ideasSection, upNextSection, withSection } from "./brief.ts";
 import { checkSite, type CheckResult } from "./check.ts";
 import { cleanOptions, type Option } from "./click-quiz.ts";
 import { gitPassword } from "./sites.ts";
@@ -107,8 +107,9 @@ export async function makeChange(
   request: string,
   progress: (step: "changing" | "checking") => Promise<void> = async () => {},
   // A part of a split request (#175): `asked` is the owner's whole request, for the commit; `ideas` is false
-  // for every part but the last, so the brief's ideas are written once.
-  options: { asked?: string; ideas?: boolean } = {},
+  // for every part but the last, so the brief's ideas are written once. `upNext` is the whole Up next list to
+  // keep in the brief when the change commits (#176); leave it out to keep the list as it is.
+  options: { asked?: string; ideas?: boolean; upNext?: string[] } = {},
 ): Promise<ChangeResult> {
   const asked = options.asked ?? request;
   const keepIdeas = options.ideas ?? true;
@@ -162,7 +163,9 @@ export async function makeChange(
           // The ideas go in the brief, so the repo always says what's next (#171).
           const aiChangedBrief = changed.has("AGENTS.md");
           const ideas = keepIdeas ? cleanOptions(args.ideas) : null;
-          if (ideas && (await writeIdeas(box, ideas))) changed.add("AGENTS.md");
+          const wroteIdeas = ideas ? await writeSection(box, "Ideas", ideasSection(ideas)) : false;
+          const wroteUpNext = options.upNext ? await writeSection(box, "Up next", upNextSection(options.upNext)) : false;
+          if (wroteIdeas || wroteUpNext) changed.add("AGENTS.md");
           return commitAndPush(box, name, message, summary, [...changed].sort(), remote, password, ideas, aiChangedBrief);
         }
         if (verdict.kind === "unavailable") return { ok: false, name, kind: "error", reason: UNCHECKED };
@@ -188,11 +191,12 @@ async function withBrief(box: EditBox, system: string): Promise<string> {
   return `${system}\n\nThe site's brief (AGENTS.md):\n${result.stdout.slice(0, MAX_BRIEF)}`;
 }
 
-// Rewrites the brief's Ideas section. A site with no brief keeps none: its ideas still reach the site page.
-async function writeIdeas(box: EditBox, ideas: Option[]): Promise<boolean> {
+// Rewrites one section of the brief (Ideas, Up next). A site with no brief keeps none: its ideas and Up next still
+// reach the site page.
+async function writeSection(box: EditBox, heading: string, body: string): Promise<boolean> {
   const brief = await box.run(["cat", `${SOURCE}/AGENTS.md`], SOURCE);
   if (brief.exitCode !== 0 || !brief.stdout.trim()) return false;
-  await box.write(`${SOURCE}/AGENTS.md`, withSection(brief.stdout, "Ideas", ideasSection(ideas)));
+  await box.write(`${SOURCE}/AGENTS.md`, withSection(brief.stdout, heading, body));
   return true;
 }
 

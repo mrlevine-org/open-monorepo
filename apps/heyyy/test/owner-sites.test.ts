@@ -885,6 +885,37 @@ test("a tapped idea is one thing already, so it isn't split", async () => {
   assert.match(html, /<p><strong>Done!<\/strong> Added an About page\.<\/p>/);
 });
 
+test("parts past the first three wait in Up next, first among the options, and leave when done", async () => {
+  fakeBuilder();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const parts = ["Add an About page", "Make the colors warmer", "Add our hours", "Add a menu", "Add a map"];
+  builder.splitBrain = () => ({ parts: async () => parts });
+  const step = (name: string) => [
+    { calls: [callOf("write_file", { path: `content/${name}.md`, contents: `# ${name}\n` })] },
+    { calls: [callOf("done", { summary: `Did ${name}.`, commit: `feat: add ${name}` })] },
+  ];
+  const { files } = fakeChanger([...step("one"), ...step("two"), ...step("three")]);
+  files.set("/workspace/site/AGENTS.md", agents("Potato"));
+  const html = await (await owner.follow(await owner.ask("potato", "Lots of things"))).text();
+  assert.match(html, /All 3 changes are live\./);
+  assert.match(html, /Saved in Up next, first in your list: “Add a menu”, “Add a map”\./);
+  assert.match(files.get("/workspace/site/AGENTS.md")!, /## Up next\n\n- Add a menu\n- Add a map\n/);
+  // The site page offers them first.
+  const page = await (await owner.get("/sites/potato")).text();
+  assert.match(page, /name="choice" value="Add a menu"><span class="number" aria-hidden="true">1\.<\/span><span><span class="option-label">Add a menu<\/span><span class="option-description">Up next: you asked for this earlier\./);
+  assert.match(page, /name="choice" value="Add a map"><span class="number" aria-hidden="true">2\./);
+  // Tapping one does it without splitting, and it leaves the list.
+  const split: string[] = [];
+  builder.splitBrain = () => ({ parts: async (request: string) => void split.push(request) });
+  fakeChanger(step("menu"));
+  await owner.follow(await owner.post("/sites/potato/change", { choice: "Add a menu" }, owner.cookie));
+  assert.deepEqual(split, []);
+  const after = await (await owner.get("/sites/potato")).text();
+  assert.doesNotMatch(after, /value="Add a menu"/);
+  assert.match(after, /value="Add a map"/);
+});
+
 test("the waiting page says which part is running", async () => {
   fakeBuilder();
   const owner = await signedIn(fakeArtifacts().artifacts);

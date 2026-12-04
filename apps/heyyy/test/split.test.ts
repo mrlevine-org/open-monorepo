@@ -27,3 +27,7 @@ test("a split request's message says what's live, what heyyy couldn't do, and wh
   );
   assert.equal(partsMessage(["A", "B"], ["Did A.", "Did B."], [], false), "All 2 changes are saved.\n- Did A.\n- Did B.");
 });
+
+test("a split request's message says which extra parts were saved in Up next", () => {
+  assert.equal(partsMessage(["A", "B", "C"], ["Did A.", "Did B.", "Did C."], [], true, ["D", "E"]), "All 3 changes are live.\n- Did A.\n- Did B.\n- Did C.\nSaved in Up next, first in your list: “D”, “E”.");
+});
