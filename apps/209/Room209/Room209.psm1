@@ -1,4 +1,5 @@
-# 209: lab logins driven by Canvas rosters. This file only reads; nothing here changes Canvas or the server.
+# 209: lab logins driven by Canvas rosters. Nothing here changes Canvas. The only commands that change the lab server
+# are the -Apply steps (Sync-LabAccounts), and they run only a plan Mr. Levine has already seen in a preview (ADR 0005).
 Set-StrictMode -Version Latest
 
 function Import-209Config {
@@ -61,12 +62,31 @@ function Get-LabAccounts {
     param([Parameter(Mandatory)][hashtable]$Config)
     Invoke-Command -ComputerName $Config.ComputerName -ArgumentList $Config.StudentsOU -ScriptBlock {
         param($ou)
-        Get-ADUser -Filter * -SearchBase $ou -Properties DisplayName, Enabled, LockedOut, LastLogonDate, whenCreated |
-            Select-Object SamAccountName, DisplayName, Enabled, LockedOut, LastLogonDate, whenCreated
-    } | Select-Object SamAccountName, DisplayName, Enabled, LockedOut, LastLogonDate, whenCreated
+        Get-ADUser -Filter * -SearchBase $ou -Properties DisplayName, Enabled, LockedOut, LastLogonDate, whenCreated, EmployeeID, Description, MemberOf |
+            Select-Object SamAccountName, Name, DisplayName, Enabled, LockedOut, LastLogonDate, whenCreated, EmployeeID, Description,
+                @{ n = 'Groups'; e = { @($_.MemberOf | ForEach-Object { ($_ -split ',')[0] -replace '^CN=', '' }) } }
+    } | Select-Object SamAccountName, Name, DisplayName, Enabled, LockedOut, LastLogonDate, whenCreated, EmployeeID, Description, Groups
 }
 
 function ConvertTo-MatchKey([string]$Text) { ($Text -replace '[^A-Za-z0-9]', '').ToLower() }
+
+# A property's value, or $null when the object doesn't have it (StrictMode would throw).
+function Get-Prop($Object, [string]$Name) {
+    $property = $Object.PSObject.Properties[$Name]
+    if ($property) { $property.Value } else { $null }
+}
+
+function New-AccountIndex([object[]]$Accounts) {
+    $index = @{ ByEmployeeId = @{}; ByUsername = @{}; ByDisplayName = @{} }
+    foreach ($account in $Accounts) {
+        $index.ByUsername[(ConvertTo-MatchKey $account.SamAccountName)] = $account
+        $key = ConvertTo-MatchKey (Get-Prop $account 'DisplayName')
+        if ($key) { $index.ByDisplayName[$key] = $account }
+        $id = [string](Get-Prop $account 'EmployeeID')
+        if ($id) { $index.ByEmployeeId[$id] = $account }
+    }
+    $index
+}
 
 # One row per student (by Canvas ID), with every period they are in.
 function Join-Students {
@@ -74,22 +94,28 @@ function Join-Students {
     foreach ($group in ($Roster | Group-Object CanvasId)) {
         $first = $group.Group[0]
         $periods = $group.Group | ForEach-Object { (($_.Section -split ' - ')[-1]) + ' ' + (($_.Course -split ' - ')[0]) } | Sort-Object -Unique
+        $parts = ([string]$first.SortName) -split ',\s*', 2
         [pscustomobject]@{
-            CanvasId = $first.CanvasId
-            Name     = $first.Name
-            LoginId  = $first.LoginId
-            Periods  = $periods -join '; '
+            CanvasId  = $first.CanvasId
+            Name      = $first.Name
+            GivenName = if ($parts.Count -gt 1) { $parts[1] } else { '' }
+            Surname   = $parts[0]
+            LoginId   = $first.LoginId
+            Periods   = $periods -join '; '
         }
     }
 }
 
-# Matches a student to a lab account: the Canvas login_id as username, else the account's full display name (older accounts).
-# Never by first initial + last name: that matched new students to a sibling's or another student's old account (#256).
+# Matches a student to a lab account: the Canvas ID recorded on the account, then the Canvas login_id as username,
+# else the account's full display name (older accounts). Never by first initial + last name: that matched new students
+# to a sibling's or another student's old account (#256).
 function Find-LabAccount {
-    param([Parameter(Mandatory)]$Student, [Parameter(Mandatory)][hashtable]$ByUsername, [Parameter(Mandatory)][hashtable]$ByDisplayName)
-    $hit = $ByUsername[(ConvertTo-MatchKey $Student.LoginId)]
+    param([Parameter(Mandatory)]$Student, [Parameter(Mandatory)][hashtable]$Index)
+    $hit = $Index.ByEmployeeId[[string]$Student.CanvasId]
     if ($hit) { return @($hit) }
-    $hit = $ByDisplayName[(ConvertTo-MatchKey $Student.Name)]
+    $hit = $Index.ByUsername[(ConvertTo-MatchKey $Student.LoginId)]
+    if ($hit) { return @($hit) }
+    $hit = $Index.ByDisplayName[(ConvertTo-MatchKey $Student.Name)]
     if ($hit) { return @($hit) }
     @()
 }
@@ -101,16 +127,11 @@ function New-StatusReport {
         [datetime]$Now = (Get-Date),
         [int]$StaleDays = 30
     )
-    $byUsername = @{}; $byDisplayName = @{}
-    foreach ($account in $Accounts) {
-        $byUsername[(ConvertTo-MatchKey $account.SamAccountName)] = $account
-        $key = ConvertTo-MatchKey $account.DisplayName
-        if ($key) { $byDisplayName[$key] = $account }
-    }
+    $index = New-AccountIndex $Accounts
 
     $missing = @(); $lockedOut = @(); $notSignedIn = @(); $turnedOff = @(); $matchedNames = @{}
     foreach ($student in $Students) {
-        $hits = @(Find-LabAccount $student $byUsername $byDisplayName)
+        $hits = @(Find-LabAccount $student $index)
         if ($hits.Count -eq 0) {
             $missing += [pscustomobject]@{ Student = $student.Name; Periods = $student.Periods; Username = $student.LoginId }
             continue
@@ -175,6 +196,332 @@ function Show-LabStatus {
     $report
 }
 
+# ---- Creating accounts (slice 5) -------------------------------------------------------------------------------
+
+# Easy-to-type words for starting passwords. Two words and four digits: about 27 bits, and each is changed at first sign-in.
+$script:PasswordWords = @(
+    'Acorn', 'Amber', 'Anchor', 'Apple', 'Arrow', 'Aspen', 'Badge', 'Bagel', 'Basil', 'Beach', 'Berry', 'Bison', 'Blaze', 'Bloom',
+    'Brick', 'Brook', 'Cabin', 'Cactus', 'Camel', 'Candle', 'Canoe', 'Cedar', 'Cherry', 'Cider', 'Cloud', 'Clover', 'Cobalt',
+    'Comet', 'Coral', 'Cotton', 'Crane', 'Daisy', 'Delta', 'Denim', 'Dove', 'Dune', 'Eagle', 'Ember', 'Falcon', 'Fern', 'Finch',
+    'Flame', 'Flint', 'Forest', 'Fossil', 'Frost', 'Galaxy', 'Garden', 'Gecko', 'Ginger', 'Glacier', 'Grape', 'Harbor', 'Hazel',
+    'Heron', 'Honey', 'Jade', 'Jaguar', 'Jungle', 'Kayak', 'Kettle', 'Kiwi', 'Koala', 'Lemon', 'Lotus', 'Lunar', 'Mango', 'Maple',
+    'Marble', 'Meadow', 'Melon', 'Mint', 'Moose', 'Mosaic', 'Nectar', 'Noodle', 'Nova', 'Nutmeg', 'Ocean', 'Olive', 'Orbit',
+    'Otter', 'Panda', 'Pepper', 'Pebble', 'Penguin', 'Pickle', 'Pilot', 'Pine', 'Planet', 'Plum', 'Polar', 'Pony', 'Puzzle',
+    'Quartz', 'Quail', 'Rabbit', 'Radar', 'Raven', 'Reef', 'River', 'Robin', 'Rocket', 'Saddle', 'Salmon', 'Sandal', 'Silver',
+    'Sketch', 'Solar', 'Sparrow', 'Spruce', 'Summit', 'Sunny', 'Tiger', 'Timber', 'Topaz', 'Tulip', 'Turtle', 'Velvet', 'Violet',
+    'Walnut', 'Willow', 'Zebra', 'Zephyr', 'Bamboo', 'Biscuit', 'Breeze', 'Canyon', 'Dolphin', 'Lantern', 'Pretzel'
+)
+
+function New-StartingPassword {
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $pick = {
+            param([int]$Count)
+            $bytes = New-Object byte[] 4
+            $rng.GetBytes($bytes)
+            [int]([BitConverter]::ToUInt32($bytes, 0) % [uint32]$Count)
+        }
+        $words = $script:PasswordWords
+        '{0}-{1}-{2}' -f $words[(& $pick $words.Count)], $words[(& $pick $words.Count)], (1000 + (& $pick 9000))
+    } finally { $rng.Dispose() }
+}
+
+# The security group for one period, e.g. "4-6(A) AP Computer Science Principles" ->
+# Name "209 4-6(A) AP Computer Science Principles", Sam "209 4-6(A) APCSP" (kept within 20 characters).
+function Get-PeriodGroup([string]$Period) {
+    $code, $course = $Period -split ' ', 2
+    $abbreviation = (@(([string]$course) -split '\s+' | ForEach-Object {
+        $word = $_ -replace '[^A-Za-z]', ''
+        if ($word -cmatch '^[A-Z]{2,}$') { $word } elseif ($word) { $word.Substring(0, 1).ToUpper() }
+    }) -join '')
+    $sam = "209 $code $abbreviation"
+    $name = "209 $Period"
+    [pscustomobject]@{
+        Period = $Period
+        Name   = $name.Substring(0, [Math]::Min(64, $name.Length))
+        Sam    = $sam.Substring(0, [Math]::Min(20, $sam.Length))
+    }
+}
+
+function Get-PlanId([string]$Text) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { (($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text)) | Select-Object -First 4 | ForEach-Object { $_.ToString('X2') }) -join '') }
+    finally { $sha.Dispose() }
+}
+
+# What a sync would do, without doing it: accounts to create, existing accounts to tag, groups to make, and students skipped.
+function New-AccountPlan {
+    param(
+        [Parameter(Mandatory)][object[]]$Students,
+        [object[]]$Accounts = @(),
+        [string[]]$ExistingGroups = @(),
+        [string[]]$TakenUsernames = @(),
+        [Parameter(Mandatory)][string]$Domain
+    )
+    $index = New-AccountIndex $Accounts
+    $taken = @{}; foreach ($name in $TakenUsernames) { $taken[$name.ToLower()] = $true }
+    $commonNames = @{}; foreach ($account in $Accounts) { $cn = [string](Get-Prop $account 'Name'); if ($cn) { $commonNames[$cn.ToLower()] = $true } }
+    $existing = @{}; foreach ($group in $ExistingGroups) { $existing[$group.ToLower()] = $true }
+    $claimed = @{}; $groups = @{}
+    $create = @(); $link = @(); $skipped = @()
+
+    foreach ($student in ($Students | Sort-Object Name)) {
+        $periods = @(([string]$student.Periods) -split '; ' | Where-Object { $_ })
+        $wanted = @($periods | ForEach-Object { Get-PeriodGroup $_ })
+        foreach ($group in $wanted) { $groups[$group.Name] = $group }
+        $description = '209: ' + ($periods -join '; ')
+        $hits = @(Find-LabAccount $student $index)
+
+        if ($hits.Count) {
+            $account = $hits[0]
+            if ($claimed[$account.SamAccountName]) {
+                $skipped += [pscustomobject]@{ Student = $student.Name; Problem = "Matches the same account ($($account.SamAccountName)) as $($claimed[$account.SamAccountName])" }
+                continue
+            }
+            $claimed[$account.SamAccountName] = $student.Name
+            if (-not $account.Enabled) {
+                $skipped += [pscustomobject]@{ Student = $student.Name; Problem = "Has an account ($($account.SamAccountName)), but it is turned off. Left as is." }
+                continue
+            }
+            $have = @(Get-Prop $account 'Groups')
+            $add = @($wanted | Where-Object { $have -notcontains $_.Name })
+            $changes = @()
+            if ([string](Get-Prop $account 'EmployeeID') -ne [string]$student.CanvasId) { $changes += 'Canvas ID' }
+            if ([string](Get-Prop $account 'Description') -ne $description) { $changes += 'description' }
+            if ($add.Count) { $changes += 'groups' }
+            if ($changes.Count) {
+                $link += [pscustomobject]@{
+                    Account = $account.SamAccountName; Student = $student.Name; CanvasId = [string]$student.CanvasId
+                    Description = $description; AddGroupSams = @($add | ForEach-Object Sam); Changes = $changes -join ', '
+                }
+            }
+            continue
+        }
+
+        $loginId = ([string]$student.LoginId).ToLower()
+        if ($loginId -notmatch '^[a-z0-9._-]+$') {
+            $skipped += [pscustomobject]@{ Student = $student.Name; Problem = 'Canvas login_id is missing or has characters a username cannot have' }
+            continue
+        }
+        # Windows usernames hold at most 20 characters; the slip shows the exact username to type.
+        $username = $loginId.Substring(0, [Math]::Min(20, $loginId.Length))
+        if ($taken[$username]) {
+            $skipped += [pscustomobject]@{ Student = $student.Name; Problem = "Username $username is already used by an account outside the Students OU" }
+            continue
+        }
+        $cn = [string]$student.Name
+        if ($commonNames[$cn.ToLower()]) { $cn = "$($student.Name) ($username)" }
+        $commonNames[$cn.ToLower()] = $true
+        $create += [pscustomobject]@{
+            Username = $username; Upn = "$loginId@$Domain"; Name = $cn; DisplayName = $student.Name
+            GivenName = $student.GivenName; Surname = $student.Surname; CanvasId = [string]$student.CanvasId
+            Description = $description; GroupSams = @($wanted | ForEach-Object Sam); Periods = $student.Periods
+        }
+    }
+
+    $newGroups = @($groups.Values | Where-Object { -not $existing[$_.Name.ToLower()] } | Sort-Object Name)
+    $canonical = @(
+        $create | ForEach-Object { "C|$($_.Username)|$($_.Upn)|$($_.Name)|$($_.CanvasId)|$($_.Description)|$($_.GroupSams -join ',')" }
+        $link | ForEach-Object { "L|$($_.Account)|$($_.CanvasId)|$($_.Description)|$($_.AddGroupSams -join ',')" }
+        $newGroups | ForEach-Object { "G|$($_.Name)|$($_.Sam)" }
+        $skipped | ForEach-Object { "S|$($_.Student)|$($_.Problem)" }
+    ) -join "`n"
+
+    [pscustomobject]@{
+        Id        = Get-PlanId $canonical
+        Create    = $create
+        Link      = $link
+        NewGroups = $newGroups
+        AllGroups = @($groups.Values | Sort-Object Name)
+        Skipped   = $skipped
+    }
+}
+
+# One printable page of slips. Names and passwords are HTML-encoded. The file holds passwords: print it, then delete it.
+function Format-Slips {
+    param([Parameter(Mandatory)][object[]]$Rows, [string]$Title = 'Lab sign-in slips')
+    $encode = { param($text) [Net.WebUtility]::HtmlEncode([string]$text) }
+    $slips = foreach ($row in ($Rows | Sort-Object Periods, DisplayName)) {
+        @"
+<section class="slip">
+  <h2>$(& $encode $row.DisplayName)</h2>
+  <p class="period">$(& $encode $row.Periods)</p>
+  <dl>
+    <dt>Username</dt><dd><code>$(& $encode $row.Username)</code></dd>
+    <dt>Starting password</dt><dd><code>$(& $encode $row.Password)</code></dd>
+  </dl>
+  <p>Sign in to a lab computer with these. You will choose your own password the first time.</p>
+</section>
+"@
+    }
+    @"
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>$(& $encode $Title)</title>
+<style>
+  body { font-family: Arial, sans-serif; color: #000; background: #fff; margin: 1rem; }
+  h1 { font-size: 1.2rem; }
+  .slips { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+  .slip { border: 2px dashed #000; padding: 0.8rem 1rem; break-inside: avoid; }
+  .slip h2 { font-size: 1.2rem; margin: 0 0 0.2rem; }
+  .period { margin: 0 0 0.5rem; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin: 0 0 0.5rem; }
+  dt { font-weight: bold; }
+  dd { margin: 0; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 1.25rem; }
+  @media print { h1 { display: none; } body { margin: 0; } }
+</style>
+</head>
+<body>
+<h1>$(& $encode $Title): print, cut along the dashed lines, hand out, then delete this file.</h1>
+<div class="slips">
+$($slips -join "`n")
+</div>
+</body>
+</html>
+"@
+}
+
+function Get-LabGroups {
+    param([Parameter(Mandatory)][hashtable]$Config)
+    @(Invoke-Command -ComputerName $Config.ComputerName -ArgumentList $Config.StudentsOU -ScriptBlock {
+        param($ou)
+        Get-ADGroup -Filter * -SearchBase $ou | Select-Object -ExpandProperty Name
+    })
+}
+
+# Usernames already used by any object outside the Students OU (inside it, matching handles them).
+function Get-TakenUsernames {
+    param([Parameter(Mandatory)][hashtable]$Config, [string[]]$Usernames)
+    $safe = @($Usernames | Where-Object { $_ -match '^[a-z0-9._-]+$' })
+    if (-not $safe.Count) { return @() }
+    @(Invoke-Command -ComputerName $Config.ComputerName -ArgumentList $Config.StudentsOU, $safe -ScriptBlock {
+        param($ou, $names)
+        foreach ($name in $names) {
+            Get-ADObject -LDAPFilter "(sAMAccountName=$name)" | Where-Object { $_.DistinguishedName -notlike "*,$ou" } | ForEach-Object { $name }
+        }
+    })
+}
+
+function Get-DomainFromOU([string]$OU) { (@($OU -split ',' | Where-Object { $_ -like 'DC=*' } | ForEach-Object { $_.Substring(3) }) -join '.') }
+
+function Show-AccountPlan {
+    param([Parameter(Mandatory)]$Plan, [string]$Period)
+    $scope = if ($Period) { " for periods matching '$Period'" } else { ' for all your periods' }
+    Write-Host "PREVIEW$scope. Nothing has changed yet. Plan $($Plan.Id)."
+    Write-Host ''
+    Write-Host "Create $(@($Plan.Create).Count) accounts (each gets a unique starting password, printed on slips, changed at first sign-in):"
+    if (@($Plan.Create).Count) { ($Plan.Create | Select-Object DisplayName, Username, Periods | Format-Table -AutoSize | Out-String -Width 220) | Write-Host }
+    Write-Host "Tag $(@($Plan.Link).Count) existing accounts (record Canvas ID, description, period groups; username and password unchanged):"
+    if (@($Plan.Link).Count) { ($Plan.Link | Select-Object Student, Account, Changes | Format-Table -AutoSize | Out-String -Width 220) | Write-Host }
+    Write-Host "Create $(@($Plan.NewGroups).Count) period groups in the Students OU:"
+    if (@($Plan.NewGroups).Count) { ($Plan.NewGroups | Select-Object Name | Format-Table -HideTableHeaders | Out-String) | Write-Host }
+    Write-Host "Skip $(@($Plan.Skipped).Count) students:"
+    if (@($Plan.Skipped).Count) { ($Plan.Skipped | Format-Table -AutoSize -Wrap | Out-String -Width 220) | Write-Host }
+}
+
+function Sync-LabAccounts {
+    <#
+    .SYNOPSIS
+    Creates lab accounts for students on your Canvas rosters who don't have one, and tags existing ones with their periods.
+    .DESCRIPTION
+    Without -Apply it only shows a preview and a plan ID. With -Apply <plan ID> it rebuilds the plan from fresh data and runs it
+    only if it is exactly the plan you previewed; if anything changed, it does nothing and shows the new preview.
+    Slips (with starting passwords) and a log (without them) go to the report folder, outside the repo.
+    .EXAMPLE
+    Sync-LabAccounts -Period '4-6(A)'
+    .EXAMPLE
+    Sync-LabAccounts -Period '4-6(A)' -Apply 1A2B3C4D
+    #>
+    param([string]$Period, [string]$Apply, [string]$ConfigPath)
+    $config = if ($ConfigPath) { Import-209Config $ConfigPath } else { Import-209Config }
+    $students = @(Join-Students (Get-CanvasRoster $config))
+    if ($Period) { $students = @($students | Where-Object { $_.Periods -like "*$Period*" }) }
+    if (-not $students.Count) { Write-Host "No students on your rosters match '$Period'."; return }
+    $accounts = @(Get-LabAccounts $config)
+    $candidates = @($students | ForEach-Object { $id = ([string]$_.LoginId).ToLower(); $id.Substring(0, [Math]::Min(20, $id.Length)) })
+    $plan = New-AccountPlan -Students $students -Accounts $accounts -ExistingGroups (Get-LabGroups $config) `
+        -TakenUsernames (Get-TakenUsernames $config $candidates) -Domain (Get-DomainFromOU $config.StudentsOU)
+
+    $periodArg = if ($Period) { " -Period '$Period'" } else { '' }
+    if (-not $Apply) {
+        Show-AccountPlan $plan $Period
+        if (@($plan.Create).Count + @($plan.Link).Count + @($plan.NewGroups).Count -eq 0) { Write-Host 'Nothing to do.'; return $plan }
+        Write-Host "To run exactly this plan: Sync-LabAccounts$periodArg -Apply $($plan.Id)"
+        return $plan
+    }
+    if ($Apply -ne $plan.Id) {
+        Write-Warning "Plan $Apply no longer matches the roster or the accounts, so nothing was changed. Here is the new preview."
+        Show-AccountPlan $plan $Period
+        Write-Host "To run this new plan: Sync-LabAccounts$periodArg -Apply $($plan.Id)"
+        return
+    }
+
+    $passwords = @{}
+    $creates = @($plan.Create | ForEach-Object {
+        $passwords[$_.Username] = New-StartingPassword
+        $_ | Select-Object *, @{ n = 'Password'; e = { $passwords[$_.Username] } }
+    })
+    $results = @(Invoke-Command -ComputerName $config.ComputerName -ArgumentList $config.StudentsOU, $creates, @($plan.Link), @($plan.NewGroups) -ScriptBlock {
+        param($ou, $creates, $links, $groups)
+        $ErrorActionPreference = 'Stop'
+        function Out-Result($kind, $target, $ok, $message) { [pscustomobject]@{ Kind = $kind; Target = $target; Ok = $ok; Message = $message } }
+        foreach ($group in $groups) {
+            try {
+                if (-not (Get-ADGroup -Filter "Name -eq '$($group.Name)'" -SearchBase $ou)) {
+                    New-ADGroup -Name $group.Name -SamAccountName $group.Sam -GroupScope Global -GroupCategory Security -Path $ou -Description "209: students in $($group.Period)"
+                }
+                Out-Result 'group' $group.Name $true ''
+            } catch { Out-Result 'group' $group.Name $false $_.Exception.Message }
+        }
+        foreach ($c in $creates) {
+            try {
+                $params = @{
+                    Name = $c.Name; SamAccountName = $c.Username; UserPrincipalName = $c.Upn; DisplayName = $c.DisplayName
+                    Description = $c.Description; EmployeeID = $c.CanvasId; Path = $ou; Enabled = $true; ChangePasswordAtLogon = $true
+                    AccountPassword = (ConvertTo-SecureString $c.Password -AsPlainText -Force)
+                }
+                if ($c.GivenName) { $params.GivenName = $c.GivenName }
+                if ($c.Surname) { $params.Surname = $c.Surname }
+                New-ADUser @params
+                foreach ($sam in $c.GroupSams) { Add-ADGroupMember -Identity $sam -Members $c.Username }
+                Out-Result 'create' $c.Username $true ''
+            } catch { Out-Result 'create' $c.Username $false $_.Exception.Message }
+        }
+        foreach ($l in $links) {
+            try {
+                $user = Get-ADUser -Identity $l.Account
+                if ($user.DistinguishedName -notlike "*,$ou") { throw "$($l.Account) is not in the Students OU; not changed." }
+                Set-ADUser -Identity $user -EmployeeID $l.CanvasId -Description $l.Description
+                foreach ($sam in $l.AddGroupSams) { Add-ADGroupMember -Identity $sam -Members $user }
+                Out-Result 'tag' $l.Account $true ''
+            } catch { Out-Result 'tag' $l.Account $false $_.Exception.Message }
+        }
+    } | Select-Object Kind, Target, Ok, Message)
+
+    $stamp = Get-Date -Format 'yyyy-MM-dd-HHmm'
+    $label = if ($Period) { '-' + ($Period -replace '[^A-Za-z0-9-]', '') } else { '' }
+    $logFolder = Join-Path $config.ReportFolder 'log'
+    $slipFolder = Join-Path $config.ReportFolder 'slips'
+    New-Item -ItemType Directory -Force $logFolder, $slipFolder | Out-Null
+    $results | Export-Csv (Join-Path $logFolder "$stamp-sync$label.csv") -NoTypeInformation -Encoding UTF8
+
+    $made = @{}; $results | Where-Object { $_.Kind -eq 'create' -and $_.Ok } | ForEach-Object { $made[$_.Target] = $true }
+    $slipRows = @($creates | Where-Object { $made[$_.Username] })
+    if ($slipRows.Count) {
+        $slipFile = Join-Path $slipFolder "$stamp-slips$label.html"
+        Format-Slips -Rows $slipRows -Title "Lab sign-in slips $stamp$label" | Set-Content $slipFile -Encoding UTF8
+    }
+    $failed = @($results | Where-Object { -not $_.Ok })
+    Write-Host "Done. Created $(@($results | Where-Object { $_.Kind -eq 'create' -and $_.Ok }).Count) accounts, tagged $(@($results | Where-Object { $_.Kind -eq 'tag' -and $_.Ok }).Count), groups ready $(@($results | Where-Object { $_.Kind -eq 'group' -and $_.Ok }).Count). Failed: $($failed.Count)."
+    if ($failed.Count) { ($failed | Format-Table -AutoSize -Wrap | Out-String -Width 220) | Write-Host }
+    if ($slipRows.Count) { Write-Host "Slips: $slipFile  (holds passwords: print, hand out, then delete it)" }
+    Write-Host "Log: $(Join-Path $logFolder "$stamp-sync$label.csv")"
+    $results
+}
+
 function Test-TcpPort([string]$Computer, [int]$Port, [int]$TimeoutMs = 800) {
     $client = New-Object Net.Sockets.TcpClient
     try {
@@ -214,4 +561,5 @@ function Test-LabPcAccess {
     }
 }
 
-Export-ModuleMember -Function Import-209Config, Get-CanvasRoster, Get-LabAccounts, Join-Students, New-StatusReport, Show-LabStatus, Test-LabPcAccess, Get-AccessVerdict
+Export-ModuleMember -Function Import-209Config, Get-CanvasRoster, Get-LabAccounts, Join-Students, New-StatusReport, Show-LabStatus,
+    Test-LabPcAccess, Get-AccessVerdict, New-StartingPassword, Get-PeriodGroup, New-AccountPlan, Format-Slips, Sync-LabAccounts

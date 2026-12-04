@@ -89,5 +89,89 @@ Test-Case 'access verdicts say what is wrong in plain English' {
     Assert-Equal (Get-AccessVerdict -Rpc $true -WinRM $true -Smb $true -CanRun $true) 'Can run commands'
 }
 
+# ---- Creating accounts (slice 5) ----
+function New-Tagged($Sam, $Display, $CanvasId, $Description, $Groups) {
+    $a = New-Account $Sam $Display $true $false ([datetime]'2026-11-01')
+    $a | Add-Member Name $Display; $a | Add-Member EmployeeID $CanvasId; $a | Add-Member Description $Description; $a | Add-Member Groups @($Groups)
+    $a
+}
+$p1 = '1 AP CSP'
+$g1 = Get-PeriodGroup $p1
+
+Test-Case 'starting passwords are two words and four digits, and differ' {
+    $many = @(1..30 | ForEach-Object { New-StartingPassword })
+    foreach ($p in $many) { if ($p -cnotmatch '^[A-Z][a-z]+-[A-Z][a-z]+-\d{4}$') { throw "bad shape: $p" } }
+    if (@($many | Sort-Object -Unique).Count -lt 29) { throw 'passwords repeat too often' }
+}
+Test-Case 'period groups have a readable name and a short username' {
+    $g = Get-PeriodGroup '10-12(A) Artif. Intelligence in the World Honors'
+    Assert-Equal $g.Name '209 10-12(A) Artif. Intelligence in the World Honors'
+    Assert-Equal $g.Sam '209 10-12(A) AIITWH'
+    Assert-Equal (Get-PeriodGroup '4-6(A) AP Computer Science Principles').Sam '209 4-6(A) APCSP'
+    if ((Get-PeriodGroup '1-3(A) Some Very Long Course Name That Goes On And On').Sam.Length -gt 20) { throw 'group username over 20 characters' }
+}
+Test-Case 'a new student gets an account named by login_id, tagged with periods and Canvas ID' {
+    $plan = New-AccountPlan -Students $students -Accounts @() -Domain 'lab.example'
+    $eve = $plan.Create | Where-Object DisplayName -eq 'Eve Nobody'
+    Assert-Equal $eve.Username 'enobody5'
+    Assert-Equal $eve.Upn 'enobody5@lab.example'
+    Assert-Equal $eve.CanvasId '5'
+    Assert-Equal $eve.GivenName 'Eve'
+    Assert-Equal $eve.Surname 'Nobody'
+    Assert-Equal $eve.Description '209: 1 AP CSP'
+    Assert-Equal ($eve.GroupSams -join ',') $g1.Sam
+    $ada = $plan.Create | Where-Object DisplayName -eq 'Ada Example'
+    Assert-Equal $ada.GroupSams.Count 2
+    Assert-Equal @($plan.NewGroups).Count 2
+}
+Test-Case 'an existing account is tagged, never recreated, and its username stays' {
+    $plan = New-AccountPlan -Students $students -Accounts $accounts -Domain 'lab.example'
+    Assert-Equal (@($plan.Create | Where-Object DisplayName -eq 'Ben Sample').Count) 0
+    $ben = $plan.Link | Where-Object Student -eq 'Ben Sample'
+    Assert-Equal $ben.Account 'BSample'
+    Assert-Equal $ben.Changes 'Canvas ID, description, groups'
+}
+Test-Case 'a fully tagged account needs nothing, even after its name changes in Canvas' {
+    $tagged = @(New-Tagged 'enobody5' 'Eve Nobody' '5' '209: 1 AP CSP' @($g1.Name))
+    $renamed = @(Join-Students @(New-Row 'AP CSP - Mr. Levine' 'Mr. Levine - 1' 'Eve Newname' 'Newname, Eve' 'enobody5' 5))
+    $plan = New-AccountPlan -Students $renamed -Accounts $tagged -ExistingGroups @($g1.Name) -Domain 'lab.example'
+    Assert-Equal (@($plan.Create).Count + @($plan.Link).Count + @($plan.NewGroups).Count) 0
+}
+Test-Case 'a turned-off account is skipped, not recreated or turned on' {
+    $plan = New-AccountPlan -Students $students -Accounts $accounts -Domain 'lab.example'
+    $di = $plan.Skipped | Where-Object Student -eq 'Di Testerson'
+    if (-not $di) { throw 'Di was not skipped' }
+    Assert-Equal (@($plan.Create | Where-Object DisplayName -eq 'Di Testerson').Count) 0
+}
+Test-Case 'a login_id over 20 characters is cut to 20 for the username, kept whole for the UPN' {
+    $long = @(Join-Students @(New-Row 'AP CSP - Mr. Levine' 'Mr. Levine - 1' 'Gus Longname' 'Longname, Gus' 'glongnamelongname1234' 7))
+    $c = (New-AccountPlan -Students $long -Domain 'lab.example').Create[0]
+    Assert-Equal $c.Username 'glongnamelongname123'
+    Assert-Equal $c.Upn 'glongnamelongname1234@lab.example'
+}
+Test-Case 'a username taken outside the Students OU is skipped' {
+    $plan = New-AccountPlan -Students @($students | Where-Object CanvasId -eq 5) -TakenUsernames @('enobody5') -Domain 'lab.example'
+    Assert-Equal @($plan.Create).Count 0
+    Assert-Equal @($plan.Skipped).Count 1
+}
+Test-Case 'a name already used by another account gets the username added' {
+    $other = @(New-Tagged 'zz9' 'Someone Else' '99' '' @()); $other[0].Name = 'Eve Nobody'
+    $c = (New-AccountPlan -Students @($students | Where-Object CanvasId -eq 5) -Accounts $other -Domain 'lab.example').Create[0]
+    Assert-Equal $c.Name 'Eve Nobody (enobody5)'
+}
+Test-Case 'the plan ID is the same for the same plan and changes when the plan changes' {
+    $a = New-AccountPlan -Students $students -Accounts $accounts -Domain 'lab.example'
+    $b = New-AccountPlan -Students $students -Accounts $accounts -Domain 'lab.example'
+    Assert-Equal $a.Id $b.Id
+    $c = New-AccountPlan -Students @($students | Where-Object CanvasId -ne 5) -Accounts $accounts -Domain 'lab.example'
+    if ($a.Id -eq $c.Id) { throw 'plan ID did not change' }
+}
+Test-Case 'slips encode names, so odd characters print as text' {
+    $html = Format-Slips -Rows @([pscustomobject]@{ DisplayName = "Zoe O'Hara <b>"; Periods = '1 AP CSP'; Username = 'zohara1'; Password = 'Maple-Otter-1234' })
+    if ($html -notmatch 'Zoe O&#39;Hara &lt;b&gt;') { throw 'name not encoded' }
+    if ($html -notmatch 'Maple-Otter-1234') { throw 'password missing' }
+    if ($html -notmatch '<html lang="en">') { throw 'page language missing' }
+}
+
 if ($script:failures) { Write-Host "`n$($script:failures) failed"; exit 1 }
 Write-Host "`nall passed"

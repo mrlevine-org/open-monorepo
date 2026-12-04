@@ -12,6 +12,7 @@ Mr. Levine's computer-lab logins, named for his classroom. Canvas rosters decide
 - The shared testing account is wiped every night ([ADR 0006](docs/adr/0006-shared-testing-account.md)).
 - Use the words in [GLOSSARY.md](GLOSSARY.md), the same way in code and chat.
 - **The code is the `Room209` module** in `Room209/`. Settings go in `Secrets\209.config.psd1` in his user profile (a template is in `config/`). Try it: `Import-Module .\Room209\Room209.psd1; Show-LabStatus`.
+- **Creating accounts:** `Sync-LabAccounts -Period '4-6(A)'` shows a preview and a plan ID; `Sync-LabAccounts -Period '4-6(A)' -Apply <plan ID>` runs that exact plan, or nothing if the roster or accounts changed since. It creates accounts (username = login_id, cut to 20 characters when longer), records the Canvas ID in `employeeID`, the periods in the description, and adds each student to a `209 <period>` group in the Students OU. Slips (with passwords) and a log (without) go to the report folder.
 - Tests are in `test/run.ps1` (plain PowerShell, made-up students). Run `npm test --workspace apps/209`.
 
 ## Rules
