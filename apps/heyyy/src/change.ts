@@ -29,7 +29,7 @@ export interface Brain {
 }
 
 export type ChangeResult =
-  | { ok: true; name: string; summary: string; commit: string; files: string[]; ideas: Option[] | null }
+  | { ok: true; name: string; summary: string; commit: string; subject: string; files: string[]; ideas: Option[] | null }
   | { ok: false; name: string; kind: "miss" | "error"; reason: string };
 
 export const MAX_REQUEST = 1000;
@@ -297,6 +297,7 @@ async function commitAndPush(
   const siteFiles = files.filter((file) => !BRIEF_FILES.includes(file));
   const briefFiles = files.filter((file) => BRIEF_FILES.includes(file));
   let changeCommit = "";
+  let changeSubject = message.subject;
 
   if (siteFiles.length) {
     for (const argv of [["git", "add", "-A", "--", ...siteFiles], commit(message.subject)] as [string, ...string[]][]) {
@@ -317,7 +318,10 @@ async function commitAndPush(
       const argv = commit(subject);
       const result = await box.run(argv, SOURCE);
       if (result.exitCode !== 0) return failed(argv, result.stderr);
-      if (!changeCommit) changeCommit = (await box.run(["git", "rev-parse", "HEAD"], SOURCE)).stdout.trim();
+      if (!changeCommit) {
+        changeCommit = (await box.run(["git", "rev-parse", "HEAD"], SOURCE)).stdout.trim();
+        changeSubject = subject;
+      }
     }
   }
 
@@ -328,7 +332,7 @@ async function commitAndPush(
     console.error("Push failed", name, error);
     return { ok: false, name, kind: "error", reason: "heyyy made the change but couldn't save it to your site. Nothing changed." };
   }
-  return { ok: true, name, summary: summary || "Changed your site.", commit: changeCommit, files, ideas };
+  return { ok: true, name, summary: summary || "Changed your site.", commit: changeCommit, subject: changeSubject, files, ideas };
 }
 
 // A brief-only request ("from now on call it the shop") keeps the AI's words with the docs type.

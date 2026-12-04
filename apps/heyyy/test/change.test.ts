@@ -94,7 +94,7 @@ test("a request becomes one commit, pushed with a write token", async () => {
     { calls: [call("done", { summary: "Changed the home page title to Hello.", commit: "feat: change the home page title to hello" })] },
   );
   const result = await makeChange(repos, box, brain, "potato", "Change the title to Hello");
-  assert.deepEqual(result, { ok: true, name: "potato", summary: "Changed the home page title to Hello.", commit: "abc1234", files: ["content/_index.md"], ideas: null });
+  assert.deepEqual(result, { ok: true, name: "potato", summary: "Changed the home page title to Hello.", commit: "abc1234", subject: "feat: change the home page title to hello", files: ["content/_index.md"], ideas: null });
   assert.deepEqual(tokens, ["write"]);
   assert.match(files.get("/workspace/site/content/_index.md")!, /title: Hello/);
   assert.ok(ran.some((line) => line.endsWith(`commit --quiet -m feat: change the home page title to hello -m Asked: "Change the title to Hello"`)));

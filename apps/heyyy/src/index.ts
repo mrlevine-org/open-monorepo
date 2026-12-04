@@ -289,7 +289,7 @@ export async function runRequest(env: Env, id: string): Promise<void> {
     console.log("Change committed", name, result.commit, result.files.join(", "));
     // The change is in the repo now, so it's history even if it doesn't go live this time.
     try {
-      await recordChange(env.DB, name, row.request, result.summary, result.commit);
+      await recordChange(env.DB, name, row.request, result.summary, result.commit, result.subject);
     } catch (error) {
       console.error("Couldn't record change", name, error);
     }

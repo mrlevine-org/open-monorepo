@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ago, recentChanges, recordChange } from "../src/history.ts";
+import { ago, changeLine, recentChanges, recordChange } from "../src/history.ts";
 import { testDatabase } from "./fakes.ts";
 
 const MINUTE = 60_000;
@@ -15,8 +15,8 @@ async function siteDb() {
 
 test("a site's recent changes are its newest five, newest first, and only its own", async () => {
   const db = await siteDb();
-  for (let i = 1; i <= 7; i++) await recordChange(db, "potato", `request ${i}`, `Change ${i}`, `sha${i}`, i * MINUTE);
-  await recordChange(db, "bakery", "x", "Bakery change", "shaB", 100 * MINUTE);
+  for (let i = 1; i <= 7; i++) await recordChange(db, "potato", `request ${i}`, `Change ${i}`, `sha${i}`, `feat: change ${i}`, i * MINUTE);
+  await recordChange(db, "bakery", "x", "Bakery change", "shaB", "feat: bakery change", 100 * MINUTE);
   const recent = await recentChanges(db, "potato");
   assert.deepEqual(recent.map((c) => c.summary), ["Change 7", "Change 6", "Change 5", "Change 4", "Change 3"]);
 });
@@ -31,4 +31,10 @@ test("times read like a person would say them", () => {
   assert.equal(ago(now - 26 * 60 * MINUTE, now), "yesterday");
   assert.equal(ago(now - 4 * 24 * 60 * MINUTE, now), "4 days ago");
   assert.equal(ago(Date.UTC(2026, 10, 20, 17, 0), now), "Nov 20, 2026");
+});
+
+test("a change reads as its commit line without the type, or its summary from before commit lines were kept", () => {
+  assert.equal(changeLine({ summary: "Added an About page.", subject: "feat: add an About page", created_at: 0 }), "Add an About page");
+  assert.equal(changeLine({ summary: "x", subject: "docs: call the site the shop", created_at: 0 }), "Call the site the shop");
+  assert.equal(changeLine({ summary: "Wrote a home page about your garden.", subject: null, created_at: 0 }), "Wrote a home page about your garden.");
 });

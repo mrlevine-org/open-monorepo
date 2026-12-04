@@ -2,7 +2,7 @@
 // No plumbing here: builds, commits and check reports go to the logs.
 import { cookie } from "./auth.ts";
 import { MAX_REQUEST } from "./change.ts";
-import { ago, type ChangeRecord } from "./history.ts";
+import { ago, changeLine, type ChangeRecord } from "./history.ts";
 import type { Site } from "./owner-sites.ts";
 import { STEP_LABELS, type RequestRow, type Step } from "./requests.ts";
 import { escape } from "./page.ts";
@@ -87,7 +87,7 @@ function history(changes: ChangeRecord[], now: number): string {
   return `<div class="history">
 <h2>Recent changes</h2>
 <ul>
-${changes.map((change) => `<li>${escape(change.summary)} <span class="muted">${ago(change.created_at, now)}</span></li>`).join("\n")}
+${changes.map((change) => `<li>${escape(changeLine(change))} <span class="muted">${ago(change.created_at, now)}</span></li>`).join("\n")}
 </ul>
 </div>`;
 }

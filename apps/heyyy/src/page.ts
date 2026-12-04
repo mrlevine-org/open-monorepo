@@ -62,8 +62,10 @@ const STYLE = `
   .option.other input { margin: 0.4rem 0 0; }
   .tag { display: inline-block; font-size: 0.8rem; font-weight: 700; color: #FFFFFF; background: var(--coral); border-radius: 999px; padding: 0 0.55rem; margin-left: 0.25rem; vertical-align: 0.1em; }
   .quiz > button[type="submit"] { width: 100%; }
-  .history ul { list-style: none; padding: 0; }
-  .history li { padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+  .history ul { list-style: none; padding: 0 0 0 1.5rem; border-left: 2px solid var(--line); margin-left: 0.45rem; }
+  .history li { position: relative; padding: 0.45rem 0; }
+  .history li::before { content: ""; position: absolute; left: calc(-1.5rem - 0.45rem - 1px); top: 0.95rem; width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--cream); border: 3px solid var(--coral); box-sizing: border-box; }
+  .history li:first-child::before { background: var(--coral); }
   .history .muted { display: block; font-size: 0.9rem; }
   .sites { list-style: none; padding: 0; }
   .steps { list-style: none; padding: 0; margin: 1.5rem 0; }

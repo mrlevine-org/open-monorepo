@@ -445,7 +445,8 @@ test("each change is listed under Recent changes, and its ideas become the optio
     await owner.ask("potato", "do it");
   }
   const html = await (await owner.get("/sites/potato")).text();
-  assert.match(html, /<h2>Recent changes<\/h2>\n<ul>\n<li>Made the welcome text grey\. <span class="muted">just now<\/span><\/li>\n<li>Changed the title to Hello\. <span class="muted">just now<\/span><\/li>/);
+  // Commit lines without their type (ADR 0015); these done calls gave none, so heyyy made them from the summaries.
+  assert.match(html, /<h2>Recent changes<\/h2>\n<ul>\n<li>Made the welcome text grey <span class="muted">just now<\/span><\/li>\n<li>Changed the title to Hello <span class="muted">just now<\/span><\/li>/);
   // The recommended idea comes first.
   assert.match(html, /value="Add how to order"><span class="number" aria-hidden="true">1\.<\/span><span><span class="option-label">Add how to order<\/span> <span class="tag">Recommended<\/span><span class="option-description">Say how to get a sack\.<\/span>/);
   assert.match(html, /value="Make the title bigger"/);
@@ -591,7 +592,7 @@ test("three answers become the brief's About section, then build the site's firs
   assert.match(html, /<strong>Done!<\/strong> Wrote a home page about your garden\./);
   assert.match(html, /<legend>What&#39;s next for Potato\?<\/legend>/);
   assert.doesNotMatch(html, /action="\/sites\/potato\/brief"/);
-  assert.match(html, /<h2>Recent changes<\/h2>\n<ul>\n<li>Wrote a home page about your garden\./);
+  assert.match(html, /<h2>Recent changes<\/h2>\n<ul>\n<li>Write the first draft of the home page <span class="muted">/);
   // Answering made no requests; the draft is the one heyyy made for the owner.
   const rows = await owner.env.DB.prepare("SELECT request, outcome FROM requests").bind().all<{ request: string; outcome: string }>();
   assert.deepEqual(rows.results.map((row) => ({ ...row })), [{ request: FIRST_DRAFT, outcome: "done" }]);

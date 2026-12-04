@@ -3,24 +3,32 @@ import type { Database } from "./auth.ts";
 
 export interface ChangeRecord {
   summary: string;
+  subject: string | null;
   created_at: number;
 }
 
 export const RECENT = 5;
 
-export async function recordChange(db: Database, site: string, request: string, summary: string, commit: string, now = Date.now()): Promise<void> {
+export async function recordChange(db: Database, site: string, request: string, summary: string, commit: string, subject: string, now = Date.now()): Promise<void> {
   await db
-    .prepare("INSERT INTO changes (site_name, request, summary, commit_sha, created_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(site, request, summary, commit, now)
+    .prepare("INSERT INTO changes (site_name, request, summary, commit_sha, subject, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(site, request, summary, commit, subject, now)
     .run();
 }
 
 export async function recentChanges(db: Database, site: string, limit = RECENT): Promise<ChangeRecord[]> {
   const { results } = await db
-    .prepare("SELECT summary, created_at FROM changes WHERE site_name = ? ORDER BY created_at DESC, id DESC LIMIT ?")
+    .prepare("SELECT summary, subject, created_at FROM changes WHERE site_name = ? ORDER BY created_at DESC, id DESC LIMIT ?")
     .bind(site, limit)
     .all<ChangeRecord>();
   return results;
+}
+
+// How a change reads on the site page (ADR 0015): its commit line without the type, "Add an About page".
+// Changes from before commit lines were kept show their summary.
+export function changeLine(change: ChangeRecord): string {
+  const line = change.subject?.replace(/^[a-z]+: /, "").trim();
+  return line ? line.charAt(0).toUpperCase() + line.slice(1) : change.summary;
 }
 
 // "just now", "5 minutes ago", "3 hours ago", "yesterday", "4 days ago", then the date.
