@@ -5,8 +5,13 @@ import {
   endSession,
   normalizeEmail,
   ownerFor,
+  clearSignInCookie,
+  cookie,
+  newBrowserToken,
   redeemSignInCode,
   sendSignInCode,
+  SIGN_IN_COOKIE,
+  signInCookie,
   sessionCookie,
   type Database,
   type Mailer,
@@ -55,6 +60,8 @@ export interface Env {
   AI: Ai;
   ARTIFACTS: Artifacts & SiteRepos;
   DB: Database;
+  // Keys the sign-in code hashes (#280). A Worker secret, never in the repo.
+  SIGN_IN_KEY: string;
   EMAIL: Mailer;
   SANDBOX: DurableObjectNamespace<Sandbox>;
   SITES: R2Bucket;
@@ -482,13 +489,13 @@ function emailForm(value = ""): string {
 }
 
 // Where the owner types the code, on the page they asked from (ADR 0017), with a way to get a new one.
-function codePage(email: string, problem = ""): string {
-  const said = problem ? `<p role="alert" id="code-problem">${escape(problem)}</p>\n` : `<p>We emailed a code to <strong>${escape(email)}</strong>. It works once, for 15 minutes.</p>\n`;
+function codePage(email: string, said: string, problem = false): string {
+  const message = problem ? `<p role="alert" id="code-problem">${escape(said)}</p>\n` : `<p>${said}</p>\n`;
   return `<h1>Check your email</h1>
-${said}<form method="post" action="/auth/email/verify">
+${message}<form method="post" action="/auth/email/verify">
 <input type="hidden" name="email" value="${escape(email)}">
 <label for="code">The 6-digit code</label>
-<input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required${problem ? ` aria-describedby="code-problem"` : ""}>
+<input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{3} ?[0-9]{3}" maxlength="7" required${problem ? ` aria-describedby="code-problem"` : ""}>
 <button type="submit">Sign in</button>
 </form>
 <p>No email after a minute? Check your spam folder.</p>
@@ -499,10 +506,18 @@ ${said}<form method="post" action="/auth/email/verify">
 <p><a href="/">Use a different email</a></p>`;
 }
 
+const SENT = {
+  sent: (email: string) => `We emailed a code to <strong>${escape(email)}</strong>. It works once, for 15 minutes.`,
+  recent: (email: string) => `We emailed a code to <strong>${escape(email)}</strong> less than a minute ago. It still works, so check your email.`,
+  limit: (email: string) => `<strong>${escape(email)}</strong> has asked for a lot of codes this hour. Use the newest one you have, or wait an hour and ask again.`,
+};
+
 const CODE_PROBLEMS = {
+  format: "A code is 6 digits. Check the email and type it again.",
   wrong: "That code isn't right. Check the email and type it again.",
   expired: "That code has expired or was already used. Send a new one below.",
-  locked: "Too many wrong tries. Wait a while, then send a new code.",
+  locked: "That code had too many wrong tries. Send a new one below.",
+  none: "This browser hasn't asked for a code for that email, or the code is over a day old. Send a new one below.",
 };
 
 async function emailCode(request: Request, env: Env): Promise<Response> {
@@ -513,9 +528,11 @@ async function emailCode(request: Request, env: Env): Promise<Response> {
   if (!email) {
     return html("Check your email address", `<h1>Check your email address</h1>\n<p>That doesn't look like an email address.</p>\n${emailForm(raw)}`, 400);
   }
-  // The same page whether or not a code went out (one a minute), so asking again shows nothing new.
-  await sendSignInCode(env.DB, env.EMAIL, email);
-  return html("Check your email", codePage(email));
+  // The code belongs to this browser (#280). Only a reply that sent one sets the cookie, so a double-click's second
+  // reply can't swap it for a value no code has.
+  const browser = cookie(request, SIGN_IN_COOKIE) || newBrowserToken();
+  const sent = await sendSignInCode(env.DB, env.EMAIL, env.SIGN_IN_KEY, email, browser);
+  return html("Check your email", codePage(email, SENT[sent](email)), 200, sent === "sent" ? { headers: { "set-cookie": signInCookie(browser) } } : {});
 }
 
 async function verify(request: Request, env: Env): Promise<Response> {
@@ -523,9 +540,12 @@ async function verify(request: Request, env: Env): Promise<Response> {
   const form = await request.formData();
   const email = normalizeEmail(String(form.get("email") ?? ""));
   if (!email) return toHome();
-  const result = await redeemSignInCode(env.DB, email, String(form.get("code") ?? ""));
-  if (!result.ok) return html("Check your email", codePage(email, CODE_PROBLEMS[result.reason]), 400);
-  return new Response(null, { status: 303, headers: { location: "/", "set-cookie": sessionCookie(result.session) } });
+  const result = await redeemSignInCode(env.DB, env.SIGN_IN_KEY, email, cookie(request, SIGN_IN_COOKIE), String(form.get("code") ?? ""));
+  if (!result.ok) return html("Check your email", codePage(email, CODE_PROBLEMS[result.reason], true), 400);
+  const headers = new Headers({ location: "/" });
+  headers.append("set-cookie", sessionCookie(result.session));
+  headers.append("set-cookie", clearSignInCookie);
+  return new Response(null, { status: 303, headers });
 }
 
 async function signOut(request: Request, env: Env): Promise<Response> {

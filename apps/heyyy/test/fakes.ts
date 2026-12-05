@@ -70,6 +70,7 @@ export const unusedRepos: SiteRepos = {
 export function testEnv(parts: Partial<Omit<Env, "ARTIFACTS">> & { ARTIFACTS?: Artifacts & Partial<SiteRepos> } = {}): Env {
   const env: Env = {
     DB: testDatabase(),
+    SIGN_IN_KEY: "test-sign-in-key",
     EMAIL: testMailer().mailer,
     AI: { run: async () => { throw new Error("unused"); } },
     SANDBOX: {} as Env["SANDBOX"],

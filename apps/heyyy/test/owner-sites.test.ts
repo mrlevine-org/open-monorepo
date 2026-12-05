@@ -114,9 +114,9 @@ async function signedIn(artifacts: Artifacts) {
   const post = (path: string, fields: Record<string, string>, cookie = "") =>
     call(path, { method: "POST", body: new URLSearchParams(fields), headers: cookie ? { cookie } : {} });
 
-  await post("/auth/email", { email: "owner@example.com" });
+  const signIn = (await post("/auth/email", { email: "owner@example.com" })).headers.get("set-cookie")!.match(/heyyy_signin=[^;]*/)![0];
   const code = sent[0].text.match(/\b(\d{6})\b/)![1];
-  const session = (await post("/auth/email/verify", { email: "owner@example.com", code })).headers.get("set-cookie")!.match(/heyyy_session=([^;]*)/)![1];
+  const session = (await post("/auth/email/verify", { email: "owner@example.com", code }, signIn)).headers.get("set-cookie")!.match(/heyyy_session=([^;]*)/)![1];
   const cookie = `heyyy_session=${session}`;
   const get = (path: string, extra = "") => call(path, { headers: { cookie: extra ? `${cookie}; ${extra}` : cookie } });
   const follow = async (response: Response) => {

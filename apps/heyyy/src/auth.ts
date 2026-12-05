@@ -1,5 +1,5 @@
 // Email sign-in (#226, ADR 0017): a 6-digit code from an email, then a 30-day session cookie.
-// Only SHA-256 hashes of codes and sessions are stored.
+// Codes are stored only as keyed hashes, and sessions as SHA-256 hashes.
 
 // The parts of D1 and the send_email binding heyyy uses.
 export interface Database {
@@ -29,8 +29,12 @@ export interface Owner {
 
 export const SESSION_COOKIE = "heyyy_session";
 const CODE_MINUTES = 15;
-const MAX_TRIES_PER_CODE = 5;
-const MAX_TRIES_PER_HOUR = 10;
+const MAX_TRIES_PER_CODE = 3;
+const MAX_CODES_PER_HOUR = 6;
+const HOUR_MS = 60 * 60 * 1000;
+const KEEP_MS = 24 * HOUR_MS;
+// The browser that asked for a code (#280): a random value only that browser holds, for as long as a code lasts.
+export const SIGN_IN_COOKIE = "heyyy_signin";
 const SESSION_DAYS = 30;
 const RESEND_SECONDS = 60;
 const FROM = { email: "signin@heyyy.website", name: "heyyy" };
@@ -41,17 +45,26 @@ export function normalizeEmail(raw: string): string | null {
   return email.length <= 254 && EMAIL.test(email) ? email : null;
 }
 
-// Emails a sign-in code (#226, ADR 0017), unless one went to this address in the last minute.
-// Returns false when it didn't send; callers show the same page either way.
-export async function sendSignInCode(db: Database, mailer: Mailer, email: string, now = Date.now()): Promise<boolean> {
-  const recent = await db.prepare("SELECT 1 FROM sign_in_codes WHERE email = ? AND created_at > ?").bind(email, now - RESEND_SECONDS * 1000).first();
-  if (recent) return false;
+export type SendResult = "sent" | "recent" | "limit";
 
+// Emails a sign-in code (#226, ADR 0017) tied to this browser's sign-in cookie: at most one a minute and 6 an hour
+// for an email. The checks and the insert are one statement, so a double-click sends one code (#280).
+export async function sendSignInCode(db: Database, mailer: Mailer, key: string, email: string, browser: string, now = Date.now()): Promise<SendResult> {
+  await db.prepare("DELETE FROM sign_in_codes WHERE created_at < ?").bind(now - KEEP_MS).run();
   const code = randomCode();
-  await db
-    .prepare("INSERT INTO sign_in_codes (email, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)")
-    .bind(email, await codeHash(email, code), now, now + CODE_MINUTES * 60 * 1000)
+  const inserted = await db
+    .prepare(
+      `INSERT INTO sign_in_codes (email, code_hash, browser_hash, created_at, expires_at)
+       SELECT ?, ?, ?, ?, ?
+       WHERE NOT EXISTS (SELECT 1 FROM sign_in_codes WHERE email = ? AND created_at > ?)
+         AND (SELECT COUNT(*) FROM sign_in_codes WHERE email = ? AND created_at > ?) < ?`,
+    )
+    .bind(email, await codeHash(key, email, code), await sha256(browser), now, now + CODE_MINUTES * 60 * 1000, email, now - RESEND_SECONDS * 1000, email, now - HOUR_MS, MAX_CODES_PER_HOUR)
     .run();
+  if (inserted.meta.changes !== 1) {
+    const recent = await db.prepare("SELECT 1 FROM sign_in_codes WHERE email = ? AND created_at > ?").bind(email, now - RESEND_SECONDS * 1000).first();
+    return recent ? "recent" : "limit";
+  }
 
   await mailer.send({
     to: email,
@@ -62,37 +75,34 @@ export async function sendSignInCode(db: Database, mailer: Mailer, email: string
 <p style="font-size:2rem;font-weight:700;letter-spacing:0.2em">${code}</p>
 <p>Type it on the heyyy page where you asked for it. It works once, for ${CODE_MINUTES} minutes. If you didn't ask for it, you can ignore this email.</p>`,
   });
-  return true;
+  return "sent";
 }
 
-export type CodeResult = { ok: true; session: string } | { ok: false; reason: "wrong" | "expired" | "locked" };
+export type CodeResult = { ok: true; session: string } | { ok: false; reason: "format" | "wrong" | "expired" | "locked" | "none" };
 
-// Checks a typed code against the email's newest one, and starts a session when it matches. Every guess takes a try
-// first, so even guesses sent at once can't go past the limits; the right code gives its try back.
-export async function redeemSignInCode(db: Database, email: string, typed: string, now = Date.now()): Promise<CodeResult> {
-  const lastHour = await db
-    .prepare("SELECT COALESCE(SUM(tries), 0) AS tries FROM sign_in_codes WHERE email = ? AND created_at > ?")
-    .bind(email, now - 60 * 60 * 1000)
-    .first<{ tries: number }>();
-  if ((lastHour?.tries ?? 0) >= MAX_TRIES_PER_HOUR) return { ok: false, reason: "locked" };
-
+// Checks a typed code against the newest code this browser asked for. A guess takes a try in the same statement that
+// checks the limit, so guesses sent at once can't go past it (#280). Guesses from another browser never touch this
+// code, so a stranger can't use up an owner's tries.
+export async function redeemSignInCode(db: Database, key: string, email: string, browser: string | null, typed: string, now = Date.now()): Promise<CodeResult> {
+  const code = typed.replace(/\s+/g, "");
+  if (!/^\d{6}$/.test(code)) return { ok: false, reason: "format" };
+  if (!browser) return { ok: false, reason: "none" };
   const latest = await db
-    .prepare("SELECT id, code_hash, tries, expires_at, used_at FROM sign_in_codes WHERE email = ? ORDER BY created_at DESC, id DESC LIMIT 1")
-    .bind(email)
-    .first<{ id: number; code_hash: string; tries: number; expires_at: number; used_at: number | null }>();
-  if (!latest || latest.used_at !== null || latest.expires_at <= now) return { ok: false, reason: "expired" };
+    .prepare("SELECT id, code_hash, expires_at, used_at FROM sign_in_codes WHERE email = ? AND browser_hash = ? ORDER BY created_at DESC, id DESC LIMIT 1")
+    .bind(email, await sha256(browser))
+    .first<{ id: number; code_hash: string; expires_at: number; used_at: number | null }>();
+  if (!latest) return { ok: false, reason: "none" };
+  if (latest.used_at !== null || latest.expires_at <= now) return { ok: false, reason: "expired" };
 
   const taken = await db
-    .prepare("UPDATE sign_in_codes SET tries = tries + 1 WHERE id = ? AND tries < ? AND used_at IS NULL")
-    .bind(latest.id, MAX_TRIES_PER_CODE)
+    .prepare("UPDATE sign_in_codes SET tries = tries + 1 WHERE id = ? AND tries < ? AND used_at IS NULL AND expires_at > ?")
+    .bind(latest.id, MAX_TRIES_PER_CODE, now)
     .run();
   if (taken.meta.changes !== 1) return { ok: false, reason: "locked" };
-
-  const code = typed.replace(/\s+/g, "");
-  if (!/^\d{6}$/.test(code) || (await codeHash(email, code)) !== latest.code_hash) return { ok: false, reason: "wrong" };
+  if (!timingSafeEqual(await codeHash(key, email, code), latest.code_hash)) return { ok: false, reason: "wrong" };
 
   // Only one sign-in can win, even if two arrive at once.
-  const claimed = await db.prepare("UPDATE sign_in_codes SET used_at = ?, tries = tries - 1 WHERE id = ? AND used_at IS NULL").bind(now, latest.id).run();
+  const claimed = await db.prepare("UPDATE sign_in_codes SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(now, latest.id).run();
   if (claimed.meta.changes !== 1) return { ok: false, reason: "expired" };
   return { ok: true, session: await startSession(db, email, now) };
 }
@@ -147,10 +157,31 @@ function randomCode(): string {
   }
 }
 
-// The email goes in the hash so the same code for two people hashes differently.
-function codeHash(email: string, code: string): Promise<string> {
-  return sha256(`${email}:${code}`);
+// An HMAC keyed by a Worker secret (#280): without the key, a leaked database can't test the million codes. The email
+// goes in so the same code for two people hashes differently.
+async function codeHash(key: string, email: string, code: string): Promise<string> {
+  if (!key) throw new Error("SIGN_IN_KEY is not set");
+  const hmac = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", hmac, new TextEncoder().encode(`${email}:${code}`));
+  return [...new Uint8Array(signature)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export function newBrowserToken(): string {
+  return randomToken();
+}
+
+export function signInCookie(value: string): string {
+  return `${SIGN_IN_COOKIE}=${value}; Path=/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=${CODE_MINUTES * 60}`;
+}
+
+export const clearSignInCookie = `${SIGN_IN_COOKIE}=; Path=/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
 function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
