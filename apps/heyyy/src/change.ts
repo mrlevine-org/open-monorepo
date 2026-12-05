@@ -76,7 +76,7 @@ function tool(name: string, description: string, properties: Record<string, Reco
 const SYSTEM = `You change a small website for its owner. The site is a Hugo site; its files are in your tools.
 - Look at the files you need, make the smallest change that answers the request, then call done.
 - The brief's "How to work here" says where things are in this site.
-- Never touch _vendor/, go.mod, go.sum or anything under .git.
+- You may only change content/, layouts/, assets/, static/, data/, i18n/, archetypes/, hugo.yaml or hugo.toml, and the brief. Never touch _vendor/, go.mod, go.sum or anything under .git.
 - Keep every page accessible (WCAG 2.1 AA): text contrast of at least 4.5:1, a text alternative for every image, one h1 per page, a lang attribute, links that say where they go.
 - When you call done, heyyy builds the site and checks every page. If a page fails, you'll get the problems to fix before it counts as done.
 - If the request can't be answered by changing these files, call cannot_do with one plain sentence. Don't guess.
@@ -87,6 +87,16 @@ const SYSTEM = `You change a small website for its owner. The site is a Hugo sit
 
 const MAX_BRIEF = 6000;
 
+// What a site's pages are made of (#203): the only files the AI may read or change. A ported site also carries its own
+// Worker (worker/), wrangler.jsonc (domains and routes), package.json and .claude/, which no request may touch.
+const SITE_FOLDERS = ["content", "layouts", "assets", "static", "data", "i18n", "archetypes"];
+const SITE_FILES = ["hugo.yaml", "hugo.toml", "AGENTS.md", "CLAUDE.md"];
+
+export function isSitePath(path: string): boolean {
+  const [top] = path.split("/");
+  return path.includes("/") ? SITE_FOLDERS.includes(top) : SITE_FILES.includes(path) || SITE_FOLDERS.includes(path);
+}
+
 // A path inside the site that heyyy may change, or the reason it may not.
 export function safePath(raw: unknown): { path: string } | { error: string } {
   if (typeof raw !== "string" || !raw.trim()) return { error: "Give a path." };
@@ -95,6 +105,7 @@ export function safePath(raw: unknown): { path: string } | { error: string } {
   if (path.split("/").some((part) => part === ".." || part === "")) return { error: "That path isn't inside the site." };
   const top = path.split("/")[0];
   if (top === ".git" || top === "_vendor" || path === "go.mod" || path === "go.sum") return { error: `${top === path ? path : top} can't be changed by heyyy.` };
+  if (!isSitePath(path)) return { error: `${top} isn't part of the site's pages, so heyyy can't change it.` };
   return { path };
 }
 
@@ -246,7 +257,8 @@ async function runTool(box: EditBox, name: string, args: Record<string, unknown>
     const dir = args.dir === undefined || args.dir === "" ? "" : args.dir;
     const checked = dir === "" ? { path: "" } : safePath(dir);
     if ("error" in checked) return checked.error;
-    const files = (await box.list(`${SOURCE}/${checked.path}`)).map((file) => file.path).filter((path) => !/(^|\/)(\.git|_vendor)(\/|$)/.test(path));
+    const prefix = checked.path ? `${checked.path}/` : "";
+    const files = (await box.list(`${SOURCE}/${checked.path}`)).map((file) => file.path).filter((path) => isSitePath(`${prefix}${path}`));
     return files.length ? files.join("\n") : "(empty)";
   }
   if (name === "read_file") {

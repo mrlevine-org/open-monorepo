@@ -188,6 +188,28 @@ test("safePath allows site files and nothing else", () => {
   }
 });
 
+test("safePath keeps the AI to what a site's pages are made of, not a ported site's own Worker or deploy files (#203)", () => {
+  for (const ok of ["content/a/b.md", "layouts/partials/x.html", "assets/css/extended/y.css", "static/logo.svg", "data/menu.json", "i18n/en.yaml", "archetypes/default.md", "hugo.yaml", "hugo.toml", "AGENTS.md", "CLAUDE.md", "content"]) {
+    assert.deepEqual(safePath(ok), { path: ok }, ok);
+  }
+  for (const bad of ["worker/index.ts", "wrangler.jsonc", "package.json", "package-lock.json", ".claude/settings.json", ".github/workflows/x.yml", "node_modules/x/y.js", "public/index.html", "README.md", "content2/x.md", "Content/x.md"]) {
+    const result = safePath(bad);
+    assert.ok("error" in result, bad);
+    assert.match((result as { error: string }).error, /isn't part of the site's pages/);
+  }
+});
+
+test("listing the site shows only the files the AI may use", async () => {
+  const { repos } = fakeRepos();
+  const { box } = fakeBox();
+  const listing = box.list;
+  box.list = async (dir) => (dir.endsWith("/site/") || dir.endsWith("/site") ? ["content/_index.md", "worker/index.ts", "wrangler.jsonc", "hugo.toml", "package.json", "_vendor/x.go", ".git/HEAD"].map((path) => ({ path, size: 1 })) : listing(dir));
+  const { brain, seen } = scripted({ calls: [call("list_files", {})] }, { calls: [call("cannot_do", { reason: "Just looking." })] });
+  await makeChange(repos, box, brain, "potato", "Look around");
+  const answer = (seen[1].at(-1) as { content: string }).content;
+  assert.equal(answer, "content/_index.md\nhugo.toml");
+});
+
 test("a model that never finishes stops after a few turns, with nothing pushed", async () => {
   const { repos } = fakeRepos();
   const { box, pushes } = fakeBox();
