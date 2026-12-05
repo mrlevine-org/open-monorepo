@@ -458,3 +458,67 @@ test("delete and rename keep to the same paths as writing, and to what's there",
   assert.match(answers[6], /content can't be deleted or moved/);
   assert.ok(files.has("/workspace/site/content/a.md") && files.has("/workspace/site/content/b.md"));
 });
+
+test("edit_file swaps one exact piece of text and leaves the rest alone (#205)", async () => {
+  const { repos } = fakeRepos();
+  const { box, files } = fakeBox();
+  files.set("/workspace/site/content/about.md", "We recieve orders.\nCall us for $& prices.\n");
+  const { brain } = scripted(
+    { calls: [call("edit_file", { path: "content/about.md", find: "recieve", replace: "receive" }), call("edit_file", { path: "content/about.md", find: "for $& prices", replace: "for $1 prices" })] },
+    { calls: [call("done", { summary: "Fixed a typo.", commit: "fix: correct a typo on the about page" })] },
+  );
+  const result = await makeChange(repos, box, brain, "potato", "Fix the typo");
+  assert.equal(result.ok, true);
+  assert.equal(files.get("/workspace/site/content/about.md"), "We receive orders.\nCall us for $1 prices.\n");
+  assert.deepEqual((result as { files: string[] }).files, ["content/about.md"]);
+});
+
+test("edit_file says why when the text isn't found, matches twice, or the path isn't allowed", async () => {
+  const { repos } = fakeRepos();
+  const { box, files } = fakeBox();
+  files.set("/workspace/site/content/a.md", "cat and cat\n");
+  const { brain, seen } = scripted(
+    {
+      calls: [
+        call("edit_file", { path: "content/a.md", find: "dog", replace: "x" }),
+        call("edit_file", { path: "content/a.md", find: "cat", replace: "x" }),
+        call("edit_file", { path: "content/missing.md", find: "a", replace: "b" }),
+        call("edit_file", { path: "worker/index.ts", find: "a", replace: "b" }),
+        call("edit_file", { path: "content/a.md", find: "", replace: "b" }),
+        call("edit_file", { path: "content/a.md", find: "cat" }),
+      ],
+    },
+    { calls: [call("cannot_do", { reason: "Just checking." })] },
+  );
+  await makeChange(repos, box, brain, "potato", "Try");
+  const answers = (seen[1] as { role: string; content: string }[]).filter((m) => m.role === "tool").map((m) => m.content);
+  assert.match(answers[0], /isn't in the file/);
+  assert.match(answers[1], /appears 2 times/);
+  assert.equal(answers[2], "No such file.");
+  assert.match(answers[3], /isn't part of the site's pages/);
+  assert.match(answers[4], /exact text to find/);
+  assert.match(answers[5], /text to put in its place/);
+  assert.equal(files.get("/workspace/site/content/a.md"), "cat and cat\n");
+});
+
+test("a file the AI only saw the start of can be edited but not written whole", async () => {
+  const { repos } = fakeRepos();
+  const { box, files } = fakeBox();
+  const long = `${"word ".repeat(5000)}THE END\n`;
+  files.set("/workspace/site/content/long.md", long);
+  files.set("/workspace/site/content/short.md", "short\n");
+  const { brain, seen } = scripted(
+    { calls: [call("read_file", { path: "content/long.md" }), call("read_file", { path: "content/short.md" })] },
+    { calls: [call("write_file", { path: "content/long.md", contents: "oops" }), call("write_file", { path: "content/short.md", contents: "short, rewritten\n" })] },
+    { calls: [call("edit_file", { path: "content/long.md", find: "THE END", replace: "THE END!" })] },
+    { calls: [call("done", { summary: "Changed two pages.", commit: "fix: change two pages" })] },
+  );
+  await makeChange(repos, box, brain, "potato", "Change both");
+  const tool = (turn: number) => (seen[turn] as { role: string; content: string }[]).filter((m) => m.role === "tool").map((m) => m.content);
+  assert.match(tool(1)[0], /cut off: this file is longer/);
+  assert.equal(tool(1)[1], "short\n");
+  assert.match(tool(2)[2], /only saw the start of that file/);
+  assert.equal(tool(2)[3], "Saved.");
+  assert.equal(files.get("/workspace/site/content/long.md"), long.replace("THE END", "THE END!"));
+  assert.equal(files.get("/workspace/site/content/short.md"), "short, rewritten\n");
+});

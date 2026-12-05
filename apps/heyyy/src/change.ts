@@ -1,5 +1,5 @@
 // Answers a request: the AI reads and edits the site's files in the Sandbox, and heyyy commits and pushes them (#130, ADRs 0008 and 0009).
-// The model only ever sees seven tools, and the paths they accept are limited to what ADR 0006 lets heyyy change.
+// The model only ever sees eight tools, and the paths they accept are limited to what ADR 0006 lets heyyy change.
 import { OUTPUT, runHugo, type BuildBox, type SiteRepos } from "./build.ts";
 import { ideasSection, upNextSection, withSection } from "./brief.ts";
 import { checkSite, type CheckResult } from "./check.ts";
@@ -39,11 +39,13 @@ const MAX_TURNS = 16;
 const MAX_CHECKS = 3;
 const MAX_FILE = 100_000;
 const MAX_READ = 20_000;
+const MAX_EDITABLE = 500_000;
 
 export const TOOLS = [
   tool("list_files", "List the files in a folder of the site, like content or layouts. Leave dir empty for the top.", { dir: { type: "string" } }, []),
   tool("read_file", "Read one text file of the site.", { path: { type: "string" } }, ["path"]),
-  tool("write_file", "Replace one file of the site with new contents, or make a new file. Give the whole file.", { path: { type: "string" }, contents: { type: "string" } }, ["path", "contents"]),
+  tool("edit_file", "Change part of one file of the site: find exact text and replace it. Use this for small changes like a typo, a link or a color. find must match exactly one place in the file; include a little text around it if needed. replace can be empty to remove the text.", { path: { type: "string" }, find: { type: "string" }, replace: { type: "string" } }, ["path", "find", "replace"]),
+  tool("write_file", "Replace one file of the site with new contents, or make a new file. Give the whole file. For a small change to an existing file, use edit_file instead.", { path: { type: "string" }, contents: { type: "string" } }, ["path", "contents"]),
   tool("delete_file", "Delete one file of the site, or a whole folder with everything in it, like a page and its images. It can be undone, so don't ask first.", { path: { type: "string" } }, ["path"]),
   tool("rename_file", "Move or rename one file or folder of the site. Use it to rename a page or move it to another folder.", { from: { type: "string" }, to: { type: "string" } }, ["from", "to"]),
   tool(
@@ -76,7 +78,7 @@ function tool(name: string, description: string, properties: Record<string, Reco
 }
 
 const SYSTEM = `You change a small website for its owner. The site is a Hugo site; its files are in your tools.
-- Look at the files you need, make the smallest change that answers the request, then call done. To remove a page, delete its file (and its image folder, if it has one); to rename or move one, use rename_file. Deleting is safe because the owner can undo it.
+- Look at the files you need, make the smallest change that answers the request, then call done. To change part of a file, use edit_file. To remove a page, delete its file (and its image folder, if it has one); to rename or move one, use rename_file. Deleting is safe because the owner can undo it.
 - The brief's "How to work here" says where things are in this site.
 - You may only change content/, layouts/, assets/, static/, data/, i18n/, archetypes/, hugo.yaml or hugo.toml, and the brief. Never touch _vendor/, go.mod, go.sum or anything under .git.
 - Keep every page accessible (WCAG 2.1 AA): text contrast of at least 4.5:1, a text alternative for every image, one h1 per page, a lang attribute, links that say where they go.
@@ -140,6 +142,8 @@ export async function makeChange(
   await progress("changing");
 
   const changed = new Set<string>();
+  // Files the AI only saw the start of (read_file cuts at MAX_READ): writing one whole would lose its end (#205).
+  const cutOff = new Set<string>();
   let checks = 0;
   const messages: Message[] = [
     { role: "system", content: await withBrief(box, SYSTEM) },
@@ -191,7 +195,7 @@ export async function makeChange(
         }
         break;
       }
-      messages.push({ role: "tool", tool_call_id: call.id, content: await tryTool(box, name, call.function.name, args, changed) });
+      messages.push({ role: "tool", tool_call_id: call.id, content: await tryTool(box, name, call.function.name, args, changed, cutOff) });
     }
   }
   return { ok: false, name, kind: "error", reason: "heyyy couldn't finish this request. Try asking for a smaller change." };
@@ -245,16 +249,16 @@ async function verify(box: EditBox, name: string): Promise<{ kind: "pass" } | { 
 }
 
 // A tool that fails tells the AI in plain words, so it can carry on; the details go to the logs (#221).
-async function tryTool(box: EditBox, site: string, name: string, args: Record<string, unknown>, changed: Set<string>): Promise<string> {
+async function tryTool(box: EditBox, site: string, name: string, args: Record<string, unknown>, changed: Set<string>, cutOff: Set<string>): Promise<string> {
   try {
-    return await runTool(box, name, args, changed);
+    return await runTool(box, name, args, changed, cutOff);
   } catch (error) {
     console.error("Tool failed", site, name, error);
     return name === "list_files" ? "That folder doesn't exist yet." : "That didn't work. Try something else.";
   }
 }
 
-async function runTool(box: EditBox, name: string, args: Record<string, unknown>, changed: Set<string>): Promise<string> {
+async function runTool(box: EditBox, name: string, args: Record<string, unknown>, changed: Set<string>, cutOff: Set<string>): Promise<string> {
   if (name === "list_files") {
     const dir = args.dir === undefined || args.dir === "" ? "" : args.dir;
     const checked = dir === "" ? { path: "" } : safePath(dir);
@@ -268,13 +272,34 @@ async function runTool(box: EditBox, name: string, args: Record<string, unknown>
     if ("error" in checked) return checked.error;
     const result = await box.run(["cat", `${SOURCE}/${checked.path}`], SOURCE);
     if (result.exitCode !== 0) return "No such file.";
-    return result.stdout.length > MAX_READ ? `${result.stdout.slice(0, MAX_READ)}\n(cut off: file is longer)` : result.stdout;
+    if (result.stdout.length <= MAX_READ) return result.stdout;
+    cutOff.add(checked.path);
+    return `${result.stdout.slice(0, MAX_READ)}\n(cut off: this file is longer. Use edit_file to change it; write_file would lose the rest.)`;
+  }
+  if (name === "edit_file") {
+    const checked = safePath(args.path);
+    if ("error" in checked) return checked.error;
+    if (typeof args.find !== "string" || !args.find) return "Give the exact text to find.";
+    if (typeof args.replace !== "string") return "Give the text to put in its place (empty to remove it).";
+    const file = await box.run(["cat", `${SOURCE}/${checked.path}`], SOURCE);
+    if (file.exitCode !== 0) return "No such file.";
+    const found = file.stdout.split(args.find).length - 1;
+    if (found === 0) return "That text isn't in the file. Read it again and copy the text exactly.";
+    if (found > 1) return `That text appears ${found} times. Include more of the text around it so it matches one place.`;
+    // Sliced, not String.replace: the owner's text may contain $ patterns.
+    const at = file.stdout.indexOf(args.find);
+    const edited = file.stdout.slice(0, at) + args.replace + file.stdout.slice(at + args.find.length);
+    if (edited.length > MAX_EDITABLE) return "That file is too big.";
+    await box.write(`${SOURCE}/${checked.path}`, edited);
+    changed.add(checked.path);
+    return "Edited.";
   }
   if (name === "write_file") {
     const checked = safePath(args.path);
     if ("error" in checked) return checked.error;
     if (typeof args.contents !== "string") return "Give the file's whole contents.";
     if (args.contents.length > MAX_FILE) return "That file is too big.";
+    if (cutOff.has(checked.path)) return "You only saw the start of that file, so writing it whole would lose the rest. Use edit_file to change part of it.";
     await box.write(`${SOURCE}/${checked.path}`, args.contents);
     changed.add(checked.path);
     return "Saved.";
