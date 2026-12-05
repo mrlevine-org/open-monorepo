@@ -6,7 +6,7 @@ Mr. Levine's products, in one place. They share one way of working, written here
 
 | Folder | Product | What it is |
 |---|---|---|
-| `apps/heyyy` | heyyy.website | An AI site builder. People sign in with an email link, it keeps a git repo for their site, and they change the site with plain-English requests. |
+| `apps/heyyy` | heyyy.website | An AI site builder. People sign in with a code from their email, it keeps a git repo for their site, and they change the site with plain-English requests. |
 | `apps/mytextmate` | MyTextMate | One text a day with what's coming up, for people who would otherwise forget. |
 | `apps/mrlevine` | app.mrlevine.com | Mr. Levine's grading app: students play games for classwork and see their grades, which sync to Canvas. The lessons at www.mrlevine.com are a heyyy site. |
 | `apps/209` | 209 | Mr. Levine's computer-lab logins, named for his classroom: Canvas rosters decide who gets an account, and 209 creates, resets and turns them off. A PowerShell module that runs on his PC, not a Cloudflare app. |
