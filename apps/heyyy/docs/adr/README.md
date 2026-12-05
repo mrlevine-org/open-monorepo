@@ -22,3 +22,4 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0016](0016-quiz-before-name.md) | A new site starts with the quiz, and its name comes last, suggested from the answers (replaces parts of 0010 and 0011) | 2026-12-03 |
 | [0017](0017-sign-in-with-a-code.md) | Owners sign in with a code from their email, not a link (replaces part of 0002) | 2026-12-03 |
 | [0018](0018-fork-holds-only-upstreamable-changes.md) | The theme fork holds only changes PaperMod could take; heyyy's parts and look are a separate module (adds to 0006) | 2026-12-04 |
+| [0019](0019-forms-email-the-owner.md) | Site forms post to heyyy, which emails every field to the owner; no copies kept, no student forms for the MVP | 2026-12-04 |

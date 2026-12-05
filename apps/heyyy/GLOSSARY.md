@@ -20,3 +20,5 @@ heyyy's nouns. Use them the same way in code, the database and chat.
 | **Theme** | heyyy's one accessible base design, its own fork of PaperMod, which every site imports. Its settings vary the look, and a site can override any part of it. Not "template" or "skin". |
 | **Module** | A piece of someone else's Hugo code a site imports besides the theme. Only modules heyyy has approved. |
 | **Embed** | An outside script on a site's pages, such as a video or map player. Only embeds heyyy has approved. |
+| **Form** | A form on a site's page that visitors fill in. It posts to heyyy, which emails every field to the owner (ADR 0019). Students' sites have none for the MVP. |
+| **Submission** | One filled-in form, emailed to the owner and never stored. A site gets at most 50 a day. Not "lead" or "entry". |
