@@ -1,5 +1,5 @@
-// Email sign-in (issue #64, ADR 0002): a one-time link, then a 30-day session cookie.
-// Only SHA-256 hashes of links and sessions are stored, so a leaked database can't sign anyone in.
+// Email sign-in (#226, ADR 0017): a 6-digit code from an email, then a 30-day session cookie.
+// Only SHA-256 hashes of codes and sessions are stored.
 
 // The parts of D1 and the send_email binding heyyy uses.
 export interface Database {
@@ -28,7 +28,9 @@ export interface Owner {
 }
 
 export const SESSION_COOKIE = "heyyy_session";
-const LINK_MINUTES = 15;
+const CODE_MINUTES = 15;
+const MAX_TRIES_PER_CODE = 5;
+const MAX_TRIES_PER_HOUR = 10;
 const SESSION_DAYS = 30;
 const RESEND_SECONDS = 60;
 const FROM = { email: "signin@heyyy.website", name: "heyyy" };
@@ -39,51 +41,67 @@ export function normalizeEmail(raw: string): string | null {
   return email.length <= 254 && EMAIL.test(email) ? email : null;
 }
 
-// Emails a sign-in link, unless one went to this address in the last minute.
-// Returns false when it didn't send; callers show the same page either way, so no one can probe for accounts.
-export async function sendSignInLink(db: Database, mailer: Mailer, email: string, origin: string, now = Date.now()): Promise<boolean> {
-  const recent = await db
-    .prepare("SELECT 1 FROM sign_in_links WHERE email = ? AND created_at > ?")
-    .bind(email, now - RESEND_SECONDS * 1000)
-    .first();
+// Emails a sign-in code (#226, ADR 0017), unless one went to this address in the last minute.
+// Returns false when it didn't send; callers show the same page either way.
+export async function sendSignInCode(db: Database, mailer: Mailer, email: string, now = Date.now()): Promise<boolean> {
+  const recent = await db.prepare("SELECT 1 FROM sign_in_codes WHERE email = ? AND created_at > ?").bind(email, now - RESEND_SECONDS * 1000).first();
   if (recent) return false;
 
-  const token = randomToken();
+  const code = randomCode();
   await db
-    .prepare("INSERT INTO sign_in_links (token_hash, email, created_at, expires_at) VALUES (?, ?, ?, ?)")
-    .bind(await sha256(token), email, now, now + LINK_MINUTES * 60 * 1000)
+    .prepare("INSERT INTO sign_in_codes (email, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)")
+    .bind(email, await codeHash(email, code), now, now + CODE_MINUTES * 60 * 1000)
     .run();
 
-  const link = `${origin}/auth/email/verify?token=${token}`;
   await mailer.send({
     to: email,
     from: FROM,
-    subject: "Your heyyy sign-in link",
-    text: `Sign in to heyyy:\n\n${link}\n\nThe link works once, for ${LINK_MINUTES} minutes. If you didn't ask for it, you can ignore this email.\n`,
-    html: `<p>Sign in to heyyy:</p>
-<p><a href="${link}">Sign in to heyyy</a></p>
-<p>The link works once, for ${LINK_MINUTES} minutes. If you didn't ask for it, you can ignore this email.</p>`,
+    subject: `${code} is your heyyy sign-in code`,
+    text: `Your heyyy sign-in code is:\n\n${code}\n\nType it on the heyyy page where you asked for it. It works once, for ${CODE_MINUTES} minutes. If you didn't ask for it, you can ignore this email.\n`,
+    html: `<p>Your heyyy sign-in code is:</p>
+<p style="font-size:2rem;font-weight:700;letter-spacing:0.2em">${code}</p>
+<p>Type it on the heyyy page where you asked for it. It works once, for ${CODE_MINUTES} minutes. If you didn't ask for it, you can ignore this email.</p>`,
   });
   return true;
 }
 
-// Uses up a sign-in link and starts a session. Returns the session cookie value, or null if the link is unknown, used or expired.
-export async function redeemSignInLink(db: Database, token: string, now = Date.now()): Promise<string | null> {
-  const hash = await sha256(token);
-  const link = await db
-    .prepare("SELECT email FROM sign_in_links WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
-    .bind(hash, now)
-    .first<{ email: string }>();
-  if (!link) return null;
+export type CodeResult = { ok: true; session: string } | { ok: false; reason: "wrong" | "expired" | "locked" };
 
-  // Only one redeem can win, even if two arrive at once.
-  const claimed = await db.prepare("UPDATE sign_in_links SET used_at = ? WHERE token_hash = ? AND used_at IS NULL").bind(now, hash).run();
-  if (claimed.meta.changes !== 1) return null;
+// Checks a typed code against the email's newest one, and starts a session when it matches. Every guess takes a try
+// first, so even guesses sent at once can't go past the limits; the right code gives its try back.
+export async function redeemSignInCode(db: Database, email: string, typed: string, now = Date.now()): Promise<CodeResult> {
+  const lastHour = await db
+    .prepare("SELECT COALESCE(SUM(tries), 0) AS tries FROM sign_in_codes WHERE email = ? AND created_at > ?")
+    .bind(email, now - 60 * 60 * 1000)
+    .first<{ tries: number }>();
+  if ((lastHour?.tries ?? 0) >= MAX_TRIES_PER_HOUR) return { ok: false, reason: "locked" };
 
-  await db.prepare("INSERT INTO owners (id, email, created_at) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING").bind(crypto.randomUUID(), link.email, now).run();
-  const owner = await db.prepare("SELECT id FROM owners WHERE email = ?").bind(link.email).first<{ id: string }>();
-  if (!owner) return null;
+  const latest = await db
+    .prepare("SELECT id, code_hash, tries, expires_at, used_at FROM sign_in_codes WHERE email = ? ORDER BY created_at DESC, id DESC LIMIT 1")
+    .bind(email)
+    .first<{ id: number; code_hash: string; tries: number; expires_at: number; used_at: number | null }>();
+  if (!latest || latest.used_at !== null || latest.expires_at <= now) return { ok: false, reason: "expired" };
 
+  const taken = await db
+    .prepare("UPDATE sign_in_codes SET tries = tries + 1 WHERE id = ? AND tries < ? AND used_at IS NULL")
+    .bind(latest.id, MAX_TRIES_PER_CODE)
+    .run();
+  if (taken.meta.changes !== 1) return { ok: false, reason: "locked" };
+
+  const code = typed.replace(/\s+/g, "");
+  if (!/^\d{6}$/.test(code) || (await codeHash(email, code)) !== latest.code_hash) return { ok: false, reason: "wrong" };
+
+  // Only one sign-in can win, even if two arrive at once.
+  const claimed = await db.prepare("UPDATE sign_in_codes SET used_at = ?, tries = tries - 1 WHERE id = ? AND used_at IS NULL").bind(now, latest.id).run();
+  if (claimed.meta.changes !== 1) return { ok: false, reason: "expired" };
+  return { ok: true, session: await startSession(db, email, now) };
+}
+
+// Makes the owner on first sign-in, and returns a new session's cookie value.
+async function startSession(db: Database, email: string, now: number): Promise<string> {
+  await db.prepare("INSERT INTO owners (id, email, created_at) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING").bind(crypto.randomUUID(), email, now).run();
+  const owner = await db.prepare("SELECT id FROM owners WHERE email = ?").bind(email).first<{ id: string }>();
+  if (!owner) throw new Error("Owner missing after insert");
   const session = randomToken();
   await db
     .prepare("INSERT INTO sessions (id_hash, owner_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
@@ -118,6 +136,20 @@ export function cookie(request: Request, name: string): string | null {
     if (key === name) return rest.join("=");
   }
   return null;
+}
+
+// A uniform 6-digit code: values past the last whole million are drawn again, so no code is likelier than another.
+function randomCode(): string {
+  const limit = Math.floor(2 ** 32 / 1_000_000) * 1_000_000;
+  for (;;) {
+    const [value] = crypto.getRandomValues(new Uint32Array(1));
+    if (value < limit) return String(value % 1_000_000).padStart(6, "0");
+  }
+}
+
+// The email goes in the hash so the same code for two people hashes differently.
+function codeHash(email: string, code: string): Promise<string> {
+  return sha256(`${email}:${code}`);
 }
 
 function randomToken(): string {

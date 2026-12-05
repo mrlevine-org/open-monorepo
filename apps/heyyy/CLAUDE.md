@@ -1,11 +1,11 @@
 # heyyy
 
-heyyy.website: an AI site builder. People sign in with an email link, heyyy makes a git repo for their site, and they change the site with plain-English requests. Every change is a commit, so undo is a revert. The monorepo's root `CLAUDE.md` rules apply; this file only adds heyyy's.
+heyyy.website: an AI site builder. People sign in with a code from their email, heyyy makes a git repo for their site, and they change the site with plain-English requests. Every change is a commit, so undo is a revert. The monorepo's root `CLAUDE.md` rules apply; this file only adds heyyy's.
 
 ## How it works
 
 - A TypeScript Cloudflare Worker in `src/`. Tests in `test/` run with `npm test` (type check, then Node's test runner).
-- **Sites live in Cloudflare Artifacts, and sign-in is an email link** ([ADR 0002](docs/adr/0002-sites-in-cloudflare-artifacts.md)). No GitHub account needed. Secrets live in Cloudflare, never in the repo.
+- **Sites live in Cloudflare Artifacts** ([ADR 0002](docs/adr/0002-sites-in-cloudflare-artifacts.md)), **and sign-in is a 6-digit code from an email** ([ADR 0017](docs/adr/0017-sign-in-with-a-code.md)). No GitHub account needed. Secrets live in Cloudflare, never in the repo.
 - **Every site can leave as a plain git repo, any time.** A "Move my site to GitHub" export comes later.
 - Sites start from shared Hugo boilerplate, versioned: each site pins one version, and upgrades arrive as changes the owner accepts.
 - **Sites import heyyy's fork of PaperMod as a vendored Hugo Module; heyyy never hand-edits `_vendor/`, `go.mod` or `go.sum`, approves other modules and embeds behind fixed checks, and commits a change only if it passes the WCAG 2.1 AA check** ([ADR 0006](docs/adr/0006-theme-fork-vendored-modules.md)).

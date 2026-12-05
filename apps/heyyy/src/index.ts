@@ -1,12 +1,12 @@
-// heyyy.website. People sign in with an email link (#64, ADR 0002).
+// heyyy.website. People sign in with a code from their email (#226, ADR 0017).
 
 import {
   clearSessionCookie,
   endSession,
   normalizeEmail,
   ownerFor,
-  redeemSignInLink,
-  sendSignInLink,
+  redeemSignInCode,
+  sendSignInCode,
   sessionCookie,
   type Database,
   type Mailer,
@@ -91,7 +91,7 @@ export default {
         case "/new":
           return answerNewSite(request, env);
         case "/auth/email":
-          return emailLink(request, url, env);
+          return emailCode(request, env);
         case "/auth/email/verify":
           return verify(request, env);
         case "/auth/sign-out":
@@ -111,8 +111,9 @@ export default {
         return home(request, env);
       case "/new":
         return newSitePage(request, env);
+      // An emailed link from before codes (#226): sign-in starts again from the home page.
       case "/auth/email/verify":
-        return confirm(request, url, env);
+        return toHome();
       default:
         return notFound();
     }
@@ -476,11 +477,35 @@ function emailForm(value = ""): string {
   return `<form method="post" action="/auth/email">
 <label for="email">Your email</label>
 <input id="email" name="email" type="email" autocomplete="email" required value="${escape(value)}">
-<button type="submit">Email me a sign-in link</button>
+<button type="submit">Email me a sign-in code</button>
 </form>`;
 }
 
-async function emailLink(request: Request, url: URL, env: Env): Promise<Response> {
+// Where the owner types the code, on the page they asked from (ADR 0017), with a way to get a new one.
+function codePage(email: string, problem = ""): string {
+  const said = problem ? `<p role="alert" id="code-problem">${escape(problem)}</p>\n` : `<p>We emailed a code to <strong>${escape(email)}</strong>. It works once, for 15 minutes.</p>\n`;
+  return `<h1>Check your email</h1>
+${said}<form method="post" action="/auth/email/verify">
+<input type="hidden" name="email" value="${escape(email)}">
+<label for="code">The 6-digit code</label>
+<input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required${problem ? ` aria-describedby="code-problem"` : ""}>
+<button type="submit">Sign in</button>
+</form>
+<p>No email after a minute? Check your spam folder.</p>
+<form method="post" action="/auth/email">
+<input type="hidden" name="email" value="${escape(email)}">
+<button type="submit" class="quiet">Send a new code</button>
+</form>
+<p><a href="/">Use a different email</a></p>`;
+}
+
+const CODE_PROBLEMS = {
+  wrong: "That code isn't right. Check the email and type it again.",
+  expired: "That code has expired or was already used. Send a new one below.",
+  locked: "Too many wrong tries. Wait a while, then send a new code.",
+};
+
+async function emailCode(request: Request, env: Env): Promise<Response> {
   // Every sign-in screen, opened while signed in, goes straight to the owner's sites (#228).
   if (await ownerFor(env.DB, request)) return toHome();
   const raw = String((await request.formData()).get("email") ?? "");
@@ -488,39 +513,19 @@ async function emailLink(request: Request, url: URL, env: Env): Promise<Response
   if (!email) {
     return html("Check your email address", `<h1>Check your email address</h1>\n<p>That doesn't look like an email address.</p>\n${emailForm(raw)}`, 400);
   }
-  await sendSignInLink(env.DB, env.EMAIL, email, url.origin);
-  // The same page whether or not a link went out, so no one can probe for accounts.
-  return html(
-    "Check your email",
-    `<h1>Check your email</h1>
-<p>If <strong>${escape(email)}</strong> can sign in, a link is on its way. It works once, for 15 minutes.</p>
-<p>Nothing after a minute? Check your spam folder, or <a href="/">try again</a>.</p>`,
-  );
-}
-
-// The emailed link opens this page instead of signing in straight away:
-// email scanners open links before people do, and that would use up a one-time link.
-async function confirm(request: Request, url: URL, env: Env): Promise<Response> {
-  if (await ownerFor(env.DB, request)) return toHome();
-  const token = url.searchParams.get("token") ?? "";
-  return html(
-    "Sign in to heyyy",
-    `<h1>Sign in to heyyy</h1>
-<form method="post" action="/auth/email/verify">
-<input type="hidden" name="token" value="${escape(token)}">
-<button type="submit">Sign in</button>
-</form>`,
-  );
+  // The same page whether or not a code went out (one a minute), so asking again shows nothing new.
+  await sendSignInCode(env.DB, env.EMAIL, email);
+  return html("Check your email", codePage(email));
 }
 
 async function verify(request: Request, env: Env): Promise<Response> {
   if (await ownerFor(env.DB, request)) return toHome();
-  const token = String((await request.formData()).get("token") ?? "");
-  const session = token ? await redeemSignInLink(env.DB, token) : null;
-  if (!session) {
-    return html("Link expired", `<h1>Link expired</h1>\n<p>That sign-in link was already used or is more than 15 minutes old.</p>\n${emailForm()}`, 400);
-  }
-  return new Response(null, { status: 303, headers: { location: "/", "set-cookie": sessionCookie(session) } });
+  const form = await request.formData();
+  const email = normalizeEmail(String(form.get("email") ?? ""));
+  if (!email) return toHome();
+  const result = await redeemSignInCode(env.DB, email, String(form.get("code") ?? ""));
+  if (!result.ok) return html("Check your email", codePage(email, CODE_PROBLEMS[result.reason]), 400);
+  return new Response(null, { status: 303, headers: { location: "/", "set-cookie": sessionCookie(result.session) } });
 }
 
 async function signOut(request: Request, env: Env): Promise<Response> {

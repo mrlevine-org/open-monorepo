@@ -115,8 +115,8 @@ async function signedIn(artifacts: Artifacts) {
     call(path, { method: "POST", body: new URLSearchParams(fields), headers: cookie ? { cookie } : {} });
 
   await post("/auth/email", { email: "owner@example.com" });
-  const token = sent[0].text.match(/token=([A-Za-z0-9_-]+)/)![1];
-  const session = (await post("/auth/email/verify", { token })).headers.get("set-cookie")!.match(/heyyy_session=([^;]*)/)![1];
+  const code = sent[0].text.match(/\b(\d{6})\b/)![1];
+  const session = (await post("/auth/email/verify", { email: "owner@example.com", code })).headers.get("set-cookie")!.match(/heyyy_session=([^;]*)/)![1];
   const cookie = `heyyy_session=${session}`;
   const get = (path: string, extra = "") => call(path, { headers: { cookie: extra ? `${cookie}; ${extra}` : cookie } });
   const follow = async (response: Response) => {
@@ -798,7 +798,7 @@ test("signed out, every page of an owner's goes to the sign-in page", async () =
     assert.equal(response.status, 303);
     assert.equal(response.headers.get("location"), "/");
   }
-  assert.match(await (await signedOut("/")).text(), /Email me a sign-in link/);
+  assert.match(await (await signedOut("/")).text(), /Email me a sign-in code/);
 });
 
 test("at 3 sites, /new goes back to the list instead of a quiz", async () => {
