@@ -39,6 +39,7 @@ const MAX_TURNS = 16;
 const MAX_CHECKS = 3;
 const MAX_FILE = 100_000;
 const MAX_READ = 20_000;
+const MAX_LISTED_FILES = 300;
 const MAX_EDITABLE = 500_000;
 
 export const TOOLS = [
@@ -80,7 +81,7 @@ function tool(name: string, description: string, properties: Record<string, Reco
 const SYSTEM = `You change a small website for its owner. The site is a Hugo site; its files are in your tools.
 - Look at the files you need, make the smallest change that answers the request, then call done. To change part of a file, use edit_file. To remove a page, delete its file (and its image folder, if it has one); to rename or move one, use rename_file. Deleting is safe because the owner can undo it.
 - The brief's "How to work here" says where things are in this site.
-- You may only change content/, layouts/, assets/, static/, data/, i18n/, archetypes/, hugo.yaml or hugo.toml, and the brief. Never touch _vendor/, go.mod, go.sum or anything under .git.
+- You may only change content/, layouts/, assets/, static/, data/, i18n/, archetypes/, hugo.yaml or hugo.toml, and the brief. You may read _vendor/ (the theme) to see how pages are built, but never change it, go.mod, go.sum or anything under .git. To change part of the theme, copy its file to the same path under layouts/ or assets/ and change the copy.
 - Keep every page accessible (WCAG 2.1 AA): text contrast of at least 4.5:1, a text alternative for every image, one h1 per page, a lang attribute, links that say where they go.
 - When you call done, heyyy builds the site and checks every page. If a page fails, you'll get the problems to fix before it counts as done.
 - If the request can't be answered by changing these files, call cannot_do with one plain sentence. Don't guess.
@@ -101,15 +102,16 @@ export function isSitePath(path: string): boolean {
   return path.includes("/") ? SITE_FOLDERS.includes(top) : SITE_FILES.includes(path) || SITE_FOLDERS.includes(path);
 }
 
-// A path inside the site that heyyy may change, or the reason it may not.
-export function safePath(raw: unknown): { path: string } | { error: string } {
+// A path inside the site that heyyy may change, or the reason it may not. For "read", the theme in _vendor/ is
+// allowed too (#206): the AI looks there to see how a page is built, then overrides it under layouts/ or assets/.
+export function safePath(raw: unknown, mode: "change" | "read" = "change"): { path: string } | { error: string } {
   if (typeof raw !== "string" || !raw.trim()) return { error: "Give a path." };
   if (raw.trim().startsWith("/")) return { error: "That path isn't inside the site." };
   const path = raw.trim().replace(/^\.\//, "");
   if (path.split("/").some((part) => part === ".." || part === "")) return { error: "That path isn't inside the site." };
   const top = path.split("/")[0];
-  if (top === ".git" || top === "_vendor" || path === "go.mod" || path === "go.sum") return { error: `${top === path ? path : top} can't be changed by heyyy.` };
-  if (!isSitePath(path)) return { error: `${top} isn't part of the site's pages, so heyyy can't change it.` };
+  if (top === ".git" || (top === "_vendor" && mode === "change") || path === "go.mod" || path === "go.sum") return { error: `${top === path ? path : top} can't be changed by heyyy.` };
+  if (!isSitePath(path) && top !== "_vendor") return { error: `${top} isn't part of the site's pages, so heyyy can't change it.` };
   return { path };
 }
 
@@ -261,14 +263,20 @@ async function tryTool(box: EditBox, site: string, name: string, args: Record<st
 async function runTool(box: EditBox, name: string, args: Record<string, unknown>, changed: Set<string>, cutOff: Set<string>): Promise<string> {
   if (name === "list_files") {
     const dir = args.dir === undefined || args.dir === "" ? "" : args.dir;
-    const checked = dir === "" ? { path: "" } : safePath(dir);
+    const checked = dir === "" ? { path: "" } : safePath(dir, "read");
     if ("error" in checked) return checked.error;
     const prefix = checked.path ? `${checked.path}/` : "";
-    const files = (await box.list(`${SOURCE}/${checked.path}`)).map((file) => file.path).filter((path) => isSitePath(`${prefix}${path}`));
-    return files.length ? files.join("\n") : "(empty)";
+    const inTheme = checked.path === "_vendor" || checked.path.startsWith("_vendor/");
+    const all = (await box.list(`${SOURCE}/${checked.path}`)).map((file) => file.path);
+    // The theme is hundreds of files: the top of the site only points to it, and a folder inside it lists on request.
+    const files = all.filter((path) => isSitePath(`${prefix}${path}`) || (inTheme && `${prefix}${path}`.startsWith("_vendor/")));
+    const lines = files.slice(0, MAX_LISTED_FILES);
+    if (files.length > lines.length) lines.push(`(and ${files.length - lines.length} more: list a folder inside to see them)`);
+    if (checked.path === "" && all.some((path) => path.startsWith("_vendor/"))) lines.push("_vendor/ (the theme's files: list it to look inside; you can read them but not change them)");
+    return lines.length ? lines.join("\n") : "(empty)";
   }
   if (name === "read_file") {
-    const checked = safePath(args.path);
+    const checked = safePath(args.path, "read");
     if ("error" in checked) return checked.error;
     const result = await box.run(["cat", `${SOURCE}/${checked.path}`], SOURCE);
     if (result.exitCode !== 0) return "No such file.";

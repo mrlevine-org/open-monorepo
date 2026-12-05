@@ -222,7 +222,8 @@ test("listing the site shows only the files the AI may use", async () => {
   const { brain, seen } = scripted({ calls: [call("list_files", {})] }, { calls: [call("cannot_do", { reason: "Just looking." })] });
   await makeChange(repos, box, brain, "potato", "Look around");
   const answer = (seen[1].at(-1) as { content: string }).content;
-  assert.equal(answer, "content/_index.md\nhugo.toml");
+  // The theme is only pointed to (#206); the Worker, deploy and package files aren't there at all.
+  assert.equal(answer, "content/_index.md\nhugo.toml\n_vendor/ (the theme's files: list it to look inside; you can read them but not change them)");
 });
 
 test("a model that never finishes stops after a few turns, with nothing pushed", async () => {
@@ -521,4 +522,47 @@ test("a file the AI only saw the start of can be edited but not written whole", 
   assert.equal(tool(2)[3], "Saved.");
   assert.equal(files.get("/workspace/site/content/long.md"), long.replace("THE END", "THE END!"));
   assert.equal(files.get("/workspace/site/content/short.md"), "short, rewritten\n");
+});
+
+test("the AI can read the theme in _vendor/ but never change it (#206)", async () => {
+  const { repos } = fakeRepos();
+  const { box, files, pushes } = fakeBox();
+  files.set("/workspace/site/_vendor/heyyy.website/theme/layouts/partials/header.html", "<header>theme</header>\n");
+  const listing = box.list;
+  box.list = async (dir) => {
+    const all = [...files.keys()].map((path) => ({ path: path.slice("/workspace/site/".length), size: 1 }));
+    const under = dir.replace(/\/$/, "").slice("/workspace/site".length).replace(/^\//, "");
+    return under ? (await listing(dir)).filter((file) => file.path.startsWith(`${under}/`) || under === "") .map((file) => ({ ...file, path: file.path.slice(under.length + 1) })) : all;
+  };
+  const { brain, seen } = scripted(
+    {
+      calls: [
+        call("list_files", {}),
+        call("list_files", { dir: "_vendor/heyyy.website/theme" }),
+        call("read_file", { path: "_vendor/heyyy.website/theme/layouts/partials/header.html" }),
+        call("read_file", { path: "go.mod" }),
+        call("write_file", { path: "_vendor/heyyy.website/theme/layouts/partials/header.html", contents: "x" }),
+        call("edit_file", { path: "_vendor/heyyy.website/theme/layouts/partials/header.html", find: "theme", replace: "x" }),
+        call("delete_file", { path: "_vendor/heyyy.website/theme/layouts" }),
+      ],
+    },
+    { calls: [call("cannot_do", { reason: "Just looking." })] },
+  );
+  await makeChange(repos, box, brain, "potato", "Look at the theme");
+  const answers = (seen[1] as { role: string; content: string }[]).filter((m) => m.role === "tool").map((m) => m.content);
+  assert.match(answers[0], /^content\/_index\.md/);
+  assert.match(answers[0], /_vendor\/ \(the theme's files: list it to look inside/);
+  assert.doesNotMatch(answers[0], /header\.html/);
+  assert.match(answers[1], /layouts\/partials\/header\.html/);
+  assert.equal(answers[2], "<header>theme</header>\n");
+  assert.match(answers[3], /go\.mod can't be changed/);
+  for (const refused of answers.slice(4)) assert.match(refused, /_vendor can't be changed by heyyy/);
+  assert.equal(files.get("/workspace/site/_vendor/heyyy.website/theme/layouts/partials/header.html"), "<header>theme</header>\n");
+  assert.equal(pushes.length, 0);
+});
+
+test("safePath for reading allows the theme, and nothing else more", () => {
+  assert.deepEqual(safePath("_vendor/a/b.html", "read"), { path: "_vendor/a/b.html" });
+  assert.ok("error" in safePath("_vendor/a/b.html"));
+  for (const bad of [".git/config", "go.mod", "worker/index.ts", "../x"]) assert.ok("error" in safePath(bad, "read"), bad);
 });
