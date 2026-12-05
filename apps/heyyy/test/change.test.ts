@@ -44,6 +44,21 @@ function fakeBox(options: { pushFails?: boolean; commitFails?: boolean; hugoFail
         const text = files.get(argv[1]);
         return text === undefined ? { exitCode: 1, stdout: "", stderr: "No such file" } : { exitCode: 0, stdout: text, stderr: "" };
       }
+      // Files in the fake Sandbox: a path is there if it, or something under it, is.
+      const under = (path: string) => [...files.keys()].filter((key) => key === path || key.startsWith(`${path}/`));
+      if (argv[0] === "test") return { exitCode: under(argv[2]).length ? 0 : 1, stdout: "", stderr: "" };
+      // The clean-up before each clone stays a no-op here: this Sandbox's files are the "clone".
+      if (argv[0] === "rm" && argv[2].startsWith("/workspace/site/")) {
+        for (const key of under(argv[2])) files.delete(key);
+        return { exitCode: 0, stdout: "", stderr: "" };
+      }
+      if (argv[0] === "mv") {
+        for (const key of under(argv[1])) {
+          files.set(argv[2] + key.slice(argv[1].length), files.get(key)!);
+          files.delete(key);
+        }
+        return { exitCode: 0, stdout: "", stderr: "" };
+      }
       if (argv[0] === "git" && argv.includes("commit") && options.commitFails) return { exitCode: 1, stdout: "", stderr: "nope" };
       if (argv[0] === "git" && argv.includes("diff")) return { exitCode: options.briefStaged ? 1 : 0, stdout: "", stderr: "" };
       return { exitCode: 0, stdout: argv.includes("rev-parse") ? "abc1234\n" : "", stderr: "" };
@@ -380,4 +395,66 @@ test("ideas that didn't change the brief make no docs commit", async () => {
   );
   await makeChange(repos, box, brain, "potato", "Say hi");
   assert.equal(ran.filter((line) => line.includes(" commit ")).length, 1);
+});
+
+test("deleting a page takes its folder too, in one commit, with no confirm (#204)", async () => {
+  const { repos } = fakeRepos();
+  const { box, files, ran } = fakeBox();
+  files.set("/workspace/site/content/old/index.md", "# Old\n");
+  files.set("/workspace/site/content/old/photo.jpg", "x");
+  const { brain } = scripted(
+    { calls: [call("delete_file", { path: "content/old" })] },
+    { calls: [call("done", { summary: "Removed the old page.", commit: "feat: remove the old page" })] },
+  );
+  const result = await makeChange(repos, box, brain, "potato", "Remove the old page");
+  assert.equal(result.ok, true);
+  assert.deepEqual((result as { files: string[] }).files, ["content/old"]);
+  assert.ok(![...files.keys()].some((key) => key.includes("content/old")));
+  assert.ok(ran.includes("git add -A -- content/old"));
+});
+
+test("renaming a page moves it, and both paths are in the commit", async () => {
+  const { repos } = fakeRepos();
+  const { box, files, ran } = fakeBox();
+  files.set("/workspace/site/content/about-us.md", "# About\n");
+  const { brain } = scripted(
+    { calls: [call("rename_file", { from: "content/about-us.md", to: "content/team/about.md" })] },
+    { calls: [call("done", { summary: "Moved the About page.", commit: "feat: move the about page" })] },
+  );
+  const result = await makeChange(repos, box, brain, "potato", "Move About into team");
+  assert.equal(result.ok, true);
+  assert.equal(files.get("/workspace/site/content/team/about.md"), "# About\n");
+  assert.ok(!files.has("/workspace/site/content/about-us.md"));
+  assert.ok(ran.includes("git add -A -- content/about-us.md content/team/about.md"));
+});
+
+test("delete and rename keep to the same paths as writing, and to what's there", async () => {
+  const { repos } = fakeRepos();
+  const { box, files } = fakeBox();
+  files.set("/workspace/site/content/a.md", "a");
+  files.set("/workspace/site/content/b.md", "b");
+  const { brain, seen } = scripted(
+    {
+      calls: [
+        call("delete_file", { path: "worker/index.ts" }),
+        call("delete_file", { path: "content" }),
+        call("delete_file", { path: "hugo.toml" }),
+        call("delete_file", { path: "content/nope.md" }),
+        call("rename_file", { from: "content/a.md", to: "content/b.md" }),
+        call("rename_file", { from: "content/a.md", to: "wrangler.jsonc" }),
+        call("rename_file", { from: "content", to: "content/inner" }),
+      ],
+    },
+    { calls: [call("cannot_do", { reason: "Just checking." })] },
+  );
+  await makeChange(repos, box, brain, "potato", "Try things");
+  const answers = (seen[1] as { role: string; content: string }[]).filter((m) => m.role === "tool").map((m) => m.content);
+  assert.match(answers[0], /isn't part of the site's pages/);
+  assert.match(answers[1], /content can't be deleted or moved, but the files inside it can/);
+  assert.match(answers[2], /hugo\.toml can't be deleted or moved/);
+  assert.equal(answers[3], "No such file or folder.");
+  assert.equal(answers[4], "Something is already there.");
+  assert.match(answers[5], /isn't part of the site's pages/);
+  assert.match(answers[6], /content can't be deleted or moved/);
+  assert.ok(files.has("/workspace/site/content/a.md") && files.has("/workspace/site/content/b.md"));
 });

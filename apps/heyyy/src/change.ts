@@ -1,5 +1,5 @@
 // Answers a request: the AI reads and edits the site's files in the Sandbox, and heyyy commits and pushes them (#130, ADRs 0008 and 0009).
-// The model only ever sees five tools, and the paths they accept are limited to what ADR 0006 lets heyyy change.
+// The model only ever sees seven tools, and the paths they accept are limited to what ADR 0006 lets heyyy change.
 import { OUTPUT, runHugo, type BuildBox, type SiteRepos } from "./build.ts";
 import { ideasSection, upNextSection, withSection } from "./brief.ts";
 import { checkSite, type CheckResult } from "./check.ts";
@@ -44,6 +44,8 @@ export const TOOLS = [
   tool("list_files", "List the files in a folder of the site, like content or layouts. Leave dir empty for the top.", { dir: { type: "string" } }, []),
   tool("read_file", "Read one text file of the site.", { path: { type: "string" } }, ["path"]),
   tool("write_file", "Replace one file of the site with new contents, or make a new file. Give the whole file.", { path: { type: "string" }, contents: { type: "string" } }, ["path", "contents"]),
+  tool("delete_file", "Delete one file of the site, or a whole folder with everything in it, like a page and its images. It can be undone, so don't ask first.", { path: { type: "string" } }, ["path"]),
+  tool("rename_file", "Move or rename one file or folder of the site. Use it to rename a page or move it to another folder.", { from: { type: "string" }, to: { type: "string" } }, ["from", "to"]),
   tool(
     "done",
     "Call this when the request is answered. summary: one plain sentence for the owner saying what you changed. commit: one line for the site's history, like \"feat: add opening hours to the home page\": feat for something new, fix for something wrong made right, style for a change to the look only, then a lowercase summary with no period, 72 characters at most.",
@@ -74,7 +76,7 @@ function tool(name: string, description: string, properties: Record<string, Reco
 }
 
 const SYSTEM = `You change a small website for its owner. The site is a Hugo site; its files are in your tools.
-- Look at the files you need, make the smallest change that answers the request, then call done.
+- Look at the files you need, make the smallest change that answers the request, then call done. To remove a page, delete its file (and its image folder, if it has one); to rename or move one, use rename_file. Deleting is safe because the owner can undo it.
 - The brief's "How to work here" says where things are in this site.
 - You may only change content/, layouts/, assets/, static/, data/, i18n/, archetypes/, hugo.yaml or hugo.toml, and the brief. Never touch _vendor/, go.mod, go.sum or anything under .git.
 - Keep every page accessible (WCAG 2.1 AA): text contrast of at least 4.5:1, a text alternative for every image, one h1 per page, a lang attribute, links that say where they go.
@@ -277,7 +279,44 @@ async function runTool(box: EditBox, name: string, args: Record<string, unknown>
     changed.add(checked.path);
     return "Saved.";
   }
+  if (name === "delete_file") {
+    const checked = deletable(args.path);
+    if ("error" in checked) return checked.error;
+    if (!(await exists(box, checked.path))) return "No such file or folder.";
+    const removed = await box.run(["rm", "-rf", `${SOURCE}/${checked.path}`], SOURCE);
+    if (removed.exitCode !== 0) return "That didn't work. Try something else.";
+    changed.add(checked.path);
+    return "Deleted.";
+  }
+  if (name === "rename_file") {
+    const from = deletable(args.from);
+    if ("error" in from) return from.error;
+    const to = deletable(args.to);
+    if ("error" in to) return to.error;
+    if (from.path === to.path || to.path.startsWith(`${from.path}/`)) return "Give a different place to move it to.";
+    if (!(await exists(box, from.path))) return "No such file or folder.";
+    if (await exists(box, to.path)) return "Something is already there.";
+    await box.run(["mkdir", "-p", `${SOURCE}/${to.path.slice(0, to.path.lastIndexOf("/"))}`], SOURCE);
+    const moved = await box.run(["mv", `${SOURCE}/${from.path}`, `${SOURCE}/${to.path}`], SOURCE);
+    if (moved.exitCode !== 0) return "That didn't work. Try something else.";
+    changed.add(from.path);
+    changed.add(to.path);
+    return "Moved.";
+  }
   return `There is no tool called ${name}.`;
+}
+
+// A path the AI may delete or move (#204): one inside a site folder. The folders themselves and the top-level
+// settings stay, since a site without them doesn't build; undo (ADR 0013) brings anything else back.
+function deletable(raw: unknown): { path: string } | { error: string } {
+  const checked = safePath(raw);
+  if ("error" in checked) return checked;
+  if (!checked.path.includes("/")) return { error: `${checked.path} can't be deleted or moved, but the files inside it can.` };
+  return checked;
+}
+
+async function exists(box: EditBox, path: string): Promise<boolean> {
+  return (await box.run(["test", "-e", `${SOURCE}/${path}`], SOURCE)).exitCode === 0;
 }
 
 // Site commits read like the monorepo's (#167): "feat: add opening hours to the home page". When the AI's line
