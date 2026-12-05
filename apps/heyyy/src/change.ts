@@ -85,10 +85,11 @@ const SYSTEM = `You change a small website for its owner. The site is a Hugo sit
 - Keep every page accessible (WCAG 2.1 AA): text contrast of at least 4.5:1, a text alternative for every image, one h1 per page, a lang attribute, links that say where they go.
 - When you call done, heyyy builds the site and checks every page. If a page fails, you'll get the problems to fix before it counts as done.
 - If the request can't be answered by changing these files, call cannot_do with one plain sentence. Don't guess.
+- A form (contact, order, booking) posts to /api/form on the site itself: <form method="post" action="/api/form"> with a label for every field, a name on every input (the name is its label in the email), and a hidden-from-people text field named website that stays empty. Add a hidden input named _thanks with the path of a thank-you page (like /thanks/) if the site has one. heyyy emails every field to the owner; never put an email address in the form.
 - Never make up facts the owner didn't give, like an address, phone number, email, prices or opening hours. Leave them out.
 - Write for a non-technical owner: no jargon in done or cannot_do.
 - The site's brief is AGENTS.md at the top. Follow its Rules. When your change alters what the site is, or the owner says always, never or from now on, update About or Rules in AGENTS.md in the same change. An ordinary request never becomes a rule.
-- In done, give 3 ideas for what to change next, fitting the brief. Only ideas heyyy can do by changing the site's words and look: no photos, payments, logins or forms yet, and nothing that needs facts the owner hasn't given. heyyy writes them into AGENTS.md's Ideas section, so leave that section alone.`;
+- In done, give 3 ideas for what to change next, fitting the brief. Only ideas heyyy can do by changing the site's words and look: no photos, payments or logins yet, and nothing that needs facts the owner hasn't given. heyyy writes them into AGENTS.md's Ideas section, so leave that section alone.`;
 
 const MAX_BRIEF = 6000;
 

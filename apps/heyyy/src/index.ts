@@ -25,6 +25,7 @@ import { checkSite } from "./check.ts";
 import { makeChange, MAX_REQUEST, type Brain, type EditBox } from "./change.ts";
 import { answerFrom, clickQuiz } from "./click-quiz.ts";
 import { changeLine, changesOfRequest, claimUndo, recentChanges, recordChange, releaseUndo } from "./history.ts";
+import { FORM_PATH, submitForm } from "./forms.ts";
 import { recordMiss } from "./misses.ts";
 import { undoChange } from "./undo.ts";
 import { capFor, capReached, leftLine, requestsLeft } from "./caps.ts";
@@ -86,6 +87,8 @@ export default {
     // <name>.heyyy.website is that owner's site (#77); www goes to heyyy itself.
     const site = siteName(url.hostname);
     if (site && isReserved(site)) return Response.redirect(`https://heyyy.website${url.pathname}${url.search}`, 301);
+    // A form on a site posts to its own address (#105, ADR 0019).
+    if (site && request.method === "POST" && url.pathname === FORM_PATH) return submitForm(env.DB, env.EMAIL, request, site);
     if (site) return serveSite(builder.files(env), site, request);
     if (request.method === "POST") {
       const change = CHANGE_PATH.exec(url.pathname);

@@ -53,6 +53,7 @@ export function agents(title: string): string {
 - Pages are Markdown files in content/.
 - To change how things look, add CSS in assets/css/extended/ (the theme loads every file there after its own). To change part of a page, copy the theme's file to the same path under layouts/ and change the copy.
 - Keep every page accessible (WCAG 2.1 AA): text contrast of at least 4.5:1, a text alternative for every image, one h1 per page, a lang attribute, links that say where they go.
+- A form posts to /api/form on the site itself and heyyy emails every field to the owner. Each input needs a name and a label.
 - Make the smallest change that answers the request.
 
 ## Ideas

@@ -16,6 +16,7 @@ export interface Mailer {
   send(message: {
     to: string;
     from: { email: string; name: string };
+    replyTo?: { email: string; name?: string };
     subject: string;
     text: string;
     html: string;
