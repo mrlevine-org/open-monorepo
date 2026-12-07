@@ -15,7 +15,7 @@ function database(sql: string): Db {
 }
 
 const person = (columns = "") => `INSERT INTO people (id, name, sendTime${columns ? ", " + columns.split(" => ")[0] : ""}) VALUES ('p1', 'Sam', '08:00'${columns ? ", " + columns.split(" => ")[1] : ""});`;
-const item = (id: string, title: string, columns: string, values: string, createdAt = "2026-12-01T00:00:00Z") =>
+const item = (id: string, title: string, columns: string, values: string, createdAt = "2026-12-06T00:00:00Z") =>
   `INSERT INTO items (id, personId, title, createdAt, ${columns}) VALUES ('${id}', 'p1', '${title}', '${createdAt}', ${values});`;
 const body = async (sql: string) => (await dailyList(database(sql), "p1", NOW)).body;
 

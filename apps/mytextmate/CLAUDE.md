@@ -5,7 +5,7 @@ One text a day with what's coming up, for people who would otherwise forget. It'
 ## How it works
 
 - **The tables are named after the nouns** in [GLOSSARY.md](GLOSSARY.md) ([ADR 0001](docs/adr/0001-five-nouns-winter-break-cutover.md)): `people`, `items`, `texts`, `sources`, plus `links`. Schema in `migrations/`.
-- **`src/list.ts` works out a person's daily list:** which items, in order, and its text (read-only). `wording.ts`, `exams.ts`, `blocked.ts`, `time.ts` and `repeats.ts` are copied from the old app. Tips come next.
+- **`src/list.ts` works out a person's daily list:** which items, in order, and its text (read-only). `wording.ts`, `tips.ts`, `exams.ts`, `blocked.ts`, `time.ts` and `repeats.ts` are copied from the old app. Sending, and the replies, are not here yet.
 - **`src/fill.ts` copies the old database into the new tables;** `scripts/fill.ts` runs it on an export. Tests in `test/` run with `npm test` and use made-up rows only.
 
 ## Rules
