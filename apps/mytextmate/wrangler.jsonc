@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The new MyTextMate Worker (#19). It runs next to the old one until cutover and never sends: it has no texting
+  // credentials, and nothing of the old Worker's (database, queues) is bound here.
+  "name": "mytextmate-next",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "workers_dev": false,
+  "preview_urls": false,
+  // Freed from the old Worker first, where it only repeated the website at www (#315).
+  "routes": [{ "pattern": "next.mytextmate.com", "custom_domain": true }],
+  // Its own new database, filled from the old one by scripts/fill.ts. Its id goes here once it's created (slice 2b).
+  "d1_databases": [{ "binding": "DB", "database_name": "mytextmate-next", "migrations_dir": "migrations" }],
+  // The morning run (src/morning.ts): 11:00 UTC is 6 AM Eastern in winter, 7 AM in summer.
+  "triggers": { "crons": ["0 11 * * *"] },
+  // One message is 50 people (about 350 queries, under D1's ~1,000 per run). A failed batch is tried 3 more times;
+  // working out a list only reads, so a retry is harmless.
+  "queues": {
+    "producers": [{ "binding": "LISTS", "queue": "mytextmate-next-lists" }],
+    "consumers": [{ "queue": "mytextmate-next-lists", "max_batch_size": 1, "max_retries": 3, "max_concurrency": 5 }]
+  }
+}

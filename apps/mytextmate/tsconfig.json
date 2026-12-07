@@ -10,5 +10,7 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "scripts"]
+  "include": ["src", "test", "scripts"],
+  // The Worker entry is checked with the Workers types in tsconfig.worker.json, which clash with Node's here.
+  "exclude": ["src/worker.ts"]
 }
