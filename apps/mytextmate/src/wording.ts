@@ -184,3 +184,20 @@ export function pullFailedText(sources: string[], list: string | undefined): str
 export function and(items: string[]): string {
   return items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0];
 }
+
+// e.g. "3:00 PM"
+function timeOf(event: { dateTime: string | null }, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(new Date(event.dateTime!));
+}
+
+// A reminder text, sent at the event's time or an hour before it, e.g. "Reminder: Leave for practice at 3:30 PM".
+// Reminders due at the same minute share one text, grouped by time:
+// "Reminder: Send Karl/jon smiles, Confirm new DRP count and Email for lumpers at 6:00 AM"
+export function reminderText(events: { title: string; dateTime: string }[], timeZone: string): string {
+  const byTime = new Map<string, string[]>();
+  for (const event of events) {
+    const time = timeOf(event, timeZone);
+    byTime.set(time, [...(byTime.get(time) ?? []), event.title]);
+  }
+  return `Reminder: ${[...byTime].map(([time, titles]) => `${and(titles)} at ${time}`).join("; ")}`;
+}

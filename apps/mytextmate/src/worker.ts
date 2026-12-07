@@ -1,6 +1,7 @@
-// The new MyTextMate Worker (#19). For now it only runs the list run (src/morning.ts) and sends nothing.
+// The new MyTextMate Worker (#19). For now it only works out lists and reminders (src/morning.ts, src/reminders.ts) and sends nothing.
 import type { Db } from "./list.ts";
 import { type Batch, batches, summary, workOut } from "./morning.ts";
+import { remindersDue } from "./reminders.ts";
 
 interface Env {
   DB: D1Database;
@@ -12,13 +13,21 @@ const d1 = (db: D1Database): Db => ({
 });
 
 export default {
-  // Every minute: queue everyone due a list, in batches (sendBatch takes at most 100 messages). A quiet minute logs nothing.
+  // Every minute: queue everyone due a list, in batches (sendBatch takes at most 100 messages), and count the reminder
+  // and habit texts due. A quiet minute logs nothing.
   async scheduled(controller, env) {
-    const queued = await batches(d1(env.DB), new Date(controller.scheduledTime));
-    if (!queued.length) return;
+    const now = new Date(controller.scheduledTime);
+    const queued = await batches(d1(env.DB), now);
     for (let i = 0; i < queued.length; i += 100) await env.LISTS.sendBatch(queued.slice(i, i + 100).map((body) => ({ body })));
-    const people = queued.reduce((sum, batch) => sum + batch.personIds.length, 0);
-    console.log(`List run: ${people} people queued in ${queued.length} batch${queued.length === 1 ? "" : "es"}`);
+    if (queued.length) {
+      const people = queued.reduce((sum, batch) => sum + batch.personIds.length, 0);
+      console.log(`List run: ${people} people queued in ${queued.length} batch${queued.length === 1 ? "" : "es"}`);
+    }
+    const texts = await remindersDue(d1(env.DB), now);
+    if (texts.length) {
+      const habits = texts.filter((text) => text.kind === "habit").length;
+      console.log(`Reminder run: ${texts.length} texts worked out (${habits} habit, ${texts.length - habits} reminder), 0 sent`);
+    }
   },
 
   // Each batch: work out its lists and log one line of counts.
