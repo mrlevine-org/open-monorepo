@@ -11,7 +11,7 @@ function database(sql: string): Db {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(MIGRATIONS);
   sqlite.exec(sql);
-  return { all: async <T>(query: string, ...params: (string | number)[]) => sqlite.prepare(query).all(...params) as T[] };
+  return { all: async <T>(query: string, ...params: (string | number | null)[]) => sqlite.prepare(query).all(...params) as T[] };
 }
 
 const person = (columns = "") => `INSERT INTO people (id, name, sendTime${columns ? ", " + columns.split(" => ")[0] : ""}) VALUES ('p1', 'Sam', '08:00'${columns ? ", " + columns.split(" => ")[1] : ""});`;

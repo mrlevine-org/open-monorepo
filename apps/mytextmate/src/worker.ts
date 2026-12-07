@@ -9,7 +9,7 @@ interface Env {
 }
 
 const d1 = (db: D1Database): Db => ({
-  all: async <T>(sql: string, ...params: (string | number)[]) => (await db.prepare(sql).bind(...params).all<T>()).results,
+  all: async <T>(sql: string, ...params: (string | number | null)[]) => (await db.prepare(sql).bind(...params).all<T>()).results,
 });
 
 export default {

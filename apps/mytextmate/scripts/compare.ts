@@ -25,7 +25,7 @@ const to = new Date(toText);
 const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(MIGRATIONS);
 sqlite.exec(readFileSync(fillPath, "utf8"));
-const db = { all: async <T>(sql: string, ...params: (string | number)[]) => sqlite.prepare(sql).all(...params) as T[] };
+const db = { all: async <T>(sql: string, ...params: (string | number | null)[]) => sqlite.prepare(sql).all(...params) as T[] };
 const canvas = new Set((await db.all<{ personId: string }>("SELECT DISTINCT personId FROM sources")).map((row) => row.personId));
 
 interface OldRow {

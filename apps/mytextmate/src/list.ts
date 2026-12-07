@@ -16,9 +16,10 @@ export const DEFAULT_LOOK_AHEAD_DAYS = 7;
 export const DEFAULT_MAX_ITEMS = 6; // 0 is no limit
 export const DEFAULT_SHOW_CLASS = true;
 
-// The one thing the list needs from a database: rows for a query. A D1 binding or a test's SQLite fits behind it.
+// The one thing the code needs from a database: rows for a query (an UPDATE gives none). A D1 binding or a test's
+// SQLite fits behind it.
 export interface Db {
-  all<T>(sql: string, ...params: (string | number)[]): Promise<T[]>;
+  all<T>(sql: string, ...params: (string | number | null)[]): Promise<T[]>;
 }
 
 export interface Item {
