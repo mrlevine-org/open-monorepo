@@ -12,11 +12,6 @@ const d1 = (db: D1Database): Db => ({
 });
 
 export default {
-  // next.mytextmate.com: no pages yet, and no one's data.
-  async fetch() {
-    return new Response("MyTextMate's new Worker. It works out lists and sends none.\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
-  },
-
   // The morning run: queue everyone still in, in batches (sendBatch takes at most 100 messages).
   async scheduled(controller, env) {
     const queued = await batches(d1(env.DB), new Date(controller.scheduledTime));

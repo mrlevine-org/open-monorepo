@@ -8,8 +8,7 @@
   "observability": { "enabled": true },
   "workers_dev": false,
   "preview_urls": false,
-  // Freed from the old Worker first, where it only repeated the website at www (#315).
-  "routes": [{ "pattern": "next.mytextmate.com", "custom_domain": true }],
+  // No address: the morning run and its queue need none, and cutover moves the old Worker's addresses (#317).
   // Its own new database, filled from the old one by scripts/fill.ts. Its id goes here once it's created (slice 2b).
   "d1_databases": [{ "binding": "DB", "database_name": "mytextmate-next", "migrations_dir": "migrations" }],
   // The morning run (src/morning.ts): 11:00 UTC is 6 AM Eastern in winter, 7 AM in summer.
