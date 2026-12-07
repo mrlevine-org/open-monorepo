@@ -4,7 +4,7 @@ MyTextMate's nouns. Use them the same way in code, the database and chat. Each t
 
 | Noun | Table | Means |
 |---|---|---|
-| **Person** | `people` | Someone who texts MyTextMate, with their settings, such as when their list comes. |
+| **Person** | `people` | Someone who texts MyTextMate, with their phone number and their settings, such as when their list comes. |
 | **Item** | `items` | Anything on a list: one-time, a to-do, or a repeat (a habit is an item that repeats daily). Items come from a person's texts or from a source. |
 | **List** | a column on `people` | The day's numbered text of a person's items. Its numbers stay with the person, so "done 3" means item 3 of their last list. |
 | **Text** | `texts` | Every text in and out. |
