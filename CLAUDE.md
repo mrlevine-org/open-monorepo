@@ -8,7 +8,8 @@ Mr. Levine's products, in one place. They share one way of working, written here
 |---|---|---|
 | `apps/heyyy` | heyyy.website | An AI site builder. People sign in with a code from their email, it keeps a git repo for their site, and they change the site with plain-English requests. |
 | `apps/mytextmate` | MyTextMate | One text a day with what's coming up, for people who would otherwise forget. |
-| `apps/mrlevine` | app.mrlevine.com | Mr. Levine's grading app: students play games for classwork and see their grades, which sync to Canvas. The lessons at www.mrlevine.com are a heyyy site. |
+| `apps/arcade` | arcade.mrlevine.com | Short, replayable computer-science games any teacher's students can play. Players sign in with Google; it keeps scores, never grades. |
+| `apps/ungraded` | (no pages) | Grades Mr. Levine's classes: a scheduled Worker that turns arcade scores, Canvas quizzes and tests into Canvas grades. He decides plagiarism holds in the park. |
 | `apps/209` | 209 | Mr. Levine's computer-lab logins, named for his classroom: Canvas rosters decide who gets an account, and 209 creates, resets and turns them off. A PowerShell module that runs on his PC, not a Cloudflare app. |
 | `apps/park` | The park | Mr. Levine's admin portal for every app: a cozy pixel town that grows from real production data. Behind Cloudflare Access, so the code is public and the numbers stay private. |
 
@@ -38,7 +39,7 @@ Shared code goes in `packages/`, only once two apps need it.
 - **Claude merges its own pull requests** once the checks pass, then says what Mr. Levine can try.
 - **Conventional Commits:** `type(scope): summary`. Checked on every commit and every pull request.
   - **type:** `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
-  - **scope:** the app or package folder it changes (`heyyy`, `mytextmate`, `mrlevine`, `park`, `canvas`), or none for files outside `apps/` and `packages/`. Only `package-lock.json` is shared. A package change and the app change that uses it are two pull requests, package first.
+  - **scope:** the app or package folder it changes (`heyyy`, `mytextmate`, `arcade`, `ungraded`, `park`, `canvas`), or none for files outside `apps/` and `packages/`. Only `package-lock.json` is shared. A package change and the app change that uses it are two pull requests, package first.
   - **summary:** starts lowercase, says what changed, no period, no "and" (that's two commits). The whole line is 72 characters at most. Example: `feat(mytextmate): add MORE reply to capped lists`.
 - The pull request title is the commit message on `main`, so it follows the same rule.
 - No AI attribution lines ("Co-Authored-By", "Generated with") anywhere.

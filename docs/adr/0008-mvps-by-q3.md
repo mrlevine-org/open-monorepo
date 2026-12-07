@@ -1,6 +1,6 @@
 # 0008. Both MVPs ship by Q3, with mrlevine.com split between heyyy and a grading app
 
-mrlevine.com's lessons replaced by [0010](0010-heyyy-mvp-two-sites.md) on 2026-12-03.
+mrlevine.com's lessons replaced by [0010](0010-heyyy-mvp-two-sites.md) on 2026-12-03. The grading app replaced by [0011](0011-arcade-and-ungraded.md) on 2026-12-06.
 
 Date: 2026-12-02. Decided by Mr. Levine.
 

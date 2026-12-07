@@ -11,9 +11,10 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0005](0005-park-is-the-admin-portal.md) | The park becomes the admin portal for every app | 2026-11-30 |
 | [0006](0006-merge-live-apps-when-checks-pass.md) | Claude merges live-app pull requests when the checks pass | 2026-12-01 |
 | [0007](0007-products-live-in-mrlevine-org.md) | The products live in the mrlevine-org organization | 2026-12-01 |
-| [0008](0008-mvps-by-q3.md) | Both MVPs ship by Q3, with mrlevine.com split between heyyy and a grading app (lessons on heyyy replaced by 0010) | 2026-12-02 |
+| [0008](0008-mvps-by-q3.md) | Both MVPs ship by Q3, with mrlevine.com split between heyyy and a grading app (lessons on heyyy replaced by 0010, the grading app by 0011) | 2026-12-02 |
 | [0009](0009-deploy-from-github.md) | Apps deploy from GitHub Actions when a pull request merges | 2026-12-02 |
 | [0010](0010-heyyy-mvp-two-sites.md) | The heyyy MVP ports two sites: 3sweetcrumbs and mrslevine (replaces part of 0008) | 2026-12-03 |
+| [0011](0011-arcade-and-ungraded.md) | apps/mrlevine splits into arcade and ungraded (replaces part of 0008) | 2026-12-06 |
 
 Recorded in closed issues instead, all 2026-11-30:
 
