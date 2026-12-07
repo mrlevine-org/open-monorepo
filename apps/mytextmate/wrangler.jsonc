@@ -13,7 +13,7 @@
   "d1_databases": [{ "binding": "DB", "database_name": "mytextmate-next", "database_id": "cd72aed2-50c5-45b9-89f9-f4fd6dde7f55", "migrations_dir": "migrations" }],
   // The morning run (src/morning.ts): 11:00 UTC is 6 AM Eastern in winter, 7 AM in summer.
   "triggers": { "crons": ["0 11 * * *"] },
-  // One message is 50 people (about 350 queries, under D1's ~1,000 per run). A failed batch is tried 3 more times;
+  // One message is 50 people (about 550 queries with the send rules, under D1's ~1,000 per run). A failed batch is tried 3 more times;
   // working out a list only reads, so a retry is harmless.
   "queues": {
     "producers": [{ "binding": "LISTS", "queue": "mytextmate-next-lists" }],

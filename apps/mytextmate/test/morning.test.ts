@@ -23,9 +23,9 @@ test("no one in: nothing queued", async () => {
   assert.deepEqual(await batches(database(person("gone", 1)), NOW), []);
 });
 
-test("a batch counts lists with items, quiet lists and tips", async () => {
+test("a batch counts lists with items, quiet lists, tips and the lists that would go out", async () => {
   const db = database(person("busy") + item("i1", "busy", "2026-12-08T15:00:00Z") + person("idle"));
-  assert.deepEqual(await workOut(db, ["busy", "idle"], NOW), { lists: 2, quiet: 1, tips: 0, errors: 0, sent: 0 });
+  assert.deepEqual(await workOut(db, ["busy", "idle"], NOW), { lists: 2, quiet: 1, tips: 0, wouldSend: 1, errors: 0, sent: 0 });
 });
 
 test("one person's error is counted and the rest of the batch still runs", async () => {
@@ -33,6 +33,6 @@ test("one person's error is counted and the rest of the batch still runs", async
   const db: Db = { all: (sql, ...params) => (params[0] === "broken" ? Promise.reject(new Error("D1 down")) : good.all(sql, ...params)) };
   const errors: string[] = [];
   const counts = await workOut(db, ["broken", "ok"], NOW, (message) => errors.push(message));
-  assert.deepEqual(counts, { lists: 1, quiet: 1, tips: 0, errors: 1, sent: 0 });
+  assert.deepEqual(counts, { lists: 1, quiet: 1, tips: 0, wouldSend: 0, errors: 1, sent: 0 });
   assert.deepEqual(errors, ["broken: D1 down"]);
 });
