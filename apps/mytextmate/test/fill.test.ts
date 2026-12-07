@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FILL_SQL } from "../src/fill.ts";
+import { MIGRATIONS } from "../scripts/migrations.ts";
 
 const here = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
 
@@ -22,7 +23,7 @@ function oldDatabase(rows: string): string {
 function fill(rows: string): DatabaseSync {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  db.exec(here("../migrations/0001_init.sql"));
+  db.exec(MIGRATIONS);
   db.exec(`ATTACH DATABASE '${oldDatabase(rows)}' AS old`);
   db.exec(FILL_SQL);
   return db;
@@ -36,6 +37,7 @@ INSERT INTO messages (id, userId, direction, kind, channel, eventId) VALUES ('m1
 INSERT INTO messages (id, userId, direction, kind, channel, eventId) VALUES ('m2', 'p1', 'out', 'reminder', 'Bandwidth', 'e1');
 INSERT INTO connections (userId, input, domain, accessToken) VALUES ('p1', 'canvas', 'school.example', 'sealed');
 INSERT INTO links (tokenHash, userId, purpose, expiresAt) VALUES ('h1', 'p1', 'canvas', '2026-12-07T00:00:00Z');
+INSERT INTO contacts (userId, output, address, refusedInRow, stoppedAt, stoppedWhy) VALUES ('p1', 'Bandwidth', '+15555550100', 3, '2026-12-01T00:00:00Z', 'refused');
 `;
 
 test("a person keeps their list and how they started", () => {
@@ -69,6 +71,11 @@ test("a connection becomes a source, and links come along", () => {
   assert.equal(db.prepare("SELECT personId FROM links").get()?.personId, "p1");
 });
 
+test("a person's number comes from their contact, stopped or not (ADR 0002)", () => {
+  const person = fill(SAMPLE).prepare("SELECT phone, refusedInRow, stoppedAt, stoppedWhy FROM people").get();
+  assert.deepEqual({ ...person }, { phone: "+15555550100", refusedInRow: 3, stoppedAt: "2026-12-01T00:00:00Z", stoppedWhy: "refused" });
+});
+
 test("rows whose person is gone are left behind", () => {
   const db = fill(`${SAMPLE}
     INSERT INTO events (id, userId, title, input) VALUES ('e9', 'gone', 'orphan', 'Bandwidth');
@@ -85,13 +92,17 @@ test("every old column has a place in the new tables", () => {
     "messages.userId": "personId", "messages.eventId": "itemId",
     "connections.userId": "personId", "connections.input": "kind",
     "links.userId": "personId",
+    "contacts.userId": "id", "contacts.address": "phone",
   };
-  const pairs = { users: "people", events: "items", messages: "texts", connections: "sources", links: "links" };
+  // Not kept on purpose: every number is a Bandwidth number (ADR 0002).
+  const dropped = ["contacts.output"];
+  const pairs = { users: "people", events: "items", messages: "texts", connections: "sources", links: "links", contacts: "people" };
   for (const [oldTable, newTable] of Object.entries(pairs)) {
     const columns = (schema: string, table: string) =>
       db.prepare("SELECT name FROM pragma_table_info(?, ?)").all(table, schema).map((c) => String(c.name));
     const newColumns = columns("main", newTable);
     for (const column of columns("old", oldTable)) {
+      if (dropped.includes(`${oldTable}.${column}`)) continue;
       const target = renamed[`${oldTable}.${column}`] ?? column;
       assert.ok(newColumns.includes(target), `${oldTable}.${column} has no place in ${newTable}`);
     }

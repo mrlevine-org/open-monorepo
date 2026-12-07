@@ -1,4 +1,4 @@
-// Copies the old database into the new tables (migrations/0001_init.sql, ADR 0001). It runs on a SQLite database
+// Copies the old database into the new tables (migrations/, ADR 0001 and 0002). It runs on a SQLite database
 // that holds the new tables, with the old database attached as `old`. scripts/fill.ts runs it on an export.
 // Rows whose person is gone are left behind: D1 checks foreign keys, so they would stop the import.
 
@@ -12,6 +12,11 @@ SELECT id, sendTime, skipDays, timeZone, lookAheadDays, nextSendAt, listIds, opt
   featuresUsed, tipsShown, tipsHeld, lastTipAt, muted, quietKey, greeting, name, maxItems, showClass, legalName,
   schoolEmail, signedUpAt, inactiveSince, inviteCode, invitedBy, thankedAt, importedAt, source, createdAt
 FROM old.users;
+
+-- A person's number is on their row (ADR 0002): every person has exactly one, all through Bandwidth.
+UPDATE people SET (phone, refusedInRow, stoppedAt, stoppedWhy) =
+  (SELECT address, refusedInRow, stoppedAt, stoppedWhy FROM old.contacts WHERE userId = people.id AND output = 'Bandwidth')
+WHERE EXISTS (SELECT 1 FROM old.contacts WHERE userId = people.id AND output = 'Bandwidth');
 
 INSERT INTO items (id, personId, title, dateTime, allDay, appointment, repeat, remindAt, remindedAt, source,
   externalId, course, done, hidden, createdAt)

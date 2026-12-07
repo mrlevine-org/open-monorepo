@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FILL_SQL, NEW_TABLES } from "../src/fill.ts";
+import { MIGRATIONS } from "./migrations.ts";
 
 const [exportPath, outPath] = process.argv.slice(2);
 if (!exportPath || !outPath) {
@@ -23,7 +24,7 @@ old.exec(readFileSync(exportPath, "utf8"));
 old.close();
 
 const db = new DatabaseSync(":memory:");
-db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+db.exec(MIGRATIONS);
 db.exec(`ATTACH DATABASE '${oldPath}' AS old`);
 db.exec(FILL_SQL);
 

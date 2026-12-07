@@ -9,7 +9,8 @@ const ITEMS = { body: "Your list", ids: ["i1"] };
 const CLEAR = { body: "All clear", ids: [], quiet: "clear" };
 const NEXT = { body: "Next up: Quiz", ids: [], quiet: "next:i9:2026-12-20T15:00:00Z" };
 
-const person = (quietKey = "NULL") => `INSERT INTO people (id, timeZone, quietKey) VALUES ('p1', 'America/New_York', ${quietKey});`;
+const person = (quietKey = "NULL", stoppedAt = "NULL") =>
+  `INSERT INTO people (id, timeZone, quietKey, phone, stoppedAt) VALUES ('p1', 'America/New_York', ${quietKey}, '+15555550100', ${stoppedAt});`;
 let n = 0;
 const text = (createdAt: string, kind: string, actions: string, direction = "out", status = "sent") =>
   `INSERT INTO texts (id, personId, direction, kind, channel, actions, status, createdAt) VALUES ('t${n++}', 'p1', '${direction}', '${kind}', 'Bandwidth', '${actions}', '${status}', '${createdAt}');`;
@@ -43,6 +44,11 @@ test("only real use counts: a list that bounced, or a setting changed, isn't", a
   const bounced = `INSERT INTO texts (id, personId, direction, kind, channel, actions, status, deliveryError, createdAt) VALUES ('b', 'p1', 'out', 'list', 'Bandwidth', 'items', 'sent', '4720', '2026-12-03T13:00:00Z');`;
   assert.deepEqual(await decide(bounced, CLEAR), { send: false, why: "not active" });
   assert.deepEqual(await decide(text("2026-12-04T15:00:00Z", "text", '["setSendTime"]', "in", "received"), CLEAR), { send: false, why: "not active" });
+});
+
+test("a stopped number isn't active: no All clear", async () => {
+  const db = database(person("NULL", "'2026-12-05T00:00:00Z'") + ACTIVE);
+  assert.deepEqual(await sendOrSkip(db, "p1", CLEAR, DUE), { send: false, why: "not active" });
 });
 
 test("an empty list that went out, or a STOP, ends an active stretch", async () => {

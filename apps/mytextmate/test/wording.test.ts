@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
 import { type Db, dailyList } from "../src/list.ts";
+import { MIGRATIONS } from "../scripts/migrations.ts";
 
 // Made-up rows only: never a real person's data.
 const NOW = new Date("2026-12-07T13:00:00Z"); // 8:00 AM Monday in New York
 
 function database(sql: string): Db {
   const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  sqlite.exec(MIGRATIONS);
   sqlite.exec(sql);
   return { all: async <T>(query: string, ...params: (string | number)[]) => sqlite.prepare(query).all(...params) as T[] };
 }

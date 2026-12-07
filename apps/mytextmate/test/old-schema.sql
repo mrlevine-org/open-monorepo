@@ -1,4 +1,4 @@
--- The old database's five tables as they stand after its 57 migrations (2026-12-06). Test fixture only: no data.
+-- The old database's six tables we copy as they stand after its 57 migrations (2026-12-06). Test fixture only: no data.
 CREATE TABLE users (
   id TEXT PRIMARY KEY,
   sendTime TEXT,                                   -- local time of the daily digest, "HH:mm"
@@ -62,3 +62,10 @@ CREATE TABLE links (
   usedAt TEXT,                 -- set once the link has done its job, so it works only once
   createdAt TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 , domainName TEXT);
+
+CREATE TABLE contacts (
+  userId TEXT NOT NULL REFERENCES users (id),
+  output TEXT NOT NULL,
+  address TEXT NOT NULL, refusedInRow INTEGER NOT NULL DEFAULT 0, stoppedAt TEXT, stoppedWhy TEXT,
+  PRIMARY KEY (output, address)
+);

@@ -17,7 +17,7 @@ const ACTIVE = `((t.direction = 'in' AND t.kind = 'text' AND (t.actions LIKE '%c
   OR (t.kind = 'notice' AND t.actions = 'connected'))`;
 
 // What ends an active stretch (Mr. Levine, 2026-11-20): an empty list that went out, or a STOP. A stopped number ends
-// it too in the old app; the new tables don't hold numbers yet (#324).
+// it too: see the active check below.
 const OFF = `((t.direction = 'out' AND t.kind = 'list' AND t.actions = 'empty' AND t.status IN ('sent', 'queued', 'sending'))
   OR (t.direction = 'in' AND t.actions = 'stop'))`;
 
@@ -38,7 +38,8 @@ export async function sendOrSkip(db: Db, personId: string, list: DailyList, dueA
     // people who never finished connecting Canvas got "All clear" as their first list).
     const [active] = await db.all<{ active: number }>(
       `SELECT EXISTS (SELECT 1 FROM texts AS t WHERE t.personId = ?1 AND ${ACTIVE}
-        AND t.createdAt > COALESCE((SELECT MAX(t.createdAt) FROM texts AS t WHERE t.personId = ?1 AND ${OFF}), '')) AS active`,
+        AND t.createdAt > COALESCE((SELECT MAX(t.createdAt) FROM texts AS t WHERE t.personId = ?1 AND ${OFF}), ''))
+        AND EXISTS (SELECT 1 FROM people WHERE id = ?1 AND phone IS NOT NULL AND stoppedAt IS NULL) AS active`,
       personId,
     );
     if (!active?.active) return { send: false, why: "not active" };

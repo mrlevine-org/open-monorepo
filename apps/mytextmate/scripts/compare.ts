@@ -12,6 +12,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { compareTexts, type Sent, workOutWindow } from "../src/compare.ts";
+import { MIGRATIONS } from "./migrations.ts";
 
 const [fillPath, fromText, toText, oldPath] = process.argv.slice(2);
 if (!fillPath || !fromText || !toText || !oldPath) {
@@ -22,7 +23,7 @@ const from = new Date(fromText);
 const to = new Date(toText);
 
 const sqlite = new DatabaseSync(":memory:");
-sqlite.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+sqlite.exec(MIGRATIONS);
 sqlite.exec(readFileSync(fillPath, "utf8"));
 const db = { all: async <T>(sql: string, ...params: (string | number)[]) => sqlite.prepare(sql).all(...params) as T[] };
 const canvas = new Set((await db.all<{ personId: string }>("SELECT DISTINCT personId FROM sources")).map((row) => row.personId));
