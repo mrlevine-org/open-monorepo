@@ -8,11 +8,11 @@
   "observability": { "enabled": true },
   "workers_dev": false,
   "preview_urls": false,
-  // No address: the morning run and its queue need none, and cutover moves the old Worker's addresses (#317).
+  // No address: the list run and its queue need none, and cutover moves the old Worker's addresses (#317).
   // Its own new database, filled from the old one by scripts/fill.ts.
   "d1_databases": [{ "binding": "DB", "database_name": "mytextmate-next", "database_id": "cd72aed2-50c5-45b9-89f9-f4fd6dde7f55", "migrations_dir": "migrations" }],
-  // The morning run (src/morning.ts): 11:00 UTC is 6 AM Eastern in winter, 7 AM in summer.
-  "triggers": { "crons": ["0 11 * * *"] },
+  // The list run (src/morning.ts): every minute, whoever's list is due then (src/schedule.ts), like the old Worker.
+  "triggers": { "crons": ["* * * * *"] },
   // One message is 50 people (about 550 queries with the send rules, under D1's ~1,000 per run). A failed batch is tried 3 more times;
   // working out a list only reads, so a retry is harmless.
   "queues": {
