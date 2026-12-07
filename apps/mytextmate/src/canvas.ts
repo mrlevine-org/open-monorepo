@@ -53,6 +53,16 @@ export async function findCanvas(db: Db, personId: string): Promise<CanvasSource
   return row;
 }
 
+// Sent once, when a connection stops working (the old app's Canvas slice 6). "Reply canvas" instead of a link, since
+// links last an hour and this often comes with the morning list (decided 2026-10-29). Sent by the sending code.
+export const RECONNECT_TEXT = `Canvas stopped connecting to MyTextMate, so new assignments won't show up. Reply CANVAS to reconnect.`;
+
+// Marks a person's Canvas broken, once: true only the first time, so the reconnect text goes once.
+export async function markBroken(db: Db, personId: string, at: Date): Promise<boolean> {
+  const rows = await db.all("UPDATE sources SET brokenAt = ? WHERE personId = ? AND kind = ? AND brokenAt IS NULL RETURNING personId", at.toISOString(), personId, KIND);
+  return rows.length === 1;
+}
+
 // Canvas refused our login: the student removed MyTextMate in Canvas, or the school turned the key off or rotated it.
 // Only the student can fix it, by connecting again. An outage or timeout is a plain Error, tried again next pull.
 export class ConnectionBroken extends Error {}

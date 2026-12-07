@@ -1,11 +1,15 @@
 // The new MyTextMate Worker (#19). For now it only works out lists and reminders (src/morning.ts, src/reminders.ts) and sends nothing.
 import type { BatchDb } from "./list.ts";
-import { type Batch, batches, summary, workOut } from "./morning.ts";
+import { type Batch, batches, PULL_RETRY_SECONDS, summary, workOut } from "./morning.ts";
 import { remindersDue } from "./reminders.ts";
 
 interface Env {
   DB: D1Database;
   LISTS: Queue<Batch>;
+  // Canvas's secrets, set only at cutover, after the old Worker stops (ADR 0003): only one Worker ever calls Canvas,
+  // since a token refresh cancels the other's token. Until both are set, nothing here calls Canvas.
+  CANVAS_CLIENT_SECRET?: string;
+  CONNECTIONS_KEY?: string;
 }
 
 const d1 = (db: D1Database): BatchDb => ({
@@ -31,10 +35,16 @@ export default {
     }
   },
 
-  // Each batch: work out its lists and log one line of counts.
+  // Each batch: pull Canvas (once its secrets are set), work out its lists and log one line of counts. A person whose
+  // pull failed goes back on the queue alone, a few minutes later.
   async queue(messages, env) {
+    const canvas =
+      env.CANVAS_CLIENT_SECRET && env.CONNECTIONS_KEY ? { secrets: { clientSecret: env.CANVAS_CLIENT_SECRET, connectionsKey: env.CONNECTIONS_KEY } } : undefined;
     for (const message of messages.messages) {
-      console.log(summary(await workOut(d1(env.DB), message.body.personIds, new Date(message.body.now))));
+      const { personIds, now, attempt = 0 } = message.body;
+      const held: string[] = [];
+      console.log(summary(await workOut(d1(env.DB), personIds, new Date(now), { canvas, attempt, hold: (id) => held.push(id) })));
+      for (const id of held) await env.LISTS.send({ personIds: [id], now, attempt: attempt + 1 }, { delaySeconds: PULL_RETRY_SECONDS });
       message.ack();
     }
   },
