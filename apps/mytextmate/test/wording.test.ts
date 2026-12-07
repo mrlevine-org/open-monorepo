@@ -86,7 +86,43 @@ test("an exam past the look-ahead still opens a 1-day list", async () => {
   assert.equal(text, `Good morning Sam, here's your day:\nExam in 3 days: CHM 1045.\n\n[Today] Mon, Dec 7, 3:00 PM\nDentist`);
 });
 
-test("a list with nothing on it has no text yet: the quiet list comes next", async () => {
-  const list = await dailyList(database(person()), "p1", NOW);
-  assert.deepEqual(list, { body: null, ids: [] });
+const FINAL = item("fin", "Final exam", "dateTime", "'2026-12-20T20:00:00.000Z'"); // Sun, Dec 20, 3:00 PM: past the look-ahead
+const list = (sql: string, failed?: string[]) => dailyList(database(sql), "p1", NOW, { failed });
+
+test("a quiet list says all clear, and its key is clear", async () => {
+  assert.deepEqual(await list(person()), {
+    ids: [],
+    quiet: "clear",
+    body: "Good morning Sam, all clear: nothing in the next 7 days. I'll text you when something comes up.",
+  });
+});
+
+test("a quiet list names the next thing past the look-ahead, and its key says which", async () => {
+  assert.deepEqual(await list(person() + FINAL), {
+    ids: [],
+    quiet: "next:fin:2026-12-20T20:00:00.000Z",
+    body: "Good morning Sam, nothing in the next 7 days. Next up: Sun, Dec 20, 3:00 PM: Final exam. I'll text you when it gets closer or something new comes up.",
+  });
+});
+
+test("a habit or a done item is never named as next", async () => {
+  const sql = person() + item("h", "Vitamins", "dateTime, repeat", "'2026-12-20T13:00:00.000Z', 'daily'") + item("d", "Old", "dateTime, done", "'2026-12-21T13:00:00.000Z', 1");
+  assert.equal((await list(sql)).quiet, "clear");
+});
+
+test("only to-dos: the list still names what's next", async () => {
+  const sql = person() + FINAL + item("t", "Send the invite", "dateTime", "NULL");
+  const { body, ids, quiet } = await list(sql);
+  assert.equal(body, "Good morning Sam, here's your next 7 days:\nNothing in the next 7 days. Next up: Sun, Dec 20, 3:00 PM: Final exam.\n\nTo do:\n- Send the invite");
+  assert.deepEqual({ ids, quiet }, { ids: ["t"], quiet: undefined });
+});
+
+test("a failed pull ends the list with a note, and never says all clear", async () => {
+  const sql = person() + item("x", "Dentist", "dateTime", "'2026-12-08T20:00:00.000Z'");
+  assert.equal(
+    (await list(sql, ["Canvas"])).body,
+    "Good morning Sam, here's your next 7 days:\n\n[Tomorrow] Tue, Dec 8, 3:00 PM\nDentist\n\nCanvas didn't answer just now, so check it for anything new.",
+  );
+  assert.equal((await list(person(), ["Canvas"])).body, "Canvas didn't answer just now, so I can't tell what's coming up. Check it today.");
+  assert.equal((await list(person(), ["Canvas", "Calendar"])).body, "Canvas and Calendar didn't answer just now, so I can't tell what's coming up. Check them today.");
 });

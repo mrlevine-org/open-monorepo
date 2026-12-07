@@ -162,3 +162,25 @@ function dayTag(date: Date, now: Date, timeZone: string): string {
   if (day === localDate(new Date(now.getTime() + 86_400_000), timeZone)) return "[Tomorrow] ";
   return "";
 }
+
+// A list with nothing in the look-ahead: an all-clear, or the next thing past it ("Nothing in the next 7 days. Next up:
+// Fri, Nov 20: Final exam."). The daily one says when MyTextMate will text again, since it's sent only once until it
+// changes (decided 2026-10-29, like legacy's plannerEmpty), and opens with the user's greeting.
+export function quietText(next: Item | undefined, days: number, timeZone: string, daily: boolean, hello?: string): string {
+  if (!next) return greeted(hello, `All clear: nothing ${inRange(days)}.${daily ? " I'll text you when something comes up." : ""}`);
+  return greeted(hello, `Nothing ${inRange(days)}. Next up: ${eventLine(next, timeZone)}.${daily ? " I'll text you when it gets closer or something new comes up." : ""}`);
+}
+
+// A list when an input's pull failed (decided 2026-10-30): what's saved, then a note to check the input, e.g.
+// "Canvas didn't answer just now, so check it for anything new." With nothing saved it never says "All clear".
+export function pullFailedText(sources: string[], list: string | undefined): string {
+  const names = and(sources);
+  const them = sources.length > 1 ? "them" : "it";
+  if (!list) return `${names} didn't answer just now, so I can't tell what's coming up. Check ${them} today.`;
+  return `${list}\n\n${names} didn't answer just now, so check ${them} for anything new.`;
+}
+
+// "A", "A and B", "A, B and C"
+export function and(items: string[]): string {
+  return items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0];
+}

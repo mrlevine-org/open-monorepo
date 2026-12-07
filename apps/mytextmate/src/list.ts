@@ -4,7 +4,7 @@
 import { examHeadsUp, EXAM_DAYS } from "./exams.ts";
 import { nextOccurrence } from "./repeats.ts";
 import { localDate } from "./time.ts";
-import { digestText, opener } from "./wording.ts";
+import { digestText, opener, pullFailedText, quietText } from "./wording.ts";
 
 const DAY = 86_400_000;
 
@@ -116,30 +116,46 @@ export async function listItems(db: Db, personId: string, now: Date): Promise<Li
   return { upcoming, todos, shown, ids: shown.map((item) => item.id) };
 }
 
-// The daily list's text, opening with the person's greeting, and its numbering. `body` is null for a list with nothing
-// on it: the quiet list, which comes in the next slice.
-export async function dailyList(db: Db, personId: string, now: Date): Promise<{ body: string | null; ids: string[] }> {
+// The first item after the look-ahead that isn't a habit or done: what a quiet list names as next.
+async function nextAfter(db: Db, personId: string, until: Date): Promise<Item | undefined> {
+  const rows = await db.all<ItemRow>(
+    `SELECT ${COLUMNS} FROM items WHERE personId = ? AND dateTime >= ? AND hidden = 0 ORDER BY dateTime LIMIT 50`,
+    personId,
+    until.toISOString(),
+  );
+  return rows.map(toItem).find((item) => item.repeat !== "daily" && !item.done);
+}
+
+export interface DailyList {
+  body: string;
+  ids: string[]; // the list's numbering, item 1 first
+  quiet?: string; // set when nothing is in the look-ahead: "clear", or "next:<item>:<its time>" (see send rules below)
+}
+
+// The daily list's text, opening with the person's greeting, and its numbering. `failed` names sources whose pull
+// didn't answer: the list can't claim all clear, and ends with a note to check them. A quiet list says so in `quiet`;
+// the old app sends one only once until it would say something different, and "All clear" only to someone active, which
+// are sending rules and come with the sending code.
+export async function dailyList(db: Db, personId: string, now: Date, { failed = [] }: { failed?: string[] } = {}): Promise<DailyList> {
   const settings = await settingsOf(db, personId);
   const { timeZone, lookAheadDays: days, maxItems, showClass } = settings;
   const { upcoming, todos, ids } = await listItems(db, personId, now);
-  if (!upcoming.length && !todos.length) return { body: null, ids };
+  const hello = opener(settings);
+  const until = new Date(now.getTime() + days * DAY);
+  const empty = !upcoming.length && !todos.length;
   // The list opens with any exam in the next 7 days, even one past the look-ahead or the cap (decided 2026-11-04).
-  const soon =
-    days <= EXAM_DAYS
-      ? await datedItems(db, personId, timeZone, now, new Date(now.getTime() + (EXAM_DAYS + 1) * DAY), new Date(now.getTime() + days * DAY))
+  const soon = empty
+    ? []
+    : days <= EXAM_DAYS
+      ? await datedItems(db, personId, timeZone, now, new Date(now.getTime() + (EXAM_DAYS + 1) * DAY), until)
       : upcoming;
-  const body = digestText({
-    upcoming,
-    todos,
-    timeZone,
-    days,
-    now,
-    hello: opener(settings),
-    maxItems,
-    showClass,
-    headsUp: examHeadsUp(soon, now, timeZone, showClass),
-  });
-  return { body, ids };
+  const daily = { maxItems, showClass, headsUp: examHeadsUp(soon, now, timeZone, showClass) };
+  // A failed pull never says "All clear": what's saved, then a note to check the source.
+  if (failed.length) return { ids, body: pullFailedText(failed, empty ? undefined : digestText({ upcoming, todos, timeZone, days, now, hello, ...daily })) };
+  const next = upcoming.length ? undefined : await nextAfter(db, personId, until);
+  if (empty) return { ids, body: quietText(next, days, timeZone, true, hello), quiet: next ? `next:${next.id}:${next.dateTime}` : "clear" };
+  // Nothing dated in the look-ahead but to-dos: the list still names what's next (2026-11-10).
+  return { ids, body: digestText({ upcoming, todos, timeZone, days, now, hello, next, ...daily }) };
 }
 
 // By day, then all-day items first, then by time.
