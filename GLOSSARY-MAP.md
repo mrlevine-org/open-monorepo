@@ -5,6 +5,7 @@ Each app has its own glossary: its few nouns, used the same way in code, the dat
 ## Contexts
 
 - [heyyy](./apps/heyyy/GLOSSARY.md): the AI site builder. Owners, sites, requests and changes.
+- [mytextmate](./apps/mytextmate/GLOSSARY.md): one text a day. People, items, lists, texts and sources.
 - [arcade](./apps/arcade/GLOSSARY.md): the games. Games, rules, players, plays and scores.
 - [ungraded](./apps/ungraded/GLOSSARY.md): grading Mr. Levine's classes. Students, classwork, quizzes, tests, holds and grades.
 - [209](./apps/209/GLOSSARY.md): the lab logins. Students, rosters, periods, lab accounts, slips and the testing account.
