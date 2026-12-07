@@ -12,4 +12,5 @@ One text a day with what's coming up, for people who would otherwise forget. It'
 ## Rules
 
 - **People's data never enters this repo.** Exports of the old database go in `~/secrets/`. Contract details stay private.
+- **Only one Worker ever calls Canvas** ([ADR 0003](docs/adr/0003-canvas-pull-off-until-cutover.md)): a token refresh cancels the other Worker's token. The new Worker gets its Canvas secrets only at cutover, after the old one stops.
 - **Only one Worker ever sends texts.** The new one works out each day's texts without sending until cutover, with Mr. Levine's OK, over students' winter break.
