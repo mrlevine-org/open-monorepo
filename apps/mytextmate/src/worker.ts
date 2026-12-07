@@ -1,5 +1,5 @@
 // The new MyTextMate Worker (#19). For now it only works out lists and reminders (src/morning.ts, src/reminders.ts) and sends nothing.
-import type { Db } from "./list.ts";
+import type { BatchDb } from "./list.ts";
 import { type Batch, batches, summary, workOut } from "./morning.ts";
 import { remindersDue } from "./reminders.ts";
 
@@ -8,8 +8,9 @@ interface Env {
   LISTS: Queue<Batch>;
 }
 
-const d1 = (db: D1Database): Db => ({
+const d1 = (db: D1Database): BatchDb => ({
   all: async <T>(sql: string, ...params: (string | number | null)[]) => (await db.prepare(sql).bind(...params).all<T>()).results,
+  batch: async (statements) => void (await db.batch(statements.map(({ sql, params }) => db.prepare(sql).bind(...params)))),
 });
 
 export default {

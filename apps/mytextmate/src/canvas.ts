@@ -15,6 +15,20 @@ export const KIND = "canvas";
 const REFRESH_EARLY_MS = 60_000;
 export const TIMEOUT_MS = 10_000;
 
+// A class and a group at Canvas, saved on the source by each pull (`sources.courses`, `sources.groups`).
+export interface Course {
+  id: number;
+  code: string;
+  name: string;
+  label?: string; // shown on lists when the school has a short form (see labels.ts)
+}
+export interface Group {
+  id: number;
+  name: string;
+}
+// A class as lists and replies show it: the school's short form when it has one ("MAC 1105"), or the full code.
+export const classLabel = (course: Course) => course.label ?? course.code;
+
 export interface CanvasSecrets {
   clientSecret: string;
   connectionsKey: string;

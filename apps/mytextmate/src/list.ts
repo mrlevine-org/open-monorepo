@@ -22,6 +22,11 @@ export interface Db {
   all<T>(sql: string, ...params: (string | number | null)[]): Promise<T[]>;
 }
 
+// A database that can also run several statements all or nothing, which saving a pull needs.
+export interface BatchDb extends Db {
+  batch(statements: { sql: string; params: (string | number | null)[] }[]): Promise<void>;
+}
+
 export interface Item {
   id: string;
   title: string;
