@@ -18,16 +18,21 @@ export function digestOn(date: Date, { sendTime, timeZone, skipDays }: { sendTim
 // MyTextMate never texted and who never texted in (the old app never schedules them: their list would only be the quiet
 // one, built and dropped every day).
 export async function duePeople(db: Db, now: Date): Promise<string[]> {
+  const start = Math.floor(now.getTime() / MINUTE) * MINUTE;
+  return (await scheduled(db))
+    .filter((person) => {
+      const due = digestOn(now, person);
+      return due !== null && due.getTime() >= start && due.getTime() < start + MINUTE;
+    })
+    .map((person) => person.id);
+}
+
+// Everyone who gets lists (see duePeople), with their send time, time zone and skip days, defaults filled in.
+export async function scheduled(db: Db): Promise<{ id: string; sendTime: string; timeZone: string; skipDays: number[] }[]> {
   const rows = await db.all<{ id: string; sendTime: string | null; timeZone: string | null; skipDays: string | null }>(
     `SELECT id, sendTime, timeZone, skipDays FROM people WHERE optedOut = 0
       AND (nextSendAt IS NOT NULL OR importedAt IS NULL OR EXISTS (SELECT 1 FROM texts WHERE texts.personId = people.id))
       ORDER BY id`,
   );
-  const start = Math.floor(now.getTime() / MINUTE) * MINUTE;
-  return rows
-    .filter((row) => {
-      const due = digestOn(now, { sendTime: row.sendTime ?? DEFAULT_SEND_TIME, timeZone: row.timeZone ?? DEFAULT_TIME_ZONE, skipDays: JSON.parse(row.skipDays ?? "[]") });
-      return due !== null && due.getTime() >= start && due.getTime() < start + MINUTE;
-    })
-    .map((row) => row.id);
+  return rows.map((row) => ({ id: row.id, sendTime: row.sendTime ?? DEFAULT_SEND_TIME, timeZone: row.timeZone ?? DEFAULT_TIME_ZONE, skipDays: JSON.parse(row.skipDays ?? "[]") }));
 }
