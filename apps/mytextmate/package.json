@@ -1,0 +1,14 @@
+{
+  "name": "mytextmate",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "tsc --noEmit && node --test \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2"
+  }
+}

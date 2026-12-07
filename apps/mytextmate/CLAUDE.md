@@ -1,0 +1,13 @@
+# MyTextMate
+
+One text a day with what's coming up, for people who would otherwise forget. It's moving in from its old private repo (#19): a new Worker with its own new database, compared with the old one before cutover. The monorepo's root `CLAUDE.md` rules apply; this file only adds MyTextMate's.
+
+## How it works
+
+- **The tables are named after the nouns** in [GLOSSARY.md](GLOSSARY.md) ([ADR 0001](docs/adr/0001-five-nouns-winter-break-cutover.md)): `people`, `items`, `texts`, `sources`, plus `links`. Schema in `migrations/`.
+- **`src/fill.ts` copies the old database into the new tables;** `scripts/fill.ts` runs it on an export. Tests in `test/` run with `npm test` and use made-up rows only.
+
+## Rules
+
+- **People's data never enters this repo.** Exports of the old database go in `~/secrets/`. Contract details stay private.
+- **Only one Worker ever sends texts.** The new one works out each day's texts without sending until cutover, with Mr. Levine's OK, over students' winter break.
