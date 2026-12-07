@@ -33,3 +33,27 @@ export function localToUtc(localDateTime: string, timeZone: string): Date {
 export function localDate(date: Date, timeZone: string): string {
   return toLocal(date, timeZone).toISOString().slice(0, 10);
 }
+
+// e.g. "Tue, Oct 27", for an all-day item. `withYear` adds it: "Sat, Jun 12, 2027".
+export function formatDayForUser(date: Date, timeZone: string, withYear = false): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric", ...(withYear && { year: "numeric" }) }).format(date);
+}
+
+// e.g. "Tue, Oct 20, 3:00 PM", or "Sat, Jun 12, 2027, 3:00 PM" `withYear`.
+export function formatForUser(date: Date, timeZone: string, withYear = false): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(withYear && { year: "numeric" }),
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+// Whether `date` falls in a later year than `now`, in the person's time zone: replies then show its year, so a date
+// saved a year ahead can't pass for this year's (reflect 2026-11-15).
+export function laterYear(date: Date, now: Date, timeZone: string): boolean {
+  return toLocal(date, timeZone).getUTCFullYear() > toLocal(now, timeZone).getUTCFullYear();
+}
