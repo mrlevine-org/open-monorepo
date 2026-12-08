@@ -27,7 +27,7 @@ Shared code goes in `packages/`, only once two apps need it.
 
 - **Define, Plan, Try, Reflect.** Define is the docs. Plan happens in chats. Try means real people use what was built. Reflect compares what they did with Define, and changes Define.
 - **Grill before building.** When a slice's Define isn't settled (a new feature, unclear terms or scope), Claude starts the `grilling` and `domain-modeling` skills (what `/grill-with-docs` does) before planning, and records the outcome in the app's `GLOSSARY.md` and an ADR.
-- **Mr. Levine makes every decision.** Claude prepares it as a click-quiz: 2 to 4 options, a recommendation marked, and a one-line trade-off for each.
+- **Mr. Levine makes every decision.** Claude prepares it as a click-quiz in the pop-up, never as text: 2 to 4 options, a recommendation marked, and a one-line trade-off for each. The pop-up hides the message above it, so whatever he needs to decide goes in the question or a preview.
 - **Claude handles priority.** Something flagged mid-slice that isn't urgent goes on the roadmap, as a GitHub issue, and the slice continues. Urgent means users are affected now, or a deadline is close.
 - **Small slices.** Each slice takes 30 minutes or less and ends with something Mr. Levine can try.
 - **Claude does what it can alone first,** so his steps stay small: under 10 minutes each, saying up front what he needs ready (a login, a password).
