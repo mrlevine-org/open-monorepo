@@ -10,6 +10,8 @@ Mr. Levine's products, in one place. They share one way of working, written here
 | `apps/mytextmate` | MyTextMate | One text a day with what's coming up, for people who would otherwise forget. |
 | `apps/arcade` | arcade.mrlevine.com | Short, replayable computer-science games any teacher's students can play. Players sign in with Google; it keeps scores, never grades. |
 | `apps/ungraded` | (no pages) | Grades Mr. Levine's classes: a scheduled Worker that turns arcade scores, Canvas quizzes and tests into Canvas grades. He decides plagiarism holds in the park. |
+| `apps/library` | library.mrlevine.com | Computer science for everyone: one entry per concept, built from the CSTA and AP standards. Nothing in it is about one school. |
+| `apps/courses` | www.mrlevine.com | Mr. Levine's classes: each course's units, with the library entries and gradables in each. |
 | `apps/209` | 209 | Mr. Levine's computer-lab logins, named for his classroom: Canvas rosters decide who gets an account, and 209 creates, resets and turns them off. A PowerShell module that runs on his PC, not a Cloudflare app. |
 | `apps/park` | The park | Mr. Levine's admin portal for every app: a cozy pixel town that grows from real production data. Behind Cloudflare Access, so the code is public and the numbers stay private. |
 

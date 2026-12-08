@@ -2,6 +2,8 @@
 
 Date: 2026-12-03. Decided by Mr. Levine.
 
+What happens to mrlevine.com's lessons decided by [0012](0012-library-and-courses.md) on 2026-12-08: they're remade in this repo, not moved to heyyy.
+
 Replaces part of [0008](0008-mvps-by-q3.md) (mrlevine.com's lessons run on heyyy for the MVP).
 
 ## Decision
