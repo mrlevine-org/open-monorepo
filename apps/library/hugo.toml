@@ -1,0 +1,12 @@
+baseURL = "https://library.mrlevine.com/"
+locale = "en-us"
+title = "Library"
+disableKinds = ["section", "taxonomy", "term", "RSS"]
+
+# Entries live at /<entry>, with no folder in the address.
+[permalinks.page]
+  entries = "/:slug/"
+
+[params]
+  license = "CC BY-NC-SA 4.0"
+  licenseURL = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
