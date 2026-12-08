@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: ./.github/actions/install-hugo
       - run: npm ci
       - run: npm test
       - name: Pull request

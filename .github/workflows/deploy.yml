@@ -90,7 +90,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-  # The library (#351): a Hugo site served as static assets. Hugo is pinned and checked against its published checksum.
+  # The library (#351): a Hugo site served as static assets. Hugo comes from .github/actions/install-hugo.
   library:
     needs: changes
     if: needs.changes.outputs.library == 'true'
@@ -98,21 +98,12 @@ jobs:
     concurrency:
       group: deploy-library
       cancel-in-progress: false
-    env:
-      HUGO_VERSION: 0.165.0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Install Hugo
-        run: |
-          base="https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}"
-          curl -fsSLO "$base/hugo_${HUGO_VERSION}_linux-amd64.tar.gz"
-          curl -fsSLO "$base/hugo_${HUGO_VERSION}_checksums.txt"
-          grep " hugo_${HUGO_VERSION}_linux-amd64.tar.gz$" "hugo_${HUGO_VERSION}_checksums.txt" | sha256sum -c -
-          tar -xzf "hugo_${HUGO_VERSION}_linux-amd64.tar.gz" hugo
-          sudo mv hugo /usr/local/bin/hugo
+      - uses: ./.github/actions/install-hugo
       - run: npm ci
       - run: npm test --workspace apps/library
       - run: npx wrangler deploy
