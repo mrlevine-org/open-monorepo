@@ -19,6 +19,12 @@ jobs:
       - uses: ./.github/actions/install-hugo
       - run: npm ci
       - run: npm test
+      # Build every site, so a change to the shared theme (heyyy ADR 0021) that breaks any one of them is caught here.
+      - name: Build every site
+        run: |
+          for dir in sites/*/; do
+            hugo --source "$dir" --destination "$RUNNER_TEMP/built/$(basename "$dir")" --quiet
+          done
       - name: Pull request
         env:
           TITLE: ${{ github.event.pull_request.title }}

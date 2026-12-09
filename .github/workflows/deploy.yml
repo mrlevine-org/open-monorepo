@@ -30,8 +30,9 @@ jobs:
           if [ "$MANUAL" = "true" ] || echo "$changed" | grep -qE '^(apps/mytextmate/|package-lock\.json$)'; then
             echo "mytextmate=true" >> "$GITHUB_OUTPUT"
           fi
-          # Each folder in sites/ the merge changed (every one, when started by hand), as a JSON list of names.
-          if [ "$MANUAL" = "true" ]; then
+          # Each folder in sites/ the merge changed, as a JSON list of names. Every site, when started by hand or when
+          # the shared theme changed (heyyy ADR 0021), since a theme change reaches all of them.
+          if [ "$MANUAL" = "true" ] || echo "$changed" | grep -q '^packages/theme/'; then
             names=$(ls -d sites/*/ 2>/dev/null | cut -d/ -f2 | grep -E '^[a-z0-9-]+$')
           else
             names=$(echo "$changed" | grep -E '^sites/[a-z0-9-]+/' | cut -d/ -f2 | sort -u)
