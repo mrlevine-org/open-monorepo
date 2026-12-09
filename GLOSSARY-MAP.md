@@ -9,7 +9,7 @@ Each app has its own glossary: its few nouns, used the same way in code, the dat
 - [arcade](./apps/arcade/GLOSSARY.md): the games. Games, rules, players, plays and scores.
 - [ungraded](./apps/ungraded/GLOSSARY.md): grading Mr. Levine's classes. Students, classwork, quizzes, tests, holds and grades.
 - [library](./sites/library/GLOSSARY.md): computer science for everyone. The library, entries and standards.
-- [courses](./apps/courses/GLOSSARY.md): Mr. Levine's classes. Courses, units, the current unit and quarters.
+- [courses](./sites/courses/GLOSSARY.md): Mr. Levine's classes. Courses, units, the current unit and quarters.
 - [209](./apps/209/GLOSSARY.md): the lab logins. Students, rosters, periods, lab accounts, slips and the testing account.
 
 ## Relationships
