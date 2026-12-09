@@ -1,0 +1,20 @@
+// Builds a tiny site on the theme, the way a site in sites/<name> does (#388).
+import { test, before } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync, existsSync } from "node:fs";
+
+before(() => execFileSync("hugo", ["--source", "test/site", "--destination", "../../public", "--quiet"], { stdio: "inherit" }));
+
+test("a site builds on the theme, with PaperMod's page shape", () => {
+  const html = readFileSync("public/hello/index.html", "utf8");
+  assert.match(html, /<html lang="?en/);
+  assert.match(html, /A page to build with the theme\./);
+  assert.match(html, /<footer/);
+});
+
+test("the theme records its PaperMod base commit and keeps PaperMod's license", () => {
+  assert.match(readFileSync("PAPERMOD_BASE", "utf8").trim(), /^[0-9a-f]{40}$/);
+  assert.match(readFileSync("LICENSE", "utf8"), /adityatelange/);
+  assert.ok(existsSync("layouts/baseof.html"));
+});
