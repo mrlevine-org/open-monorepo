@@ -1,5 +1,7 @@
 # 0010. Owners work from a friendly, phone-first site page that shows their site, never the plumbing
 
+Replaced by [0020](0020-requests-become-github-issues.md) on 2026-12-09.
+
 Request box with chips replaced in part by [0014](0014-click-quiz-everywhere.md) on 2026-12-03.
 
 Naming first replaced by [0016](0016-quiz-before-name.md) on 2026-12-03.

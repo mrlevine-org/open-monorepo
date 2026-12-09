@@ -1,5 +1,7 @@
 # 0012. heyyy splits a request into one-thing changes, at most 3, and keeps the rest as Up next
 
+Replaced by [0020](0020-requests-become-github-issues.md) on 2026-12-09.
+
 Confirm before deleting replaced in part by [0013](0013-undo-over-confirms-rules-over-settled.md) on 2026-12-03.
 
 Date: 2026-12-03. Decided by Mr. Levine.

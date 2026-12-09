@@ -1,5 +1,7 @@
 # 0002. heyyy keeps sites in Cloudflare Artifacts, with email sign-in
 
+Cloudflare Artifacts replaced by [0020](0020-requests-become-github-issues.md) on 2026-12-09.
+
 Sign-in link replaced by [0017](0017-sign-in-with-a-code.md) on 2026-12-03.
 
 Date: 2026-12-01. Decided by Mr. Levine.

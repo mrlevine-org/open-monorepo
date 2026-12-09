@@ -1,5 +1,7 @@
 # 0005. One Worker serves every site's built files from R2, at name.heyyy.website
 
+The Sandbox build replaced by [0020](0020-requests-become-github-issues.md) on 2026-12-09.
+
 Date: 2026-12-02. Decided by Mr. Levine.
 
 Replaces [0003](0003-hosting-workers-for-platforms.md).

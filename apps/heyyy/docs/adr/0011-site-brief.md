@@ -1,5 +1,7 @@
 # 0011. Each site keeps its brief in AGENTS.md, written by a 3-question quiz and kept current with every change
 
+The quiz replaced by [0020](0020-requests-become-github-issues.md) on 2026-12-09.
+
 Settled replaced in part by [0013](0013-undo-over-confirms-rules-over-settled.md) on 2026-12-03.
 
 Same-commit brief updates replaced by [0015](0015-history-like-the-monorepo.md) on 2026-12-03.

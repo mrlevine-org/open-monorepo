@@ -1,6 +1,6 @@
 # heyyy
 
-heyyy.website: an AI site builder. People sign in with a code from their email, heyyy makes a git repo for their site, and they change the site with plain-English requests. Every change is a commit, so undo is a revert. The monorepo's root `CLAUDE.md` rules apply; this file only adds heyyy's.
+heyyy.website: Mr. Levine builds people's sites. Owners he adds sign in with a code from their email and send plain-English requests. Each becomes a public issue that Claude Code handles, and its pull request goes live by itself ([ADR 0020](docs/adr/0020-requests-become-github-issues.md)). The code below still describes the old Sandbox flow until that lands. The monorepo's root `CLAUDE.md` rules apply; this file only adds heyyy's.
 
 ## How it works
 

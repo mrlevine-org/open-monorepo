@@ -1,5 +1,7 @@
 # 0016. A new site starts with the quiz, and its name comes last, suggested from the answers
 
+Replaced by [0020](0020-requests-become-github-issues.md) on 2026-12-09.
+
 Date: 2026-12-03. Decided by Mr. Levine.
 
 Replaces part of [0010](0010-owner-experience.md) (a new owner names their site, then lands on its page) and of [0011](0011-site-brief.md) (options written from the site's name).

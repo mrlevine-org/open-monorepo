@@ -1,5 +1,7 @@
 # 0009. DeepSeek V4.1 Flash answers requests, after GLM-5.3-flash was removed
 
+Replaced by [0020](0020-requests-become-github-issues.md) on 2026-12-09.
+
 Date: 2026-12-03. Decided by Mr. Levine.
 
 Replaces the model in [0008](0008-ai-model-caps-and-budget.md). 0008's caps, AI budget and the rest still stand.

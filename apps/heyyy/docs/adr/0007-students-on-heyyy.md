@@ -1,5 +1,7 @@
 # 0007. Mr. Levine's students build unlisted sites on heyyy, with a daily AI cap
 
+Replaced by [0020](0020-requests-become-github-issues.md) on 2026-12-09.
+
 Date: 2026-12-02. Decided by Mr. Levine.
 
 ## Decision

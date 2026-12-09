@@ -1,5 +1,7 @@
 # 0014. Owners ask through a click quiz: pick an option or type in Other, then press Send
 
+Replaced by [0020](0020-requests-become-github-issues.md) on 2026-12-09.
+
 Date: 2026-12-03. Decided by Mr. Levine.
 
 Replaces part of [0010](0010-owner-experience.md) (one request box with three example chips).
