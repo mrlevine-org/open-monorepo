@@ -1,5 +1,7 @@
 # 0006. Sites import heyyy's fork of PaperMod as a vendored Hugo Module, and heyyy's AI approves other modules and embeds
 
+The theme fork, AI merges and vendoring the theme replaced by [0021](0021-one-theme-in-the-monorepo.md) on 2026-12-09.
+
 Date: 2026-12-02. Decided by Mr. Levine.
 
 Replaces [0004](0004-default-site-format.md).

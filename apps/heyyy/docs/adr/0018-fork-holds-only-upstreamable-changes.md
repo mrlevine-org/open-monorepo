@@ -1,5 +1,7 @@
 # 0018. The theme fork holds only changes PaperMod could take; heyyy's parts and look are a separate module
 
+Replaced by [0021](0021-one-theme-in-the-monorepo.md) on 2026-12-09.
+
 Date: 2026-12-04. Decided by Mr. Levine.
 
 Adds to [0006](0006-theme-fork-vendored-modules.md).
