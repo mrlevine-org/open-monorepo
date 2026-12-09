@@ -1,7 +1,32 @@
-{{- /* PaperMod's spot after an entry's body: the standards it covers (library GLOSSARY: Standard). */ -}}
-{{- with .Params.standards }}
+{{- /* PaperMod's spot after an entry's body: the standards it covers (library GLOSSARY: Standard; #353).
+  standards.csta: CSTA 2026 IDs, checked against assets/csta2026.csv and shown with CSTA's text.
+  standards.ap: AP CSP framework from fall 2027 (a preview until spring 2027), IDs only.
+  standards.ap_exam_2027: the current AP CSP framework, IDs only, for entries the May 2027 exam needs.
+  AP's wording is never shown, only its IDs. The build fails on an unknown CSTA ID or a malformed AP ID. */ -}}
+{{- $s := .Params.standards | default dict }}
+{{- $csta := $s.csta | default slice }}
+{{- $ap := $s.ap | default slice }}
+{{- $exam := $s.ap_exam_2027 | default slice }}
+{{- $rows := dict }}
+{{- range (resources.Get "csta2026.csv" | transform.Unmarshal) }}{{ $rows = merge $rows (dict (index . 0) (index . 5)) }}{{ end }}
+{{- range $csta }}{{ if not (index $rows .) }}{{ errorf "%s: %q isn't a CSTA 2026 standard in assets/csta2026.csv" $.File.Path . }}{{ end }}{{ end }}
+{{- range $ap }}{{ if not (findRE `^[1-9][0-9]?\.[1-9][0-9]?\.[A-Z]$` .) }}{{ errorf "%s: AP ID %q should look like 1.4.A" $.File.Path . }}{{ end }}{{ end }}
+{{- range $exam }}{{ if not (findRE `^[A-Z]{3}-[1-9]\.[A-Z]$` .) }}{{ errorf "%s: AP ID %q should look like DAT-1.A" $.File.Path . }}{{ end }}{{ end }}
+{{- if or $csta $ap $exam }}
 <section aria-labelledby="standards">
   <h2 id="standards">Standards</h2>
-  <ul>{{ range . }}<li>{{ . }}</li>{{ end }}</ul>
+  {{- with $csta }}
+  <h3>CSTA 2026</h3>
+  <ul>{{ range . }}<li><strong>{{ . }}</strong>: {{ index $rows . }}</li>{{ end }}</ul>
+  <p><small>From the <a href="https://csteachers.org/pk12standards/">CSTA PK–12 Computer Science Standards</a> (2026), CC BY-NC-SA 4.0.</small></p>
+  {{- end }}
+  {{- with $ap }}
+  <h3>AP CSP, from fall 2027</h3>
+  <p>{{ delimit . ", " }} <small>(College Board's preview framework, checked again when the final version is published)</small></p>
+  {{- end }}
+  {{- with $exam }}
+  <h3>AP CSP, May 2027 exam</h3>
+  <p>{{ delimit . ", " }}</p>
+  {{- end }}
 </section>
 {{- end }}
