@@ -14,4 +14,4 @@ ungraded's nouns. Use them the same way in code, the database and chat.
 | **Hold** | A test grade kept back from Canvas because plagiarism is suspected, until Mr. Levine decides in the park. |
 | **Grade** | The number ungraded sends to Canvas. Never written feedback; feedback happens in person. |
 
-Games, rules, players and scores are arcade's nouns: see [arcade's glossary](../arcade/GLOSSARY.md). Courses, units and quarters are courses' nouns: see [courses' glossary](../courses/GLOSSARY.md).
+Games, rules, players and scores are arcade's nouns: see [arcade's glossary](../arcade/GLOSSARY.md). Courses, units and quarters are courses' nouns: see [courses' glossary](../../sites/courses/GLOSSARY.md).
