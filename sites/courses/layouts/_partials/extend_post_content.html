@@ -1,0 +1,26 @@
+{{- /* A unit's entries and gradables (courses GLOSSARY: Unit). The build fails if a unit breaks the rules of root ADR 0012. */ -}}
+{{- if .Params.quarter }}
+{{- $g := .Params.gradables | default dict }}
+{{- $classwork := $g.classwork | default slice }}
+{{- if or (not (in (slice 1 2 3 4) .Params.quarter)) (not (in (slice 1 2 3) .Params.order)) }}
+  {{- errorf "%s: a unit needs a quarter (1 to 4) and an order (1 to 3)" .File.Path }}
+{{- end }}
+{{- if or (not $g.quiz) (not $g.test) (lt (len $classwork) 1) }}
+  {{- errorf "%s: a unit needs exactly 1 quiz, 1 test and at least 1 classwork" .File.Path }}
+{{- end }}
+<p>Quarter {{ .Params.quarter }}, unit {{ .Params.order }}. Everything below is due at the end of the quarter.</p>
+{{- with .Params.entries }}
+<section aria-labelledby="entries">
+  <h2 id="entries">Library entries</h2>
+  <ul>{{ range . }}<li><a href="{{ site.Params.libraryURL }}/{{ . }}/">{{ . | humanize | title }}</a></li>{{ end }}</ul>
+</section>
+{{- end }}
+<section aria-labelledby="gradables">
+  <h2 id="gradables">Gradables</h2>
+  <ul>
+    <li>Quiz: {{ $g.quiz }}</li>
+    <li>Test: {{ $g.test }}</li>
+    {{ range $classwork }}<li>Classwork: {{ . }}</li>{{ end }}
+  </ul>
+</section>
+{{- end }}

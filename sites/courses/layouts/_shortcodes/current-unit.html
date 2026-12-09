@@ -1,0 +1,9 @@
+{{- /* The course's current unit: one line in the course's front matter. */ -}}
+{{- $slug := .Page.Params.current_unit }}
+{{- if $slug }}
+  {{- $unit := .Page.GetPage $slug }}
+  {{- if not $unit }}{{ errorf "%s: current_unit %q isn't a unit in this course" .Page.File.Path $slug }}{{ end }}
+  <p>Now on: <a href="{{ $unit.RelPermalink }}">{{ $unit.Title }}</a> (quarter {{ $unit.Params.quarter }}, unit {{ $unit.Params.order }}).</p>
+{{- else }}
+  <p>No unit yet.</p>
+{{- end }}

@@ -1,0 +1,23 @@
+# www.mrlevine.com at cutover (#355); until then the preview address. Pages live under /courses/, as they will there.
+baseURL = "https://courses.heyyy.website/"
+locale = "en-us"
+title = "Mr. Levine's classes"
+disableKinds = ["taxonomy", "term", "RSS"]
+
+# heyyy's shared theme (heyyy ADR 0021).
+themesDir = "../../packages"
+theme = "theme"
+
+[params]
+  # The library's address, for each unit's entries. Moves to library.mrlevine.com at cutover (#355).
+  libraryURL = "https://library.heyyy.website"
+  # The home page lists courses itself, so PaperMod's own post list stays empty.
+  mainSections = ["none"]
+  ShowReadingTime = false
+  ShowPostNavLinks = false
+  ShowBreadCrumbs = false
+  hideMeta = true
+
+[params.homeInfoParams]
+  Title = "Mr. Levine's classes"
+  Content = "Pick a class to see the unit it's on: [all classes](/courses/)."
