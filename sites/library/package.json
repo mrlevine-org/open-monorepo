@@ -7,8 +7,5 @@
     "build": "hugo --minify --gc",
     "dev": "hugo server",
     "test": "node --test \"test/*.test.mjs\""
-  },
-  "devDependencies": {
-    "wrangler": "^4.170.0"
   }
 }

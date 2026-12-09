@@ -5,7 +5,7 @@ Computer science for everyone, at library.mrlevine.com: one entry per concept, b
 ## How it works
 
 - **A Hugo site.** `content/entries/<entry>.md` is one entry, served at `/<entry>` (`hugo.toml`). `layouts/` holds the page shapes; there's no theme.
-- **`npm run build`** writes `public/` (not committed). **`wrangler.jsonc`** serves it as static assets with no code. `deploy.yml` builds and deploys it when a pull request that changes the library merges ([ADR 0009](../../docs/adr/0009-deploy-from-github.md)).
+- **A heyyy site** ([root ADR 0013](../../docs/adr/0013-heyyy-sites-in-the-monorepo.md)). `npm run build` writes `public/` (not committed). When a pull request that changes `sites/library/` merges, `deploy.yml` tests and builds it, and heyyy serves it at library.heyyy.website (library.mrlevine.com at cutover, #355). Commits use the scope `library`.
 - **`npm test`** builds the site and checks the pages (`test/`). It needs Hugo installed.
 
 ## Rules
