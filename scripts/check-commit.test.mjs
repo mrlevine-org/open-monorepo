@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { problem, issueProblem } from "./check-commit.mjs";
+import { problem, issueProblem, attributionProblem } from "./check-commit.mjs";
 
 test("accepts the rule's own forms", () => {
   for (const ok of [
@@ -59,4 +59,22 @@ test("a pull request closes exactly one issue", () => {
   for (const bad of ["", null, "Adds the check. See #3.", "Closes #3\nCloses #4", "Fixes #1 and resolves #2"]) {
     assert.notEqual(issueProblem(bad), null, String(bad));
   }
+});
+
+test("refuses AI attribution in a commit message or a pull request description", () => {
+  for (const bad of [
+    "feat(heyyy): add a thing\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+    "feat(heyyy): add a thing\n\nco-authored-by: Claude Opus 5.5 <x@y.z>",
+    "feat(heyyy): add a thing\n\nGenerated with [Claude Code](https://claude.com/claude-code)",
+  ]) {
+    assert.notEqual(problem(bad), null, bad);
+    assert.notEqual(attributionProblem(bad), null, bad);
+  }
+  assert.notEqual(attributionProblem("Closes #1\n\nGenerated with Claude Code"), null);
+});
+
+test("a person as co-author is fine, and so is talking about Claude", () => {
+  assert.equal(problem("feat(heyyy): add a thing\n\nCo-authored-by: Sam <sam@example.com>"), null);
+  assert.equal(problem("docs: explain how Claude Code runs on requests"), null);
+  assert.equal(attributionProblem("Closes #1\n\nThe agent is Claude Code."), null);
 });

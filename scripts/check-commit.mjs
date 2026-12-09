@@ -13,9 +13,18 @@ const HEADER = new RegExp(`^(${TYPES.join("|")})(?:\\(([a-z0-9-]+)\\))?!?: (.+)$
 // Files any scope may change: npm keeps one lockfile for the whole repo.
 const SHARED = new Set(["package-lock.json"]);
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi;
+// AI attribution lines: a Co-authored-by trailer naming Claude or Anthropic, or Claude Code's "Generated with" line (#12, #368).
+const ATTRIBUTION = /^\s*co-authored-by:.*(claude|anthropic)|generated with \[?claude|noreply@anthropic\.com/im;
+
+// The problem with any text (a commit message or a pull request description) that credits an AI, or null.
+export function attributionProblem(text) {
+  return ATTRIBUTION.test(text ?? "") ? "It credits an AI (a Co-authored-by or Generated with line). Remove it: this repo never carries AI attribution." : null;
+}
 
 // The problem with a commit message (or pull request title) and the files it changes, or null when it follows the rule.
 export function problem(message, files = []) {
+  const credit = attributionProblem(message);
+  if (credit) return credit;
   const header = message.split("\n")[0].trim();
   // Git writes these itself. They never reach main, since main gets one squashed commit per pull request.
   if (/^(Merge |Revert ")/.test(header)) return null;
@@ -59,7 +68,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (mode === "--pull-request") {
     const { TITLE = "", BODY = "", BASE, HEAD } = process.env;
     message = TITLE;
-    found = problem(TITLE, changed("diff", `${BASE}...${HEAD}`)) ?? issueProblem(BODY);
+    found = problem(TITLE, changed("diff", `${BASE}...${HEAD}`)) ?? attributionProblem(BODY) ?? issueProblem(BODY);
   } else if (mode === "--commit") {
     message = execFileSync("git", ["log", "-1", "--format=%B", value], { encoding: "utf8" });
     found = problem(message, changed("diff-tree", "--root", "--no-commit-id", "-r", value));
