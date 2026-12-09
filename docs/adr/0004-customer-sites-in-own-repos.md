@@ -1,5 +1,7 @@
 # 0004. Customer sites stay in their own repos
 
+Replaced by [0013](0013-heyyy-sites-in-the-monorepo.md) on 2026-12-09.
+
 Date: 2026-11-30. Decided by Mr. Levine.
 
 ## Decision

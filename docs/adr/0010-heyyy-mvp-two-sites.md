@@ -1,5 +1,7 @@
 # 0010. The heyyy MVP ports two sites: 3sweetcrumbs and mrslevine
 
+Students on heyyy and the custom-site split replaced by [0013](0013-heyyy-sites-in-the-monorepo.md) on 2026-12-09.
+
 Date: 2026-12-03. Decided by Mr. Levine.
 
 What happens to mrlevine.com's lessons decided by [0012](0012-library-and-courses.md) on 2026-12-08: they're remade in this repo, not moved to heyyy.

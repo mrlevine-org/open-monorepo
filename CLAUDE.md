@@ -6,7 +6,7 @@ Mr. Levine's products, in one place. They share one way of working, written here
 
 | Folder | Product | What it is |
 |---|---|---|
-| `apps/heyyy` | heyyy.website | An AI site builder. People sign in with a code from their email, it keeps a git repo for their site, and they change the site with plain-English requests. |
+| `apps/heyyy` | heyyy.website | Mr. Levine builds people's sites. Owners sign in with a code from their email and send requests; each becomes a public issue that Claude Code handles. Sites live in `sites/<name>`. |
 | `apps/mytextmate` | MyTextMate | One text a day with what's coming up, for people who would otherwise forget. |
 | `apps/arcade` | arcade.mrlevine.com | Short, replayable computer-science games any teacher's students can play. Players sign in with Google; it keeps scores, never grades. |
 | `apps/ungraded` | (no pages) | Grades Mr. Levine's classes: a scheduled Worker that turns arcade scores, Canvas quizzes and tests into Canvas grades. He decides plagiarism holds in the park. |

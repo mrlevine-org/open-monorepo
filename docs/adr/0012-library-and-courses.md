@@ -1,5 +1,7 @@
 # 0012. www.mrlevine.com becomes a library and a courses site
 
+Hosting replaced by [0013](0013-heyyy-sites-in-the-monorepo.md) on 2026-12-09: library and courses are heyyy sites.
+
 Date: 2026-12-08. Decided by Mr. Levine.
 
 Decides what [0010](0010-heyyy-mvp-two-sites.md) left open (whether mrlevine.com's lessons move to heyyy, #108): they don't. They're remade in this repo.
