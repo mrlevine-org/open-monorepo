@@ -33,7 +33,7 @@ export function versionKey(name: string, version: string, path: string): string 
   return `${name}/${version}/${path}`;
 }
 
-export async function publishSite(store: SiteStore, box: BuildBox, name: string, commit: string, files: BuiltFile[], now = new Date()): Promise<Published> {
+export async function publishSite(store: SiteStore, box: Pick<BuildBox, "read">, name: string, commit: string, files: BuiltFile[], now = new Date()): Promise<Published> {
   const version = `${now.getTime()}-${commit.slice(0, 7)}`;
 
   await eachLimited(files, PARALLEL_UPLOADS, async (file) => {
