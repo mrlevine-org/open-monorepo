@@ -14,7 +14,7 @@ jobs:
     outputs:
       heyyy: ${{ steps.diff.outputs.heyyy }}
       mytextmate: ${{ steps.diff.outputs.mytextmate }}
-      library: ${{ steps.diff.outputs.library }}
+      sites: ${{ steps.diff.outputs.sites }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,9 +30,14 @@ jobs:
           if [ "$MANUAL" = "true" ] || echo "$changed" | grep -qE '^(apps/mytextmate/|package-lock\.json$)'; then
             echo "mytextmate=true" >> "$GITHUB_OUTPUT"
           fi
-          if [ "$MANUAL" = "true" ] || echo "$changed" | grep -qE '^(apps/library/|package-lock.json$)'; then
-            echo "library=true" >> "$GITHUB_OUTPUT"
+          # Each folder in sites/ the merge changed (every one, when started by hand), as a JSON list of names.
+          if [ "$MANUAL" = "true" ]; then
+            names=$(ls -d sites/*/ 2>/dev/null | cut -d/ -f2 | grep -E '^[a-z0-9-]+$')
+          else
+            names=$(echo "$changed" | grep -E '^sites/[a-z0-9-]+/' | cut -d/ -f2 | sort -u)
           fi
+          list=$(for name in $names; do [ -d "sites/$name" ] && echo "$name"; done | jq -R . | jq -sc .)
+          echo "sites=${list:-[]}" >> "$GITHUB_OUTPUT"
 
   heyyy:
     needs: changes
@@ -90,13 +95,18 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-  # The library (#351): a Hugo site served as static assets. Hugo comes from .github/actions/install-hugo.
-  library:
+  # Sites in sites/<name> (root ADR 0013, #369): test and build each changed one with Hugo, then publish it to heyyy's
+  # R2 bucket, where heyyy's Worker serves it at <name>.heyyy.website. Secrets: R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY,
+  # an R2 token with Object Read & Write on the heyyy-sites bucket only.
+  sites:
     needs: changes
-    if: needs.changes.outputs.library == 'true'
+    if: needs.changes.outputs.sites != '[]' && needs.changes.outputs.sites != ''
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        site: ${{ fromJSON(needs.changes.outputs.sites) }}
     concurrency:
-      group: deploy-library
+      group: deploy-site-${{ matrix.site }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -105,9 +115,16 @@ jobs:
           node-version: 24
       - uses: ./.github/actions/install-hugo
       - run: npm ci
-      - run: npm test --workspace apps/library
-      - run: npx wrangler deploy
-        working-directory: apps/library
+      - if: hashFiles(format('sites/{0}/package.json', matrix.site)) != ''
+        run: npm test --workspace "sites/$SITE" --if-present
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SITE: ${{ matrix.site }}
+      - run: hugo --minify --gc --source "sites/$SITE" --destination "$RUNNER_TEMP/built"
+        env:
+          SITE: ${{ matrix.site }}
+      - run: node apps/heyyy/scripts/publish-folder.ts "$SITE" "$RUNNER_TEMP/built" "$GITHUB_SHA"
+        env:
+          SITE: ${{ matrix.site }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

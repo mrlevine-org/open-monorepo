@@ -37,7 +37,7 @@ export function problem(message, files = []) {
   if (/\band\b|&/i.test(summary)) return "A summary with 'and' is two changes. Split it into two commits.";
   const outside = files.filter((file) => !SHARED.has(file) && !inScope(file, scope));
   if (outside.length) {
-    const allowed = scope ? `apps/${scope}/ or packages/${scope}/` : "files outside apps/ and packages/";
+    const allowed = scope ? `apps/${scope}/, packages/${scope}/ or sites/${scope}/` : "files outside apps/, packages/ and sites/";
     const listed = outside.slice(0, 5).join(", ") + (outside.length > 5 ? ", ..." : "");
     return `With ${scope ? `scope (${scope})` : "no scope"} it may only change ${allowed}, but it changes ${listed}. Split it, or fix the scope.`;
   }
@@ -45,8 +45,8 @@ export function problem(message, files = []) {
 }
 
 function inScope(file, scope) {
-  if (!scope) return !/^(apps|packages)\//.test(file);
-  return file.startsWith(`apps/${scope}/`) || file.startsWith(`packages/${scope}/`);
+  if (!scope) return !/^(apps|packages|sites)\//.test(file);
+  return ["apps", "packages", "sites"].some((folder) => file.startsWith(`${folder}/${scope}/`));
 }
 
 // The problem with a pull request's description, or null when it closes exactly one issue.

@@ -41,7 +41,7 @@ Shared code goes in `packages/`, only once two apps need it.
 - **Claude merges its own pull requests** once the checks pass, then says what Mr. Levine can try.
 - **Conventional Commits:** `type(scope): summary`. Checked on every commit and every pull request.
   - **type:** `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
-  - **scope:** the app or package folder it changes (`heyyy`, `mytextmate`, `arcade`, `ungraded`, `park`, `canvas`), or none for files outside `apps/` and `packages/`. Only `package-lock.json` is shared. A package change and the app change that uses it are two pull requests, package first.
+  - **scope:** the app, package or site folder it changes (`heyyy`, `mytextmate`, `arcade`, `ungraded`, `park`, `canvas`, or a site's name in `sites/`), or none for files outside `apps/`, `packages/` and `sites/`. Only `package-lock.json` is shared. A package change and the app change that uses it are two pull requests, package first.
   - **summary:** starts lowercase, says what changed, no period, no "and" (that's two commits). The whole line is 72 characters at most. Example: `feat(mytextmate): add MORE reply to capped lists`.
 - The pull request title is the commit message on `main`, so it follows the same rule.
 - No AI attribution lines ("Co-Authored-By", "Generated with") anywhere.

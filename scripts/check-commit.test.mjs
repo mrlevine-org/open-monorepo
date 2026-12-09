@@ -40,6 +40,7 @@ test("a scope may only change its own folder", () => {
     ["feat(heyyy): add sign-in", ["apps/heyyy/src/index.ts", "package-lock.json"]],
     ["feat(canvas): add rubric posting", ["packages/canvas/src/rubric.ts"]],
     ["chore: add commit message check", ["scripts/check-commit.mjs", ".github/workflows/commits.yml", "CLAUDE.md"]],
+    ["feat(library): add the binary entry", ["sites/library/content/entries/binary.md"]],
   ];
   for (const [message, files] of ok) assert.equal(problem(message, files), null, message);
   const bad = [
@@ -47,6 +48,8 @@ test("a scope may only change its own folder", () => {
     ["feat(heyyy): add sign-in", ["apps/heyyy/src/index.ts", "CLAUDE.md"]],
     ["feat(heyyy): add sign-in", ["apps/heyyyy/src/index.ts"]],
     ["chore: tidy up", ["apps/heyyy/package.json"]],
+    ["chore: tidy up", ["sites/library/hugo.toml"]],
+    ["feat(library): add an entry", ["sites/courses/content/csp.md"]],
     ["feat(canvas): add rubric posting", ["packages/canvas/src/rubric.ts", "apps/mrlevine/grade.ts"]],
   ];
   for (const [message, files] of bad) assert.notEqual(problem(message, files), null, `${message} ${files}`);
