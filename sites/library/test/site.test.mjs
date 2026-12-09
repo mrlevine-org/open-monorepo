@@ -24,7 +24,7 @@ test("every page has a language, one h1, a skip link and the license", () => {
 });
 
 test("the home page lists the entry", () => {
-  assert.match(page("index.html"), /href=\/binary\/|href="\/binary\/"/);
+  assert.match(page("index.html"), /href="?(https:\/\/library\.heyyy\.website)?\/binary\/"?[ >]/);
 });
 
 test("nothing in the library links to the courses site", () => {

@@ -1,0 +1,7 @@
+{{- /* PaperMod's spot after an entry's body: the standards it covers (library GLOSSARY: Standard). */ -}}
+{{- with .Params.standards }}
+<section aria-labelledby="standards">
+  <h2 id="standards">Standards</h2>
+  <ul>{{ range . }}<li>{{ . }}</li>{{ end }}</ul>
+</section>
+{{- end }}

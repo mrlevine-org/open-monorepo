@@ -4,7 +4,7 @@ Computer science for everyone, at library.mrlevine.com: one entry per concept, b
 
 ## How it works
 
-- **A Hugo site.** `content/entries/<entry>.md` is one entry, served at `/<entry>` (`hugo.toml`). `layouts/` holds the page shapes; there's no theme.
+- **A Hugo site.** `content/entries/<entry>.md` is one entry, served at `/<entry>` (`hugo.toml`). It uses heyyy's shared theme (`packages/theme`, [heyyy ADR 0021](../../apps/heyyy/docs/adr/0021-one-theme-in-the-monorepo.md)); `layouts/` holds only the library's two overrides: the Standards section after an entry (`_partials/extend_post_content.html`, PaperMod's own extension point) and a 404 with a heading. Settings live in `hugo.toml`.
 - **A heyyy site** ([root ADR 0013](../../docs/adr/0013-heyyy-sites-in-the-monorepo.md)). `npm run build` writes `public/` (not committed). When a pull request that changes `sites/library/` merges, `deploy.yml` tests and builds it, and heyyy serves it at library.heyyy.website (library.mrlevine.com at cutover, #355). Commits use the scope `library`.
 - **`npm test`** builds the site and checks the pages (`test/`). It needs Hugo installed.
 

@@ -1,8 +1,0 @@
-{{ define "main" }}
-<h1>Library</h1>
-<p class="lede">Computer science for everyone: one entry per concept.</p>
-<h2>Entries</h2>
-<ul>
-  {{ range site.RegularPages.ByTitle }}<li><a href="{{ .RelPermalink }}">{{ .Title }}</a>{{ with .Description }}: {{ . }}{{ end }}</li>{{ end }}
-</ul>
-{{ end }}
