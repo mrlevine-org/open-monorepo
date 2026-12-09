@@ -99,3 +99,24 @@
     text-underline-offset: 0.3rem;
     text-decoration-thickness: 2px;
 }
+
+/* Skip link (WCAG 2.4.1): hidden until it gets keyboard focus, then shown over the header. */
+.skip-link {
+    position: absolute;
+    left: 8px;
+    top: -100px;
+    z-index: 100;
+    padding: 8px 12px;
+    background: var(--theme);
+    color: var(--primary);
+    border: 2px solid var(--primary);
+    border-radius: var(--radius);
+}
+
+.skip-link:focus {
+    top: 8px;
+}
+
+.main:focus {
+    outline: none;
+}

@@ -13,6 +13,13 @@ test("a site builds on the theme, with PaperMod's page shape", () => {
   assert.match(html, /<footer/);
 });
 
+test("every page starts with a skip link to the main content (WCAG 2.4.1)", () => {
+  const html = readFileSync("public/hello/index.html", "utf8");
+  assert.match(html, /<a class="?skip-link"? href="?#main"?>Skip to content<\/a>/);
+  assert.match(html, /<main class="?main"? id="?main"?/);
+  assert.ok(html.indexOf("skip-link") < html.indexOf("<header"), "the skip link comes before the header");
+});
+
 test("the theme records its PaperMod base commit and keeps PaperMod's license", () => {
   assert.match(readFileSync("PAPERMOD_BASE", "utf8").trim(), /^[0-9a-f]{40}$/);
   assert.match(readFileSync("LICENSE", "utf8"), /adityatelange/);
