@@ -1,5 +1,5 @@
-# library.mrlevine.com at cutover (#355).
-baseURL = "https://library.heyyy.website/"
+# library.mrlevine.com, served by heyyy (root ADR 0013, #355).
+baseURL = "https://library.mrlevine.com/"
 locale = "en-us"
 title = "Library"
 disableKinds = ["section", "taxonomy", "term", "RSS"]
