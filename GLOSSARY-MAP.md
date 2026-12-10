@@ -10,6 +10,7 @@ Each app has its own glossary: its few nouns, used the same way in code, the dat
 - [ungraded](./apps/ungraded/GLOSSARY.md): grading Mr. Levine's classes. Students, classwork, quizzes, tests, holds and grades.
 - [library](./sites/library/GLOSSARY.md): computer science for everyone. The library, entries and standards.
 - [courses](./sites/courses/GLOSSARY.md): Mr. Levine's classes. Courses, units, the current unit and quarters.
+- [mrslevine](./sites/mrslevine/GLOSSARY.md): Mrs. Levine's teaching site. Thoughts, centers and photos.
 - [209](./apps/209/GLOSSARY.md): the lab logins. Students, rosters, periods, lab accounts, slips and the testing account.
 
 ## Relationships
