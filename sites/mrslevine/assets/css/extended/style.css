@@ -1,0 +1,101 @@
+/* Underline links in post subtitles, matching links in the post body. */
+.post-description a {
+  text-underline-offset: .3rem;
+  text-decoration: underline;
+}
+
+/* Write the home page subtitle in a calm, sky blue handwriting. */
+.profile_inner > span {
+  max-width: 500px;
+  color: #3d85bd;
+  font-family: "Caveat", cursive;
+  font-size: 1.7rem;
+  font-weight: 500;
+  line-height: 1.1;
+  font-size-adjust: none;
+  text-wrap: balance;
+}
+
+[data-theme="dark"] .profile_inner > span {
+  color: #8ec5ea;
+}
+
+/* Center captions under photos and videos, like on Medium. */
+.md-content figure > figcaption {
+  text-align: center;
+}
+
+/* Space YouTube videos from the text below them, like paragraphs. */
+.md-content > div:has(> iframe[src*="youtube.com"]) {
+  margin-bottom: var(--content-gap);
+}
+
+/* Show kindergarten links as plain buttons sized to their words, like the home page buttons. */
+.main:has(.entry-link[href*="/kindergarten/"]) .post-entry {
+  width: fit-content;
+  padding: 0.4rem 0.8rem;
+  background: var(--tertiary);
+  border: none;
+}
+
+.main:has(.entry-link[href*="/kindergarten/"]) .entry-header h2 {
+  font-size: inherit;
+  font-weight: normal;
+}
+
+/* Show link cards like links shared in a text message: photo on top, title and site below. */
+.md-content a.link-card {
+  display: block;
+  max-width: 400px;
+  margin: 0 0 var(--content-gap);
+  overflow: hidden;
+  border-radius: 18px;
+  /* Outline the card so its white photo area stands out from the white page in light mode. */
+  border: 1px solid var(--tertiary);
+  background: var(--tertiary);
+  color: var(--primary);
+  box-shadow: none;
+  text-decoration: none;
+}
+
+.md-content .link-card img {
+  display: block;
+  width: 100%;
+  margin: 0;
+  border-radius: 0;
+  /* Fill see-through photos with white, or dark gray in dark mode. */
+  background: var(--entry);
+}
+
+.link-card-text {
+  display: block;
+  padding: 0.8rem 1rem;
+}
+
+.link-card-title {
+  display: block;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.link-card-site {
+  display: block;
+  color: var(--secondary);
+}
+
+/* On a bar colored from the photo, fade the site name instead of graying it. */
+.link-card-text[style] .link-card-site {
+  color: inherit;
+  opacity: 0.75;
+}
+
+/* Write the whole site in the handwriting font,
+   scaled up to match the size of the normal font. */
+body {
+  font-family: "Caveat", cursive;
+  font-size-adjust: 0.5;
+}
+
+:is(h1, h2, h3, h4, h5, h6, .logo a) {
+  font-weight: normal;
+}

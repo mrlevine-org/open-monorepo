@@ -1,0 +1,43 @@
+# www.mrslevine.com at cutover (#106); until then the preview address.
+baseURL = "https://mrslevine.heyyy.website/"
+locale = "en-us"
+title = "Mrs. Levine"
+enableEmoji = true
+buildFuture = true
+
+# heyyy's shared theme (heyyy ADR 0021).
+themesDir = "../../packages"
+theme = "theme"
+
+[pagination]
+  pagerSize = 1000
+
+[params]
+  ShowBreadCrumbs = true
+  ShowPostNavLinks = true
+
+  [params.profileMode]
+    enabled = true
+    imageUrl = "sun.png"
+    imageTitle = "Mrs. Levine"
+    imageWidth = 203
+    imageHeight = 148
+    subtitle = "In 2023, I chose to return to the classroom. I now teach kindergarten at a small public school in Broward County, Florida."
+    [[params.profileMode.buttons]]
+      name = "Kindergarten"
+      url = "kindergarten"
+    [[params.profileMode.buttons]]
+      name = "Favorite Websites"
+      url = "favorite-websites"
+    [[params.profileMode.buttons]]
+      name = "My Thoughts"
+      url = "my-thoughts"
+    [[params.profileMode.buttons]]
+      name = "What I'm Reading and What I'm About to Read"
+      url = "books-im-reading-now"
+
+  [params.assets]
+    favicon = "favicon.png"
+    favicon16x16 = "favicon.png"
+    favicon32x32 = "favicon.png"
+    apple_touch_icon = "favicon.png"

@@ -1,0 +1,9 @@
+{{- /* Shows a link as a preview card with a photo, title, and site name, like a link shared in a text message. */ -}}
+{{- $url := .Get "url" -}}
+<a class="link-card" href="{{ $url }}">
+  <img src="{{ .Get "image" }}" alt="" loading="lazy">
+  <span class="link-card-text"{{ with .Get "color" }} style="background: {{ . | safeCSS }}; color: white;"{{ end }}>
+    <span class="link-card-title">{{ .Get "title" }}</span>
+    <span class="link-card-site">{{ (urls.Parse $url).Host | strings.TrimPrefix "www." }}</span>
+  </span>
+</a>
