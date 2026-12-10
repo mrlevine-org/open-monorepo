@@ -12,8 +12,17 @@ const APEX = "heyyy.website";
 const NAME = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const RESERVED = new Set(["www"]);
 
+// Mr. Levine's own domains (root ADR 0013, #355): library.mrlevine.com serves the library site, www.mrlevine.com the
+// courses site. Only these exact hosts; a domain is never taken from a request. DNS and routes are set at cutover.
+const OWN_DOMAINS = new Map([
+  ["library.mrlevine.com", "library"],
+  ["www.mrlevine.com", "courses"],
+]);
+
 // "potato.heyyy.website" -> "potato". null for heyyy.website itself, or any address that isn't one site.
 export function siteName(hostname: string): string | null {
+  const own = OWN_DOMAINS.get(hostname);
+  if (own) return own;
   if (!hostname.endsWith(`.${APEX}`)) return null;
   const label = hostname.slice(0, -APEX.length - 1);
   return NAME.test(label) ? label : null;
