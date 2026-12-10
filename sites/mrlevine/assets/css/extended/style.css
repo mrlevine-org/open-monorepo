@@ -1,0 +1,23 @@
+/* In dark mode, lesson drawings (SVGs in /images) are inverted: draw each for light mode with a transparent background. */
+:root[data-theme="dark"] img[src^="/images/"][src$=".svg"] {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+.md-content figure > figcaption {
+  text-align: center;
+}
+
+li::marker {
+  font-size: 11.1px;
+  color: var(--secondary);
+}
+
+code {
+  line-height: 1 !important;
+}
+
+.license {
+  display: block;
+  font-size: 14px;
+  padding: 0;
+}
