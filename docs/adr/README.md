@@ -17,6 +17,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0011](0011-arcade-and-ungraded.md) | apps/mrlevine splits into arcade and ungraded (replaces part of 0008) | 2026-12-06 |
 | [0012](0012-library-and-courses.md) | www.mrlevine.com becomes a library and a courses site (decides what 0010 left open) | 2026-12-08 |
 | [0013](0013-heyyy-sites-in-the-monorepo.md) | heyyy's sites live in the monorepo, and library and courses are heyyy sites (replaces 0004 and parts of 0010 and 0012) | 2026-12-09 |
+| [0014](0014-big-media-in-one-r2-bucket.md) | Big media lives in one R2 bucket at media.mrlevine.com | 2026-12-09 |
 
 Recorded in closed issues instead, all 2026-11-30:
 
