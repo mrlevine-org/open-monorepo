@@ -3,7 +3,8 @@
 import type { Database } from "./auth.ts";
 
 export type Step = "reading" | "changing" | "checking" | "publishing" | "finished";
-export type Outcome = "done" | "miss" | "error" | "notlive";
+// "sent": filed as a public GitHub issue for Claude Code to handle (#372, ADR 0020); the issue says how it went (#376).
+export type Outcome = "done" | "miss" | "error" | "notlive" | "sent";
 
 export interface RequestRow {
   id: string;
@@ -36,6 +37,16 @@ export async function startRequest(db: Database, site: string, owner: string, re
   await db
     .prepare("INSERT INTO requests (id, site_name, owner_id, request, step, created_at) VALUES (?, ?, ?, ?, 'reading', ?)")
     .bind(id, site, owner, request, now)
+    .run();
+  return id;
+}
+
+// A request filed as a GitHub issue: one finished row, so it counts toward the day's cap and keeps its issue's number.
+export async function filedRequest(db: Database, site: string, owner: string, request: string, issueNumber: number, now = Date.now()): Promise<string> {
+  const id = crypto.randomUUID();
+  await db
+    .prepare("INSERT INTO requests (id, site_name, owner_id, request, step, outcome, message, created_at, finished_at, issue_number) VALUES (?, ?, ?, ?, 'finished', 'sent', ?, ?, ?, ?)")
+    .bind(id, site, owner, request, `Request #${issueNumber}`, now, now, issueNumber)
     .run();
   return id;
 }

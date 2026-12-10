@@ -32,8 +32,8 @@ test("today's requests count every outcome except heyyy's own errors, the first 
 });
 
 test("the owner's words for the cap", () => {
-  assert.equal(OWNER_CAP, 50);
+  assert.equal(OWNER_CAP, 5);
   assert.equal(leftLine(9), "9 requests left today.");
   assert.equal(leftLine(1), "1 request left today.");
-  assert.equal(capReached(50), "You've used all 50 of today's requests. They come back at midnight.");
+  assert.equal(capReached(5), "You've used all 5 of today's requests. They come back at midnight.");
 });

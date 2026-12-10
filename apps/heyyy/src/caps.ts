@@ -1,9 +1,9 @@
-// Daily caps (#132, heyyy ADR 0008): the most requests an owner can make in a day. A student's cap is 10 (#109 will
-// tell students apart); everyone else's is 50. The day ends at midnight in New York, Mr. Levine's school.
+// Daily caps (#132, heyyy ADR 0020): the most requests an owner can make in a day, 5, because each one is filed as a
+// GitHub issue for Claude Code to handle. The day ends at midnight in New York, Mr. Levine's school.
 import type { Database, Owner } from "./auth.ts";
 import { FIRST_DRAFT } from "./quiz.ts";
 
-export const OWNER_CAP = 50;
+export const OWNER_CAP = 5;
 
 export function capFor(_owner: Owner): number {
   return OWNER_CAP;

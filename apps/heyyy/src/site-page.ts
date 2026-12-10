@@ -12,13 +12,17 @@ export type Flash =
   | { kind: "done"; text: string; undo?: UndoOffer[] }
   | { kind: "miss"; text: string }
   | { kind: "error"; text: string }
-  | { kind: "notlive"; text: string; undo?: UndoOffer[] };
+  | { kind: "notlive"; text: string; undo?: UndoOffer[] }
+  // Filed as a public GitHub issue (#372). The text is "Request #123".
+  | { kind: "sent"; text: string };
 
 // A change the banner offers to undo (#133).
 export type UndoOffer = ChangeRecord & { id: number };
 
 const FLASH_COOKIE = "heyyy_flash";
-const KINDS = new Set(["done", "miss", "error", "notlive"]);
+export const REPO = "mrlevine-org/monorepo";
+const ISSUES_URL = `https://github.com/${REPO}/issues`;
+const KINDS = new Set(["done", "miss", "error", "notlive", "sent"]);
 
 export function siteUrl(name: string): string {
   return `https://${name}.heyyy.website/`;
@@ -95,6 +99,11 @@ ${undoButtons(site, flash.undo)}</div>`;
       return `<div class="banner" role="alert"><p><strong>heyyy can't do that yet.</strong> ${lead}</p>${more}<p>Nothing on your site changed.</p></div>`;
     case "error":
       return `<div class="banner" role="alert"><p><strong>That didn't work.</strong> ${lead}</p>${more}</div>`;
+    case "sent": {
+      const number = /#(\d+)/.exec(flash.text)?.[1];
+      const issue = number ? `<a href="${ISSUES_URL}/${number}" target="_blank" rel="noopener">issue #${number}<span class="visually-hidden"> (opens in a new tab)</span></a>` : "an issue";
+      return `<div class="banner" role="status"><p><strong>Sent!</strong> Your request is filed as ${issue}. Requests and answers are public on GitHub.</p></div>`;
+    }
     case "notlive":
       return `<div class="banner" role="alert"><p><strong>Your change is saved, but it isn't live yet.</strong> ${lead}</p>${more}
 <form method="post" action="/sites/${escape(site.name)}/publish"><button type="submit">Try again</button></form>

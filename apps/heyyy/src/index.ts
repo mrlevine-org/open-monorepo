@@ -28,14 +28,15 @@ import { changeLine, changesOfRequest, claimUndo, recentChanges, recordChange, r
 import { FORM_PATH, submitForm } from "./forms.ts";
 import { recordMiss } from "./misses.ts";
 import { undoChange } from "./undo.ts";
+import { createIssueFiler, GitHubError, type IssueFiler } from "./github.ts";
 import { capFor, capReached, leftLine, requestsLeft } from "./caps.ts";
 import { ideasFor, saveIdeas } from "./ideas.ts";
 import { nextUpNext, saveUpNext, upNextFor, withUpNext } from "./up-next.ts";
 import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
-import { finishRequest, getRequest, partLabel, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
-import { backToSite, busyBlock, clearFlash, readFlash, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
+import { filedRequest, finishRequest, getRequest, partLabel, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
+import { backToSite, busyBlock, clearFlash, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
 import { isThemePath, themeResponse } from "./theme.ts";
@@ -66,9 +67,22 @@ export interface Env {
   EMAIL: Mailer;
   SANDBOX: DurableObjectNamespace<Sandbox>;
   SITES: R2Bucket;
+  // The GitHub App that files each request as an issue (#372, ADR 0020). Worker secrets, never in the repo; until all
+  // three are set, requests still go through the old flow.
+  GITHUB_APP_ID?: string;
+  GITHUB_INSTALLATION_ID?: string;
+  GITHUB_APP_KEY?: string;
   // Runs each request in the background (worker.ts, #162).
   REQUESTS: { create(options: { id: string; params: { id: string } }): Promise<unknown> };
 }
+
+// Files requests as issues, once the GitHub App's secrets are set. Tests swap in a fake, like `builder`.
+export const issues = {
+  filer(env: Env): IssueFiler | null {
+    if (!env.GITHUB_APP_ID || !env.GITHUB_INSTALLATION_ID || !env.GITHUB_APP_KEY) return null;
+    return createIssueFiler({ appId: env.GITHUB_APP_ID, installationId: env.GITHUB_INSTALLATION_ID, privateKey: env.GITHUB_APP_KEY, repo: REPO });
+  },
+};
 
 const SITE_PATH = /^\/sites\/([a-z0-9-]+)$/;
 const CHANGE_PATH = /^\/sites\/([a-z0-9-]+)\/change$/;
@@ -250,7 +264,7 @@ async function requestBlock(env: Env, site: { name: string; title: string }, lef
     otherLabel: "Other",
     otherPlaceholder: "Type any change",
     maxOther: MAX_REQUEST,
-  }) + `\n<p class="muted">${leftLine(left)}</p>`;
+  }) + `\n<p class="muted">${leftLine(left)}${issues.filer(env) ? " Requests and answers are public on GitHub." : ""}</p>`;
 }
 
 // The banner for a finished request of this owner's, on this site; nothing for anyone else's.
@@ -276,7 +290,24 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   const running = await runningRequest(env.DB, name);
   if (running) return new Response(null, { status: 303, headers: { location: `/sites/${name}/requests/${running.id}` } });
   if ((await requestsLeft(env.DB, owner)) === 0) return backToSite(name, { kind: "error", text: capReached(capFor(owner)) });
+  // With the GitHub App set up, the request is filed as a public issue (#372, ADR 0020), with the owner's words as asked.
+  const filer = issues.filer(env);
+  if (filer) return fileAsIssue(env, filer, name, owner.id, asked);
   return startInBackground(env, name, owner.id, asked);
+}
+
+// Files the owner's words as an issue for their site and says so. Nothing is saved when GitHub refuses, so a try
+// that failed doesn't use up one of the day's requests, and nothing about the request goes in the log.
+async function fileAsIssue(env: Env, filer: IssueFiler, name: string, ownerId: string, asked: string): Promise<Response> {
+  const first = asked.split("\n")[0].trim();
+  try {
+    const filed = await filer.file({ title: `[${name}] ${first.length > 70 ? `${first.slice(0, 69)}…` : first}`, body: asked, labels: ["request", `site:${name}`] });
+    await filedRequest(env.DB, name, ownerId, asked, filed.number);
+    return backToSite(name, { kind: "sent", text: `Request #${filed.number}` });
+  } catch (error) {
+    console.error("Couldn't file a request as an issue", name, error instanceof GitHubError ? error.message : "unexpected error");
+    return backToSite(name, { kind: "error", text: "heyyy couldn't send that. Please try again in a minute." });
+  }
 }
 
 // Starts a request and opens its waiting page. The work runs in the background (#162), so closing the tab

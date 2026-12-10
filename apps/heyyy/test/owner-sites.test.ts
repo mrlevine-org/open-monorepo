@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { BuildBox } from "../src/build.ts";
 import type { Brain, EditBox, ToolCall } from "../src/change.ts";
-import worker, { builder } from "../src/index.ts";
+import { GitHubError, type IssueFiler, type NewIssue } from "../src/github.ts";
+import worker, { builder, issues } from "../src/index.ts";
 import { slugify } from "../src/owner-sites.ts";
 import { FIRST_DRAFT } from "../src/quiz.ts";
 import { agents } from "../src/boilerplate.ts";
@@ -16,7 +17,9 @@ const realEditor = builder.editor;
 const realBrain = builder.brain;
 const realQuizBrain = builder.quizBrain;
 const realSplitBrain = builder.splitBrain;
+const realFiler = issues.filer;
 afterEach(() => {
+  issues.filer = realFiler;
   builder.quizBrain = realQuizBrain;
   builder.splitBrain = realSplitBrain;
   builder.editor = realEditor;
@@ -1035,10 +1038,10 @@ test("the site page says how many requests are left today, and a request uses on
   const owner = await signedIn(fakeArtifacts().artifacts);
   fakeBuilder();
   await owner.create("Potato");
-  assert.match(await (await owner.get("/sites/potato")).text(), /<p class="muted">50 requests left today\.<\/p>/);
+  assert.match(await (await owner.get("/sites/potato")).text(), /<p class="muted">5 requests left today\.<\/p>/);
   fakeChanger([{ calls: [callOf("write_file", { path: "content/_index.md", contents: "Hi" })] }, { calls: [callOf("done", { summary: "Said hi." })] }]);
   await owner.follow(await owner.ask("potato", "Say hi"));
-  assert.match(await (await owner.get("/sites/potato")).text(), /49 requests left today\./);
+  assert.match(await (await owner.get("/sites/potato")).text(), /4 requests left today\./);
 });
 
 test("at the cap the quiz gives way to when requests come back, and nothing runs", async () => {
@@ -1046,15 +1049,15 @@ test("at the cap the quiz gives way to when requests come back, and nothing runs
   fakeBuilder();
   await owner.create("Potato");
   const ownerRow = await owner.env.DB.prepare("SELECT owner_id FROM sites WHERE name = 'potato'").bind().first<{ owner_id: string }>();
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 5; i++) {
     await owner.env.DB.prepare("INSERT INTO requests (id, site_name, owner_id, request, step, outcome, created_at) VALUES (?, 'potato', ?, 'x', 'finished', 'miss', ?)").bind(crypto.randomUUID(), ownerRow!.owner_id, Date.now()).run();
   }
   const page = await (await owner.get("/sites/potato")).text();
-  assert.match(page, /<h2>That's all for today<\/h2>\n<p>You&#39;ve used all 50 of today&#39;s requests\. They come back at midnight\.<\/p>/);
+  assert.match(page, /<h2>That's all for today<\/h2>\n<p>You&#39;ve used all 5 of today&#39;s requests\. They come back at midnight\.<\/p>/);
   assert.doesNotMatch(page, /class="quiz"/);
   const before = (await owner.env.DB.prepare("SELECT COUNT(*) AS n FROM requests").bind().first<{ n: number }>())!.n;
   const refused = await (await owner.follow(await owner.ask("potato", "One more"))).text();
-  assert.match(refused, /You&#39;ve used all 50 of today&#39;s requests\./);
+  assert.match(refused, /You&#39;ve used all 5 of today&#39;s requests\./);
   assert.equal((await owner.env.DB.prepare("SELECT COUNT(*) AS n FROM requests").bind().first<{ n: number }>())!.n, before);
 });
 
@@ -1075,4 +1078,72 @@ test("the waiting page says which part is running", async () => {
   const json = (await (await owner.get(`/sites/potato/requests/${id}.json`)).json()) as { part: string; step: string };
   assert.equal(json.part, "Part 2 of 3: Make the colors warmer");
   assert.equal(json.step, "changing");
+});
+
+// A fake GitHub App: it files issues numbered from 500, or refuses.
+function fakeIssues(refuse = false) {
+  const filed: NewIssue[] = [];
+  const filer: IssueFiler = {
+    async file(issue) {
+      if (refuse) throw new GitHubError("GitHub issue failed: 403 Resource not accessible", false);
+      filed.push(issue);
+      return { number: 499 + filed.length, url: `https://github.com/mrlevine-org/monorepo/issues/${499 + filed.length}` };
+    },
+  };
+  issues.filer = () => filer;
+  return filed;
+}
+
+test("with the GitHub App set up, a request is filed word for word as a public issue and the AI never runs", async () => {
+  const filed = fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  builder.brain = () => ({ next: async () => { throw new Error("the AI must not run"); } });
+  const words = "Make the title bigger and <b>blue</b>, please!";
+  const page = await (await owner.follow(await owner.ask("potato", words))).text();
+  assert.deepEqual(filed, [{ title: "[potato] Make the title bigger and <b>blue</b>, please!", body: words, labels: ["request", "site:potato"] }]);
+  assert.match(page, /<strong>Sent!<\/strong> Your request is filed as <a href="https:\/\/github\.com\/mrlevine-org\/monorepo\/issues\/500"[^>]*>issue #500/);
+  assert.match(page, /Requests and answers are public on GitHub\./);
+  const row = await owner.env.DB.prepare("SELECT outcome, issue_number FROM requests").bind().first<{ outcome: string; issue_number: number }>();
+  assert.deepEqual({ ...row }, { outcome: "sent", issue_number: 500 });
+  // It counts toward the day's 5, and nobody is blocked from sending the next one.
+  assert.match(page, /4 requests left today\./);
+});
+
+test("a long first line is cut short in the title, and the body keeps every word", async () => {
+  const filed = fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const words = "Please change the colors of the whole site to something warmer and friendlier for my customers " + "x".repeat(50);
+  await owner.follow(await owner.ask("potato", words));
+  assert.ok(filed[0].title.length <= 80 && filed[0].title.endsWith("…"));
+  assert.equal(filed[0].body, words);
+});
+
+test("when GitHub refuses, the owner is told to try again, nothing is saved, and the log never holds their words", async () => {
+  fakeIssues(true);
+  const logged: unknown[][] = [];
+  const realError = console.error;
+  console.error = (...args: unknown[]) => void logged.push(args);
+  try {
+    const owner = await signedIn(fakeArtifacts().artifacts);
+    await owner.create("Potato");
+    const page = await (await owner.follow(await owner.ask("potato", "my private idea"))).text();
+    assert.match(page, /heyyy couldn&#39;t send that\. Please try again in a minute\./);
+    assert.match(page, /5 requests left today\./, "a failed try doesn't use up a request");
+    assert.equal((await owner.env.DB.prepare("SELECT COUNT(*) AS n FROM requests").bind().first<{ n: number }>())!.n, 0);
+  } finally {
+    console.error = realError;
+  }
+  assert.doesNotMatch(JSON.stringify(logged), /private idea/);
+});
+
+test("the sixth request in a day is refused and never reaches GitHub", async () => {
+  const filed = fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  for (let i = 1; i <= 5; i++) await owner.follow(await owner.ask("potato", `Change ${i}`));
+  const page = await (await owner.follow(await owner.ask("potato", "Change 6"))).text();
+  assert.match(page, /You&#39;ve used all 5 of today&#39;s requests\./);
+  assert.equal(filed.length, 5);
 });
