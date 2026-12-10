@@ -1,5 +1,7 @@
 # 0012. www.mrlevine.com becomes a library and a courses site
 
+Replaced by [0015](0015-port-mrlevine-as-one-site.md) on 2026-12-10.
+
 Hosting replaced by [0013](0013-heyyy-sites-in-the-monorepo.md) on 2026-12-09: library and courses are heyyy sites.
 
 Date: 2026-12-08. Decided by Mr. Levine.

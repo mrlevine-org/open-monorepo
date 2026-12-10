@@ -1,5 +1,7 @@
 # 0013. heyyy's sites live in the monorepo, and library and courses are heyyy sites
 
+The library and courses parts replaced by [0015](0015-port-mrlevine-as-one-site.md) on 2026-12-10.
+
 Date: 2026-12-09. Decided by Mr. Levine.
 
 Replaces [0004](0004-customer-sites-in-own-repos.md), the hosting in [0012](0012-library-and-courses.md), and the custom-site split and students in [0010](0010-heyyy-mvp-two-sites.md). heyyy's side is in [heyyy ADR 0020](../../apps/heyyy/docs/adr/0020-requests-become-github-issues.md).
