@@ -18,7 +18,7 @@ test("a course shows its current unit", () => {
 
 test("a unit lists its library entries and its gradables", () => {
   const unit = page("courses/ap-csp/binary-and-data/index.html");
-  assert.match(unit, /href="?https:\/\/library\.heyyy\.website\/binary\/"?/);
+  assert.match(unit, /href="?https:\/\/library\.mrlevine\.com\/binary\/"?/);
   assert.match(text("courses/ap-csp/binary-and-data/index.html"), /Quiz: .*Test: .*Classwork: /);
   assert.match(text("courses/ap-csp/binary-and-data/index.html"), /due at the end of the quarter/);
 });
