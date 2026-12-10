@@ -71,3 +71,11 @@ test("an unknown CSTA ID or a malformed AP ID fails the build", () => {
   assert.equal(exam.ok, false);
   assert.match(exam.log, /should look like DAT-1\.A/);
 });
+
+test("Binary's video has English captions and credits Code.org (root ADR 0014)", () => {
+  const html = page("binary/index.html");
+  assert.match(html, /<video[^>]*aria-label=/);
+  assert.match(html, /<track[^>]*kind=captions[^>]*srclang=en/);
+  assert.match(html, /media\.mrlevine\.com\/videos\/how-computers-work-data-and-binary\.vtt/);
+  assert.match(html, /Code\.org/);
+});

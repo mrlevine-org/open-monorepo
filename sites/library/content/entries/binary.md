@@ -21,6 +21,10 @@ Each place in a binary number is worth twice the place to its right: 1, 2, 4, 8,
 | `101` | 4 + 1 | 5 |
 | `1111` | 8 + 4 + 2 + 1 | 15 |
 
+## Watch
+
+{{< video name="how-computers-work-data-and-binary" title="How Computers Work - Data and Binary" >}}
+
 ## Try it
 
 1. Write 6 in binary. (Which places add up to 6?)
