@@ -58,6 +58,9 @@ jobs:
           REQUEST: ${{ github.event.issue.body }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
+          # What the agent is doing goes to heyyy for the owner's waiting page (#376).
+          ISSUE: ${{ github.event.issue.number }}
+          PROGRESS_TOKEN: ${{ secrets.PROGRESS_TOKEN }}
         run: node apps/heyyy/scripts/answer-request.ts "sites/$SITE" "$RUNNER_TEMP/answer.json"
       - name: Result
         id: result
@@ -132,6 +135,7 @@ jobs:
           echo "branch=request/$ISSUE" >> "$GITHUB_OUTPUT"
           echo "title=$title" >> "$GITHUB_OUTPUT"
       - name: Pull request
+        id: pr
         if: steps.commit.outputs.branch != ''
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -144,5 +148,25 @@ jobs:
           git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" \
             push --quiet origin "HEAD:refs/heads/$BRANCH"
           message=$(jq -r '.message // ""' "$RUNNER_TEMP/answer.json")
-          gh pr create --head "$BRANCH" --base main --title "$TITLE" \
-            --body "Closes #$ISSUE"$'\n\n'"$message"$'\n\n'"Made by heyyy's agent in sites/ only (heyyy ADR 0022)."
+          url=$(gh pr create --head "$BRANCH" --base main --title "$TITLE" \
+            --body "Closes #$ISSUE"$'\n\n'"$message"$'\n\n'"Made by heyyy's agent in sites/ only (heyyy ADR 0022).")
+          echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
+      # Whatever happened, the owner's waiting page hears: a preview is ready, the agent says why not, or it broke.
+      - name: Tell heyyy how it went
+        if: always() && github.event.action == 'opened'
+        env:
+          ISSUE: ${{ github.event.issue.number }}
+          PROGRESS_TOKEN: ${{ secrets.PROGRESS_TOKEN }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          [ -n "$PROGRESS_TOKEN" ] || exit 0
+          answer="$RUNNER_TEMP/answer.json"
+          if [ -n "$PR" ]; then
+            body=$(jq -nc --argjson issue "$ISSUE" --argjson pr "$PR" '{issue: $issue, ready: {pr: $pr}}')
+          elif [ -f "$answer" ] && [ "$(jq -r '.done' "$answer")" = "false" ]; then
+            body=$(jq -c --argjson issue "$ISSUE" '{issue: $issue, end: {outcome: (if .error then "error" else "miss" end), message: .reason}}' "$answer")
+          else
+            body=$(jq -nc --argjson issue "$ISSUE" '{issue: $issue, end: {outcome: "error", message: "heyyy could not finish this request. Please try again."}}')
+          fi
+          curl -sS --max-time 20 -X POST https://heyyy.website/api/progress \
+            -H "authorization: Bearer $PROGRESS_TOKEN" -H "content-type: application/json" -d "$body" -o /dev/null -w 'heyyy answered %{http_code}\n' || true
