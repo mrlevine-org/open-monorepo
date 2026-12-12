@@ -443,6 +443,7 @@ async function progress(request: Request, env: Env): Promise<Response> {
   if (typeof body.note === "string") report = { note: body.note };
   else if (body.ready && Number.isInteger(body.ready.pr)) report = { ready: { pr: body.ready.pr as number, message: typeof body.ready.message === "string" ? body.ready.message : undefined } };
   else if ((body as { live?: unknown }).live === true) report = { live: true };
+  else if ((body as { fixed?: { pr?: unknown } }).fixed && Number.isInteger((body as { fixed: { pr?: unknown } }).fixed.pr)) report = { fixed: { pr: (body as { fixed: { pr: number } }).fixed.pr } };
   else if (body.end && (body.end.outcome === "miss" || body.end.outcome === "error") && typeof body.end.message === "string") report = { end: { outcome: body.end.outcome, message: body.end.message } };
   else return text("Bad report", 400);
   const row = "note" in report ? null : await filedByIssue(env.DB, issue);
@@ -451,8 +452,8 @@ async function progress(request: Request, env: Env): Promise<Response> {
   // Once the change is live, or the request ends, its photos have done their job: they're in git, or they're not wanted.
   if ("live" in report || "end" in report) await deletePhotos(builder.photos(env), row.id).catch((error) => console.error("Couldn't delete a request's photos", error instanceof Error ? error.message : "unexpected error"));
   // An owner who has left the waiting page hears by email (#455): the change is ready, or heyyy couldn't make it.
-  if (("ready" in report || "end" in report) && hasLeft(row)) {
-    await emailOwner(env.DB, env.EMAIL, row, "ready" in report ? { ready: true, message: report.ready.message } : { ready: false, message: report.end.message });
+  if (("ready" in report || "fixed" in report || "end" in report) && hasLeft(row)) {
+    await emailOwner(env.DB, env.EMAIL, row, "ready" in report ? { ready: true, message: report.ready.message } : "fixed" in report ? { ready: true } : { ready: false, message: report.end.message });
   }
   return new Response(null, { status: 204 });
 }

@@ -72,6 +72,8 @@ const MAX_NOTE = 120;
 export type Progress =
   | { note: string }
   | { ready: { pr: number; message?: string } }
+  // Mr. Levine's fix (#375) is up as the preview: only a change he was asked to help with moves.
+  | { fixed: { pr: number } }
   | { live: true }
   | { end: { outcome: "miss" | "error"; message: string } };
 
@@ -134,11 +136,14 @@ export function filedState(row: RequestRow, now = Date.now()): FiledState {
 export async function reportProgress(db: Database, issue: number, progress: Progress, now = Date.now()): Promise<boolean> {
   // Notes and a preview come while the agent works; going live, or failing to, also after the owner approved.
   // A fix of Mr. Levine's (#375) is ready again when its new preview is up: that's a waiting change getting help.
-  const where = "note" in progress ? "outcome IS NULL" : "ready" in progress ? `(outcome IS NULL OR (outcome = 'ready' AND note = '${HELP_NOTE}'))` : "(outcome IS NULL OR outcome = 'ready')";
+  const helping = `(outcome = 'ready' AND note = '${HELP_NOTE}')`;
+  const where = "note" in progress ? "outcome IS NULL" : "ready" in progress ? `(outcome IS NULL OR ${helping})` : "fixed" in progress ? helping : "(outcome IS NULL OR outcome = 'ready')";
   const row = await db.prepare(`SELECT id FROM requests WHERE issue_number = ? AND ${where}`).bind(issue).first<{ id: string }>();
   if (!row) return false;
   if ("note" in progress) {
     await db.prepare("UPDATE requests SET note = ? WHERE id = ? AND outcome IS NULL").bind(progress.note.replace(/\s+/g, " ").trim().slice(0, MAX_NOTE), row.id).run();
+  } else if ("fixed" in progress) {
+    await db.prepare("UPDATE requests SET step = 'finished', outcome = 'ready', note = NULL, message = NULL, preview_pr = ? WHERE id = ?").bind(progress.fixed.pr, row.id).run();
   } else if ("ready" in progress) {
     // A try that couldn't make the change says so, and the change that was already waiting stays (#377).
     const said = progress.ready.message?.replace(/\s+/g, " ").trim().slice(0, 300) || null;

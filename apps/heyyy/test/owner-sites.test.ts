@@ -1502,9 +1502,12 @@ test("Get help comments the owner's note, labels the issue for Mr. Levine, and t
   // When his fix's new preview is up, the owner is back at Make it live; one who left the page is emailed.
   const before = owner.sent.length;
   await owner.env.DB.prepare("UPDATE requests SET seen_at = ?").bind(Date.now() - 60_000).run();
-  assert.equal((await report(owner.env, { issue: 500, ready: { pr: 501 } })).status, 204);
+  // Only his fix does it: a plain ready report, or one for a change nobody asked help with, moves nothing.
+  assert.equal((await report(owner.env, { issue: 999, fixed: { pr: 501 } })).status, 404);
+  assert.equal((await report(owner.env, { issue: 500, fixed: { pr: 502 } })).status, 204);
   assert.equal(owner.sent.length, before + 1);
   assert.match(await (await owner.get(waiting)).text(), /<h1>Your change is ready<\/h1>/);
+  assert.equal((await owner.env.DB.prepare("SELECT preview_pr AS pr FROM requests").bind().first<{ pr: number }>())!.pr, 502);
   // A report that isn't from his fix does nothing once it's ready: it can't be reported ready twice.
   assert.equal((await report(owner.env, { issue: 500, ready: { pr: 501 } })).status, 404);
 });
