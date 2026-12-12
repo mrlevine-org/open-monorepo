@@ -12,7 +12,7 @@ Mrs. Levine's teaching site, at www.mrslevine.com at cutover (#106): what she do
 
 ## Rules
 
-- **WCAG 2.1 AA.** One `h1` per page, a skip link, and every image has an `alt` attribute. A photo with no description is decorative (empty `alt`); give a real description to any photo that carries information ([#431](https://github.com/mrlevine-org/monorepo/issues/431)).
+- **WCAG 2.1 AA.** One `h1` per page, a skip link, and every photo has alt text that says what it shows: a vision model drafts it when a photo is sent (heyyy [ADR 0023](../../apps/heyyy/docs/adr/0023-photos-in-requests.md)), and the site's tests fail on a photo with none or one that is missing. Alt text never names a child, describes a face, or quotes a child's writing.
 - **No student faces, names or work with names on it.** This repo is public. Photos are framed to leave faces out, and each is resized to 1,400 px at most with its metadata (location, device) removed (`ffmpeg -map_metadata -1`). Check any new photo before it is committed: it stays in git history for good.
-- **Photos are held out until Mrs. Levine decides:** six that show a child's face, from the old site, are not here ([#432](https://github.com/mrlevine-org/monorepo/issues/432)).
+- **Photos Mrs. Levine sends** wait privately in heyyy and reach git only when she makes the change live, shrunk to 1,400 px with their metadata removed. The six held out from the old site ([#432](https://github.com/mrlevine-org/monorepo/issues/432)) show a child's face and are not here.
 - **No hotlinked images.** Everything is in the repo. The Medium copies the old front matter pointed at are gone.
