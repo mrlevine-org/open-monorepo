@@ -1,11 +1,12 @@
 // heyyy's agent (ADR 0022): answers one request by reading and editing one site's files, then checks the site before
 // it counts as done. It runs anywhere the site's files are: the request Action gives it a folder on disk and the
-// Workers AI API. The model sees eight tools, and the paths they take are limited to the site's pages.
+// Workers AI API. The model sees eight tools, nine when the owner sent photos, and the paths they take are limited to
+// the site's pages.
 import type { Message, ToolCall } from "./change.ts";
 
 // One turn of the model: ai.ts's workersBrain, or a script in tests.
 export interface AgentBrain {
-  next(messages: Message[], tools: typeof TOOLS): Promise<{ content: string | null; tool_calls: ToolCall[] }>;
+  next(messages: Message[], tools: readonly AgentTool[]): Promise<{ content: string | null; tool_calls: ToolCall[] }>;
 }
 
 // One site's folder. Paths are relative to it and already checked.
@@ -15,6 +16,8 @@ export interface SiteFiles {
   // null when there's no such file.
   read(path: string): Promise<string | null>;
   write(path: string, contents: string): Promise<void>;
+  // A photo the owner sent, placed by add_photo.
+  writeBytes(path: string, bytes: Uint8Array): Promise<void>;
   remove(path: string): Promise<void>;
   move(from: string, to: string): Promise<void>;
   exists(path: string): Promise<boolean>;
@@ -23,8 +26,22 @@ export interface SiteFiles {
 // Builds the site and runs its checks. `feedback` is written for the model, which fixes what it can.
 export type SiteCheck = () => Promise<{ ok: true } | { ok: false; feedback: string }>;
 
+// A photo the owner sent with the request (ADR 0023), numbered from 1 as they sent them, with its drafted alt text.
+export interface SentPhoto {
+  n: number;
+  kind: "jpg" | "png" | "webp";
+  alt: string;
+  bytes: Uint8Array;
+}
+
+// Where add_photo put each photo. These files wait outside git until the owner makes the change live.
+export interface Placed {
+  photo: number;
+  path: string;
+}
+
 export type AgentResult =
-  | { kind: "done"; type: "feat" | "fix"; summary: string; message: string; changed: string[] }
+  | { kind: "done"; type: "feat" | "fix"; summary: string; message: string; changed: string[]; photos: Placed[] }
   | { kind: "cannot_do"; reason: string }
   | { kind: "error"; reason: string };
 
@@ -60,8 +77,19 @@ export const TOOLS = [
     },
     ["type", "summary", "message"],
   ),
+  tool(
+    "add_photo",
+    "Put one of the photos the owner sent into the site, at a new path inside the page's folder that follows how the site already keeps its photos, like content/kindergarten/recess/images/recess/10.jpg. The path must end in the photo's own extension. Then show it on the page with edit_file, as Markdown with its alt text: ![alt text](images/recess/10.jpg), relative to the page's folder.",
+    { photo: { type: "integer", description: "The photo's number, from 1." }, path: { type: "string" } },
+    ["photo", "path"],
+  ),
   tool("cannot_do", "Call this when the request can't or shouldn't be answered by changing the site's files. Say why in one plain sentence for the owner.", { reason: { type: "string" } }, ["reason"]),
 ] as const;
+
+export type AgentTool = (typeof TOOLS)[number];
+const PHOTO_PLACES = ["content", "static"];
+const EXTENSIONS: Record<SentPhoto["kind"], RegExp> = { jpg: /\.jpe?g$/i, png: /\.png$/i, webp: /\.webp$/i };
+const IMAGE = /\.(jpe?g|png|webp|gif|avif)$/i;
 
 const SYSTEM = `You change a small website for its owner, who isn't technical. It's a Hugo site, and the tools read and change its files.
 - Start from the file list below. Read only the files you need, make the smallest change that answers the request, then call done.
@@ -81,9 +109,21 @@ export interface AgentOptions {
   brief?: string;
   // Hears what the agent is doing, in words for the owner ("Reading your Favorite Websites page"). Never throws into the loop.
   onNote?: (note: string) => void | Promise<void>;
+  // Photos the owner sent with the request (ADR 0023).
+  photos?: SentPhoto[];
 }
 
-export async function answerRequest({ files, brain, check, request, brief, onNote }: AgentOptions): Promise<AgentResult> {
+// What the agent's tools keep track of in one request.
+interface Work {
+  changed: Set<string>;
+  // Files the agent only saw the start of: writing one whole would lose its end.
+  cutOff: Set<string>;
+  photos: SentPhoto[];
+  // Path to photo number, for every photo add_photo placed.
+  placed: Map<string, number>;
+}
+
+export async function answerRequest({ files, brain, check, request, brief, onNote, photos = [] }: AgentOptions): Promise<AgentResult> {
   const say = async (note: string) => {
     try {
       await onNote?.(note);
@@ -92,20 +132,21 @@ export async function answerRequest({ files, brain, check, request, brief, onNot
     }
   };
   await say("Reading your site");
-  const changed = new Set<string>();
-  // Files the agent only saw the start of: writing one whole would lose its end.
-  const cutOff = new Set<string>();
+  const work: Work = { changed: new Set(), cutOff: new Set(), photos, placed: new Map() };
+  const { changed } = work;
+  const tools = photos.length ? TOOLS : TOOLS.filter((t) => t.function.name !== "add_photo");
   let checks = 0;
+  let toldUnplaced = false;
   const messages: Message[] = [
     { role: "system", content: brief ? `${SYSTEM}\n\nThe site's notes and rules:\n${brief.slice(0, MAX_BRIEF)}` : SYSTEM },
     // The file list up front, so the agent spends its turns on the change instead of looking around.
-    { role: "user", content: `The site's files:\n${await listing(files, "")}\n\nThe owner's request, word for word:\n${request}` },
+    { role: "user", content: `The site's files:\n${await listing(files, "")}\n\nThe owner's request, word for word:\n${request}${photoList(photos)}` },
   ];
 
   for (let turn = 1; turn <= MAX_TURNS; turn++) {
     let reply;
     try {
-      reply = await brain.next(messages, TOOLS);
+      reply = await brain.next(messages, tools);
     } catch (error) {
       console.error("AI failed", error instanceof Error ? error.message : "unknown error");
       return { kind: "error", reason: "heyyy's AI isn't answering just now." };
@@ -125,9 +166,17 @@ export async function answerRequest({ files, brain, check, request, brief, onNot
       if (call.function.name === "cannot_do") return { kind: "cannot_do", reason: text(args.reason, 300) || "heyyy can't make that change." };
       if (call.function.name === "done") {
         if (changed.size === 0) return { kind: "cannot_do", reason: text(args.message, 300) || "heyyy didn't find anything to change." };
+        // Once, a photo the owner sent that isn't on the site yet.
+        const unplaced = photos.filter((photo) => ![...work.placed.values()].includes(photo.n));
+        if (unplaced.length && !toldUnplaced) {
+          toldUnplaced = true;
+          messages.push({ role: "tool", tool_call_id: call.id, content: `Not done yet: ${unplaced.map((photo) => `photo ${photo.n}`).join(", ")} isn't on the site. Put it where the owner asked with add_photo and show it on the page, or call cannot_do if it doesn't fit.` });
+          skip(messages, reply.tool_calls.slice(index + 1));
+          break;
+        }
         await say("Checking that your site works and everyone can read it");
         const verdict = await check();
-        if (verdict.ok) return finished(args, changed);
+        if (verdict.ok) return finished(args, work);
         checks++;
         if (checks >= MAX_CHECKS) return { kind: "error", reason: "heyyy couldn't make that change pass the site's checks." };
         await say("Fixing something the checks found");
@@ -137,7 +186,7 @@ export async function answerRequest({ files, brain, check, request, brief, onNot
       }
       const note = noteFor(call.function.name, args);
       if (note) await say(note);
-      messages.push({ role: "tool", tool_call_id: call.id, content: await runTool(files, call.function.name, args, changed, cutOff) });
+      messages.push({ role: "tool", tool_call_id: call.id, content: await runTool(files, call.function.name, args, work) });
     }
 
     // Turns left, near the end, so it finishes instead of running out.
@@ -174,15 +223,33 @@ export function noteFor(tool: string, args: Record<string, unknown>): string | n
       return `Removing ${path(args.path)}`;
     case "rename_file":
       return `Moving ${path(args.from)}`;
+    case "add_photo":
+      // A page's photos sit in its folder: name the page, not the photo.
+      return `Adding your photo to ${typeof args.path === "string" ? pageName(args.path.replace(/^\.?\/+/, "").replace(/\/images\/.*$/, "/index.md")) : "your site"}`;
     default:
       return null;
   }
 }
 
 // The done call's answer. The summary is cleaned so the commit check accepts it; a bad one falls back to the message.
-function finished(args: Record<string, unknown>, changed: Set<string>): AgentResult {
+function finished(args: Record<string, unknown>, work: Work): AgentResult {
   const message = text(args.message, 300) || "Changed your site.";
-  return { kind: "done", type: args.type === "fix" ? "fix" : "feat", summary: cleanSummary(args.summary, message), message, changed: [...changed].sort() };
+  const photos = [...work.placed].map(([path, photo]) => ({ photo, path })).sort((a, b) => a.photo - b.photo || a.path.localeCompare(b.path));
+  return { kind: "done", type: args.type === "fix" ? "fix" : "feat", summary: cleanSummary(args.summary, message), message, changed: [...work.changed].sort(), photos };
+}
+
+// How a page links a photo: from its own folder ("images/recess/10.jpg"), or from the site's root for static/.
+export function photoLink(path: string): string {
+  if (path.startsWith("static/")) return `/${path.slice("static/".length)}`;
+  const at = path.indexOf("/images/");
+  return at >= 0 ? path.slice(at + 1) : path.split("/").at(-1)!;
+}
+
+// The photos the owner sent, for the agent's first message.
+function photoList(photos: SentPhoto[]): string {
+  if (!photos.length) return "";
+  const lines = photos.map((photo) => `Photo ${photo.n} (.${photo.kind}): ${photo.alt || "no description yet: write one from the owner's words"}`);
+  return `\n\nThe owner sent ${photos.length === 1 ? "1 photo" : `${photos.length} photos`} with it. Each has alt text drafted from what's in it; use it, or better words from the request:\n${lines.join("\n")}`;
 }
 
 export function cleanSummary(given: unknown, message: string): string {
@@ -230,16 +297,18 @@ async function listing(files: SiteFiles, dir: string): Promise<string> {
 }
 
 // A tool that fails says so plainly, with what to do instead, so the agent can carry on.
-async function runTool(files: SiteFiles, name: string, args: Record<string, unknown>, changed: Set<string>, cutOff: Set<string>): Promise<string> {
+async function runTool(files: SiteFiles, name: string, args: Record<string, unknown>, work: Work): Promise<string> {
   try {
-    return await useTool(files, name, args, changed, cutOff);
+    return await useTool(files, name, args, work);
   } catch (error) {
     console.error("Tool failed", name, error instanceof Error ? error.message : "unknown error");
     return "That didn't work. Check the path against the file list and try again.";
   }
 }
 
-async function useTool(files: SiteFiles, name: string, args: Record<string, unknown>, changed: Set<string>, cutOff: Set<string>): Promise<string> {
+async function useTool(files: SiteFiles, name: string, args: Record<string, unknown>, { changed, cutOff, photos, placed }: Work): Promise<string> {
+  // A photo add_photo placed, or a folder holding one: those stay out of git until the change is live.
+  const holdsPlaced = (path: string) => [...placed.keys()].some((at) => at === path || at.startsWith(`${path}/`));
   if (name === "list_files") {
     const dir = typeof args.dir === "string" && args.dir.trim() ? sitePath(args.dir, "read") : { path: "" };
     if ("error" in dir) return dir.error;
@@ -290,6 +359,7 @@ async function useTool(files: SiteFiles, name: string, args: Record<string, unkn
     if (!(await files.exists(checked.path))) return `There's nothing at ${checked.path}. Use a path from the file list.`;
     await files.remove(checked.path);
     changed.add(checked.path);
+    for (const at of [...placed.keys()]) if (at === checked.path || at.startsWith(`${checked.path}/`)) placed.delete(at);
     return "Deleted.";
   }
   if (name === "rename_file") {
@@ -300,10 +370,26 @@ async function useTool(files: SiteFiles, name: string, args: Record<string, unkn
     if (from.path === to.path || to.path.startsWith(`${from.path}/`)) return "Give a different place to move it to.";
     if (!(await files.exists(from.path))) return `There's nothing at ${from.path}. Use a path from the file list.`;
     if (await files.exists(to.path)) return `Something is already at ${to.path}. Pick another name.`;
+    if (holdsPlaced(from.path)) return "That holds a photo you just added. To put the photo somewhere else, use add_photo with the new path, then delete_file the old one.";
     await files.move(from.path, to.path);
     changed.add(from.path);
     changed.add(to.path);
     return "Moved.";
+  }
+  if (name === "add_photo") {
+    const photo = photos.find((sent) => sent.n === args.photo);
+    if (!photo) return photos.length ? `There's no photo ${String(args.photo)}. The owner sent photos 1 to ${photos.length}.` : "The owner didn't send any photos with this request.";
+    const checked = movable(args.path);
+    if ("error" in checked) return checked.error;
+    if (!PHOTO_PLACES.includes(checked.path.split("/")[0])) return "Put photos in a page's folder under content/, like content/kindergarten/recess/images/recess/10.jpg.";
+    if (!EXTENSIONS[photo.kind].test(checked.path)) return `Photo ${photo.n} is a .${photo.kind} file, so its path must end in .${photo.kind}.`;
+    const there = await files.exists(checked.path);
+    // Replacing a photo is fine (a swap); replacing a page or a folder isn't.
+    if (there && (!IMAGE.test(checked.path) || (await files.list(checked.path)).some((path) => path !== checked.path))) return `Something that isn't a photo is already at ${checked.path}. Pick another name.`;
+    await files.writeBytes(checked.path, photo.bytes);
+    changed.add(checked.path);
+    placed.set(checked.path, photo.n);
+    return `Added photo ${photo.n} at ${checked.path}. Now show it on its page with edit_file: ![${photo.alt || "what the photo shows"}](${photoLink(checked.path)}).`;
   }
   return `There's no tool called ${name}. Use one of: ${TOOLS.map((t) => t.function.name).join(", ")}.`;
 }

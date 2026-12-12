@@ -57,6 +57,11 @@ export async function filedRequest(db: Database, site: string, owner: string, re
   return id;
 }
 
+// The request an issue was filed for, while the Action is working on it or its owner hasn't decided yet.
+export async function filedByIssue(db: Database, issue: number): Promise<RequestRow | null> {
+  return db.prepare("SELECT * FROM requests WHERE issue_number = ? AND (outcome IS NULL OR outcome = 'ready') ORDER BY created_at DESC LIMIT 1").bind(issue).first<RequestRow>();
+}
+
 const MAX_NOTE = 120;
 
 // What the Action reports about an issue's request (#376). Only a request still running (or, for a retry, waiting) moves.

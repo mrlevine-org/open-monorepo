@@ -93,6 +93,32 @@ export async function photoFiles(store: PhotoStore, request: string): Promise<st
     .sort((a, b) => parseInt(a) - parseInt(b));
 }
 
+// Where the agent put each photo in the site (ADR 0023), for the preview and for Make it live. A path is checked:
+// inside content/ or static/, plain characters, and the photo's own extension.
+export interface Placement {
+  file: string;
+  path: string;
+}
+const placedKey = (request: string) => `${photosPrefix(request)}placed.json`;
+const PLACE = /^(content|static)\/[A-Za-z0-9._/-]{1,250}$/;
+const EXTENSION: Record<PhotoKind, RegExp> = { jpg: /\.jpe?g$/i, png: /\.png$/i, webp: /\.webp$/i };
+
+export function placementOk(file: string, path: string): boolean {
+  const kind = PHOTO_FILE.exec(file)?.[2] as PhotoKind | undefined;
+  return !!kind && PLACE.test(path) && !path.split("/").some((part) => part === ".." || part === "." || part === "") && EXTENSION[kind].test(path);
+}
+
+export async function savePlacements(store: PhotoStore, request: string, placements: Placement[]): Promise<void> {
+  await store.put(placedKey(request), new TextEncoder().encode(JSON.stringify(placements)), "application/json");
+}
+
+export async function placementsOf(store: PhotoStore, request: string): Promise<Placement[]> {
+  const saved = await store.get(placedKey(request));
+  if (!saved) return [];
+  const list = (await new Response(saved.body).json().catch(() => [])) as Placement[];
+  return Array.isArray(list) ? list.filter((p) => p && typeof p.file === "string" && typeof p.path === "string" && placementOk(p.file, p.path)) : [];
+}
+
 export async function deletePhotos(store: PhotoStore, request: string): Promise<void> {
   await store.delete(await store.list(photosPrefix(request)));
 }

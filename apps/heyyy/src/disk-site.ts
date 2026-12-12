@@ -42,6 +42,12 @@ export function diskSite(root: string): SiteFiles {
       await at(path);
       await writeFile(full, contents);
     },
+    async writeBytes(path, bytes) {
+      const full = await at(path);
+      await mkdir(dirname(full), { recursive: true });
+      await at(path);
+      await writeFile(full, bytes);
+    },
     async remove(path) {
       await rm(await at(path), { recursive: true, force: true });
     },

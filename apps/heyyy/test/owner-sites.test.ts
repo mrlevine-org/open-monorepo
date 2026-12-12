@@ -1240,6 +1240,39 @@ test("photos sent with a request wait privately, for their owner only (ADR 0023)
   assert.equal((await owner.get(`/sites/potato/requests/${id}/photos/3.jpg`)).status, 404);
 });
 
+test("the Action gets a waiting request's photos by its issue, and tells heyyy where they went", async () => {
+  fakeIssues();
+  const kept = fakePhotos();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  owner.env.PROGRESS_TOKEN = "secret";
+  const id = (await askWithPhotos(owner, "Add these to recess", 2)).headers.get("location")!.split("/").at(-1)!;
+  const api = (path: string, token: string | null = "secret") => worker.fetch(new Request(`https://heyyy.website/api/photos/${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} }), owner.env);
+  // Only with the token.
+  assert.equal((await api("500", null)).status, 404);
+  assert.equal((await api("500", "wrong")).status, 404);
+  assert.equal((await api("499")).status, 404, "no request for that issue");
+  assert.deepEqual(await (await api("500")).json(), { photos: [{ file: "1.jpg", paths: [] }, { file: "2.jpg", paths: [] }] });
+  const one = await api("500/1.jpg");
+  assert.equal(one.headers.get("content-type"), "image/jpeg");
+  assert.deepEqual(new Uint8Array(await one.arrayBuffer()), kept.get(`_photos/${id}/1.jpg`)!.bytes);
+  assert.equal((await api("500/placed.json")).status, 404, "only photos");
+  // Places are checked: inside content/ or static/, and the photo's own extension.
+  for (const bad of ["../../etc/x.jpg", "content/../hugo.toml", "layouts/x.jpg", "content/a/10.png", "/content/a.jpg", "content/a b.jpg"]) {
+    assert.equal((await report(owner.env, { issue: 500, photos: [{ photo: 1, path: bad }] })).status, 400, bad);
+  }
+  assert.equal((await report(owner.env, { issue: 500, photos: [{ photo: 3, path: "content/a/3.jpg" }] })).status, 400, "no photo 3");
+  const placed = [{ photo: 1, path: "content/kindergarten/recess/images/recess/10.jpg" }, { photo: 2, path: "content/kindergarten/recess/images/recess/11.jpeg" }];
+  assert.equal((await report(owner.env, { issue: 500, photos: placed })).status, 204);
+  assert.deepEqual(await (await api("500")).json(), { photos: [{ file: "1.jpg", paths: [placed[0].path] }, { file: "2.jpg", paths: [placed[1].path] }] });
+  // While the owner decides, the preview and Make it live can still get them; once it's done, nobody can.
+  await report(owner.env, { issue: 500, ready: { pr: 501 } });
+  assert.equal((await api("500/2.jpg")).status, 200);
+  assert.equal((await report(owner.env, { issue: 500, photos: placed })).status, 404, "places are set while the agent works");
+  await report(owner.env, { issue: 500, live: true });
+  assert.equal((await api("500")).status, 404);
+});
+
 test("too many photos sends nothing, and says how many fit", async () => {
   const filed = fakeIssues();
   const kept = fakePhotos();

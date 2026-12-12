@@ -35,11 +35,11 @@ import { nextUpNext, saveUpNext, upNextFor, withUpNext } from "./up-next.ts";
 import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
-import { approveRequest, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
+import { approveRequest, filedByIssue, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
 import { backToSite, busyBlock, clearFlash, filedBody, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
-import { deletePhotos, MAX_PHOTOS, type Photo, PHOTO_FILE, photoFiles, photosFrom, photosPrefix, type PhotoStore, r2Photos, savePhotos } from "./photos.ts";
+import { deletePhotos, MAX_PHOTOS, type Photo, PHOTO_FILE, photoFiles, photosFrom, photosPrefix, type Placement, placementOk, placementsOf, type PhotoStore, r2Photos, savePhotos, savePlacements } from "./photos.ts";
 import { isThemePath, themeResponse } from "./theme.ts";
 import { isPreviewHost, isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
@@ -92,6 +92,7 @@ const SITE_PATH = /^\/sites\/([a-z0-9-]+)$/;
 const CHANGE_PATH = /^\/sites\/([a-z0-9-]+)\/change$/;
 const PUBLISH_PATH = /^\/sites\/([a-z0-9-]+)\/publish$/;
 const UNDO_PATH = /^\/sites\/([a-z0-9-]+)\/changes\/(\d+)\/undo$/;
+const PHOTOS_API = /^\/api\/photos\/([0-9]{1,9})(?:\/([^/]+))?$/;
 const PHOTO_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/photos\/([^/]+)$/;
 const LIVE_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/live$/;
 const REQUEST_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})(\.json)?$/;
@@ -140,6 +141,8 @@ export default {
     if (page) return showSite(request, env, page[1], url.searchParams.get("request"));
     const waiting = REQUEST_PATH.exec(url.pathname);
     if (waiting) return waitingPage(request, env, waiting[1], waiting[2], !!waiting[3]);
+    const api = PHOTOS_API.exec(url.pathname);
+    if (api) return photosForAction(request, env, Number(api[1]), api[2]);
     const photo = PHOTO_PATH.exec(url.pathname);
     if (photo) return sentPhoto(request, env, photo[1], photo[2], photo[3]);
     switch (url.pathname) {
@@ -338,12 +341,11 @@ async function makeItLive(request: Request, env: Env, name: string, id: string):
 // The request Action's reports (#376): { issue, note } while it works, then { issue, ready: { pr } } or
 // { issue, end: { outcome, message } }. Only with the shared token; nothing else here reads a session.
 async function progress(request: Request, env: Env): Promise<Response> {
-  const token = env.PROGRESS_TOKEN;
-  const given = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
-  if (!token || !(await sameSecret(given, token))) return text("Not found", 404);
-  const body = (await request.json().catch(() => null)) as { issue?: unknown; note?: unknown; ready?: { pr?: unknown }; end?: { outcome?: unknown; message?: unknown } } | null;
+  if (!(await fromAction(request, env))) return text("Not found", 404);
+  const body = (await request.json().catch(() => null)) as { issue?: unknown; note?: unknown; ready?: { pr?: unknown }; end?: { outcome?: unknown; message?: unknown }; photos?: unknown } | null;
   if (!body || !Number.isInteger(body.issue)) return text("Bad report", 400);
   const issue = body.issue as number;
+  if (Array.isArray(body.photos)) return placePhotos(env, issue, body.photos);
   let report: Progress;
   if (typeof body.note === "string") report = { note: body.note };
   else if (body.ready && Number.isInteger(body.ready.pr)) report = { ready: { pr: body.ready.pr as number } };
@@ -351,6 +353,48 @@ async function progress(request: Request, env: Env): Promise<Response> {
   else if (body.end && (body.end.outcome === "miss" || body.end.outcome === "error") && typeof body.end.message === "string") report = { end: { outcome: body.end.outcome, message: body.end.message } };
   else return text("Bad report", 400);
   return (await reportProgress(env.DB, issue, report)) ? new Response(null, { status: 204 }) : text("Not found", 404);
+}
+
+// Only the request Action holds the progress token.
+async function fromAction(request: Request, env: Env): Promise<boolean> {
+  const token = env.PROGRESS_TOKEN;
+  const given = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
+  return !!token && (await sameSecret(given, token));
+}
+
+// { issue, photos: [{ photo, path }] }: where the agent put each photo the owner sent (ADR 0023), before the pull
+// request opens, so its preview can show them.
+async function placePhotos(env: Env, issue: number, given: unknown[]): Promise<Response> {
+  const row = await filedByIssue(env.DB, issue);
+  if (!row || row.outcome !== null) return text("Not found", 404);
+  const store = builder.photos(env);
+  const files = await photoFiles(store, row.id);
+  const placements: Placement[] = [];
+  for (const item of given) {
+    const { photo, path } = (item ?? {}) as { photo?: unknown; path?: unknown };
+    const file = files.find((name) => parseInt(name) === photo);
+    if (!file || typeof path !== "string" || !placementOk(file, path)) return text("Bad report", 400);
+    placements.push({ file, path });
+  }
+  await savePlacements(store, row.id, placements);
+  return new Response(null, { status: 204 });
+}
+
+// The request Action's way to a request's photos (ADR 0023), by its issue: the list with where each was placed, or
+// one photo. Only with the progress token, and only while the request waits.
+async function photosForAction(request: Request, env: Env, issue: number, file: string | undefined): Promise<Response> {
+  if (request.method !== "GET" || !(await fromAction(request, env))) return text("Not found", 404);
+  const row = await filedByIssue(env.DB, issue);
+  if (!row) return text("Not found", 404);
+  const store = builder.photos(env);
+  if (file === undefined) {
+    const placed = await placementsOf(store, row.id);
+    const photos = (await photoFiles(store, row.id)).map((name) => ({ file: name, paths: placed.filter((p) => p.file === name).map((p) => p.path) }));
+    return Response.json({ photos }, { headers: { "cache-control": "no-store" } });
+  }
+  const photo = PHOTO_FILE.test(file) ? await store.get(`${photosPrefix(row.id)}${file}`) : null;
+  if (!photo) return text("Not found", 404);
+  return new Response(photo.body, { headers: { "content-type": photo.contentType, "cache-control": "no-store" } });
 }
 
 // Compares two secrets without stopping at the first different byte, by comparing their hashes.

@@ -3,7 +3,8 @@ import { mkdtemp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { answerRequest, cleanSummary, MAX_TURNS, noteFor, pageName, sitePath, type AgentBrain, type SiteCheck, type SiteFiles } from "../src/agent.ts";
+import { answerRequest, cleanSummary, MAX_TURNS, noteFor, pageName, photoLink, sitePath, type AgentBrain, type SentPhoto, type SiteCheck, type SiteFiles } from "../src/agent.ts";
+import { cleanAlt } from "../src/alt-text.ts";
 import { aiApi } from "../src/ai-api.ts";
 import type { Message, ToolCall } from "../src/change.ts";
 import { diskSite, failures } from "../src/disk-site.ts";
@@ -21,6 +22,9 @@ function memorySite(start: Record<string, string>): SiteFiles & { files: Map<str
     },
     async write(path, contents) {
       files.set(path, contents);
+    },
+    async writeBytes(path, bytes) {
+      files.set(path, `bytes:${bytes.length}`);
     },
     async remove(path) {
       for (const key of [...files.keys()]) if (key === path || key.startsWith(`${path}/`)) files.delete(key);
@@ -42,12 +46,15 @@ function memorySite(start: Record<string, string>): SiteFiles & { files: Map<str
 const call = (name: string, args: Record<string, unknown>, id = name): ToolCall => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 
 // Answers each turn with the next tool calls in the script, and keeps every message it was sent.
-function scripted(turns: ToolCall[][]): AgentBrain & { seen: Message[][] } {
+function scripted(turns: ToolCall[][]): AgentBrain & { seen: Message[][]; tools: string[][] } {
   const seen: Message[][] = [];
+  const tools: string[][] = [];
   return {
     seen,
-    async next(messages) {
+    tools,
+    async next(messages, offered) {
       seen.push(structuredClone(messages));
+      tools.push(offered.map((t) => t.function.name));
       return { content: null, tool_calls: turns.shift() ?? [] };
     },
   };
@@ -64,8 +71,9 @@ test("the agent edits a page, the site passes its checks, and the result says wh
     [call("done", { type: "feat", summary: "Remove Bedtime Math from favorite websites.", message: "I took Bedtime Math off your Favorite Websites page." })],
   ]);
   const result = await answerRequest({ files: site, brain, check: pass, request: "Take Bedtime Math off", brief: "Rules: no student names." });
-  assert.deepEqual(result, { kind: "done", type: "feat", summary: "remove Bedtime Math from favorite websites", message: "I took Bedtime Math off your Favorite Websites page.", changed: ["content/favorite-websites.md"] });
+  assert.deepEqual(result, { kind: "done", type: "feat", summary: "remove Bedtime Math from favorite websites", message: "I took Bedtime Math off your Favorite Websites page.", changed: ["content/favorite-websites.md"], photos: [] });
   assert.equal(site.files.get("content/favorite-websites.md"), "");
+  assert.ok(!brain.tools[0].includes("add_photo"), "no photos, no photo tool");
   // The site's rules and its file list (pages only, not tests or package.json) are there from the first turn.
   const [system, first] = brain.seen[0];
   assert.match(system.content ?? "", /Rules: no student names\./);
@@ -207,4 +215,88 @@ test("a note that can't be sent never stops the change", async () => {
   const brain = scripted([[call("write_file", { path: "content/a.md", contents: "hi" })], [call("done", { type: "feat", summary: "add a page", message: "Added." })]]);
   const result = await answerRequest({ files: memorySite(SITE), brain, check: pass, request: "x", onNote: () => { throw new Error("offline"); } });
   assert.equal(result.kind, "done");
+});
+
+const RECESS = { ...SITE, "content/kindergarten/recess/index.md": "---\ntitle: Recess\n---\n\n![Students draw with chalk.](images/recess/01.jpeg)\n", "content/kindergarten/recess/images/recess/01.jpeg": "old" };
+const photo = (n: number, kind: SentPhoto["kind"] = "jpg"): SentPhoto => ({ n, kind, alt: `A student on the slide ${n}`, bytes: new Uint8Array(n * 10) });
+
+test("photos the owner sent are listed with their alt text, and add_photo puts them in the page's folder (ADR 0023)", async () => {
+  const site = memorySite(RECESS);
+  const brain = scripted([
+    [call("add_photo", { photo: 1, path: "content/kindergarten/recess/images/recess/10.jpg" })],
+    [call("edit_file", { path: "content/kindergarten/recess/index.md", find: "(images/recess/01.jpeg)\n", replace: "(images/recess/01.jpeg)\n\n![A student on the slide 1](images/recess/10.jpg)\n" })],
+    [call("done", { type: "feat", summary: "add a slide photo to recess", message: "I added your photo to Recess." })],
+  ]);
+  const notes: string[] = [];
+  const result = await answerRequest({ files: site, brain, check: pass, request: "Add this to recess", photos: [photo(1)], onNote: (note) => void notes.push(note) });
+  assert.equal(result.kind, "done");
+  assert.deepEqual(result.kind === "done" && result.photos, [{ photo: 1, path: "content/kindergarten/recess/images/recess/10.jpg" }]);
+  assert.equal(site.files.get("content/kindergarten/recess/images/recess/10.jpg"), "bytes:10");
+  assert.ok(brain.tools[0].includes("add_photo"));
+  assert.match(brain.seen[0][1].content ?? "", /The owner sent 1 photo with it\. .*\nPhoto 1 \(\.jpg\): A student on the slide 1$/);
+  assert.match(JSON.stringify(brain.seen[1].at(-1)), /Added photo 1 at content\/kindergarten\/recess\/images\/recess\/10\.jpg\. Now show it on its page with edit_file: !\[A student on the slide 1\]\(images\/recess\/10\.jpg\)/);
+  assert.ok(notes.includes("Adding your photo to your Recess page"));
+});
+
+test("add_photo says what's wrong with a place, and a swap may replace a photo but never a page", async () => {
+  const site = memorySite(RECESS);
+  const brain = scripted([
+    [
+      call("add_photo", { photo: 3, path: "content/kindergarten/recess/images/recess/10.jpg" }, "a"),
+      call("add_photo", { photo: 1, path: "content/kindergarten/recess/images/recess/10.png" }, "b"),
+      call("add_photo", { photo: 1, path: "layouts/10.jpg" }, "c"),
+      call("add_photo", { photo: 1, path: "content/kindergarten/recess/index.md" }, "d"),
+      call("add_photo", { photo: 1, path: "content/kindergarten/recess" }, "e"),
+      call("add_photo", { photo: 2, path: "content/kindergarten/recess/images/recess/01.jpeg" }, "f"),
+    ],
+    [call("cannot_do", { reason: "x" })],
+  ]);
+  await answerRequest({ files: site, brain, check: pass, request: "x", photos: [photo(1), photo(2)] });
+  const answers = brain.seen[1].filter((m) => m.role === "tool").map((m) => m.content);
+  assert.match(answers[0]!, /There's no photo 3\. The owner sent photos 1 to 2\./);
+  assert.match(answers[1]!, /Photo 1 is a \.jpg file, so its path must end in \.jpg\./);
+  assert.match(answers[2]!, /Put photos in a page's folder under content\//);
+  assert.match(answers[3]!, /must end in \.jpg/);
+  assert.match(answers[4]!, /must end in \.jpg/);
+  assert.match(answers[5]!, /^Added photo 2/, "a swap replaces the old photo");
+  assert.equal(site.files.get("content/kindergarten/recess/images/recess/01.jpeg"), "bytes:20");
+});
+
+test("a photo left out gets one reminder, and a placed photo can't be moved out of sight", async () => {
+  const site = memorySite(RECESS);
+  const brain = scripted([
+    [call("add_photo", { photo: 1, path: "content/kindergarten/recess/images/recess/10.jpg" })],
+    [call("rename_file", { from: "content/kindergarten/recess/images", to: "content/kindergarten/recess/pics" })],
+    [call("done", { type: "feat", summary: "add photos", message: "Added." }, "d1")],
+    [call("done", { type: "feat", summary: "add photos", message: "Added one." }, "d2")],
+  ]);
+  const result = await answerRequest({ files: site, brain, check: pass, request: "add these", photos: [photo(1), photo(2)] });
+  assert.match(JSON.stringify(brain.seen[2].at(-1)), /That holds a photo you just added/);
+  assert.match(JSON.stringify(brain.seen[3].at(-1)), /Not done yet: photo 2 isn't on the site/);
+  assert.equal(result.kind, "done", "the second done stands");
+  assert.deepEqual(result.kind === "done" && result.photos, [{ photo: 1, path: "content/kindergarten/recess/images/recess/10.jpg" }]);
+});
+
+test("deleting a placed photo takes it off the list of photos waiting", async () => {
+  const brain = scripted([
+    [call("add_photo", { photo: 1, path: "content/kindergarten/recess/images/recess/10.jpg" })],
+    [call("add_photo", { photo: 1, path: "content/kindergarten/recess/images/recess/11.jpg" }, "again")],
+    [call("delete_file", { path: "content/kindergarten/recess/images/recess/10.jpg" })],
+    [call("done", { type: "feat", summary: "add a photo", message: "Added." })],
+  ]);
+  const result = await answerRequest({ files: memorySite(RECESS), brain, check: pass, request: "add this", photos: [photo(1)] });
+  assert.deepEqual(result.kind === "done" && result.photos, [{ photo: 1, path: "content/kindergarten/recess/images/recess/11.jpg" }]);
+});
+
+test("a photo's link is from its page's folder, or the site's root for static/", () => {
+  assert.equal(photoLink("content/kindergarten/recess/images/recess/10.jpg"), "images/recess/10.jpg");
+  assert.equal(photoLink("content/about/me.png"), "me.png");
+  assert.equal(photoLink("static/images/logo.webp"), "/images/logo.webp");
+});
+
+test("drafted alt text is one safe line", () => {
+  assert.equal(cleanAlt('  "Image of a student [smiling] <b>on</b> a\nslide"  '), "A student (smiling) bon/b a slide");
+  assert.equal(cleanAlt("Photo shows two \"red\" balls."), "Two 'red' balls.");
+  assert.equal(cleanAlt(""), "");
+  assert.ok(cleanAlt("word ".repeat(60)).length <= 151);
 });
