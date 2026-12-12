@@ -1271,6 +1271,19 @@ test("the Action gets a waiting request's photos by its issue, and tells heyyy w
   assert.equal((await report(owner.env, { issue: 500, photos: placed })).status, 404, "places are set while the agent works");
   await report(owner.env, { issue: 500, live: true });
   assert.equal((await api("500")).status, 404);
+  assert.equal(kept.size, 0, "live: the photos are in git now, so heyyy lets them go");
+});
+
+test("a request that ends without going live lets its photos go too", async () => {
+  fakeIssues();
+  const kept = fakePhotos();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  owner.env.PROGRESS_TOKEN = "secret";
+  await askWithPhotos(owner, "Add these to recess", 2);
+  assert.equal(kept.size, 2);
+  assert.equal((await report(owner.env, { issue: 500, end: { outcome: "miss", message: "Couldn't." } })).status, 204);
+  assert.equal(kept.size, 0);
 });
 
 test("too many photos sends nothing, and says how many fit", async () => {

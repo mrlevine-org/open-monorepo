@@ -352,7 +352,11 @@ async function progress(request: Request, env: Env): Promise<Response> {
   else if ((body as { live?: unknown }).live === true) report = { live: true };
   else if (body.end && (body.end.outcome === "miss" || body.end.outcome === "error") && typeof body.end.message === "string") report = { end: { outcome: body.end.outcome, message: body.end.message } };
   else return text("Bad report", 400);
-  return (await reportProgress(env.DB, issue, report)) ? new Response(null, { status: 204 }) : text("Not found", 404);
+  // Once the change is live, or the request ends, its photos have done their job: they're in git, or they're not wanted.
+  const finishing = "live" in report || "end" in report ? await filedByIssue(env.DB, issue) : null;
+  if (!(await reportProgress(env.DB, issue, report))) return text("Not found", 404);
+  if (finishing) await deletePhotos(builder.photos(env), finishing.id).catch((error) => console.error("Couldn't delete a request's photos", error instanceof Error ? error.message : "unexpected error"));
+  return new Response(null, { status: 204 });
 }
 
 // Only the request Action holds the progress token.
