@@ -209,11 +209,15 @@ ${after}
 // The waiting page of a request filed as an issue (#376, ADR 0022): what the agent is doing now, in its own words;
 // then the owner's preview with Make it live (#374); then "Putting it live" until it is. Nothing is kept of the
 // agent's work: the note is replaced each time. Try again and Get help come with their own slices.
-export function filedBody(row: RequestRow, next: string): string {
+export function filedBody(row: RequestRow, next: string, photos: string[] = []): string {
   const state = filedState(row);
   const site = escape(row.site_name);
   const issue = row.issue_number === null ? "" : ` <a href="${ISSUES_URL}/${row.issue_number}" target="_blank" rel="noopener">Request #${row.issue_number}<span class="visually-hidden"> (opens in a new tab)</span></a>`;
-  const asked = `<p class="muted">You asked: “${escape(row.request)}”${issue}</p>`;
+  // The photos sent with it, only for their owner until the change is live (ADR 0023).
+  const sent = photos.length
+    ? `\n<ul class="sent-photos" aria-label="Photos you sent">${photos.map((src, i) => `<li><img src="${escape(src)}" alt="Photo ${i + 1} of ${photos.length} you sent" width="96" height="96" loading="lazy"></li>`).join("")}</ul>`
+    : "";
+  const asked = `<p class="muted">You asked: “${escape(row.request)}”${issue}</p>${sent}`;
   const back = `<p><a href="${escape(next)}">Back to your site</a></p>`;
   const seeIt = `<a href="https://${site}.heyyy.website/" target="_blank" rel="noopener">See it<span class="visually-hidden"> (opens in a new tab)</span></a>`;
   if (state === "ready") {

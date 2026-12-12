@@ -49,8 +49,7 @@ export async function startRequest(db: Database, site: string, owner: string, re
 
 // A request filed as a GitHub issue: a running row, which the Action answering it moves along (#376, ADR 0022). It
 // counts toward the day's cap and keeps its issue's number.
-export async function filedRequest(db: Database, site: string, owner: string, request: string, issueNumber: number, now = Date.now()): Promise<string> {
-  const id = crypto.randomUUID();
+export async function filedRequest(db: Database, site: string, owner: string, request: string, issueNumber: number, now = Date.now(), id: string = crypto.randomUUID()): Promise<string> {
   await db
     .prepare("INSERT INTO requests (id, site_name, owner_id, request, step, note, created_at, issue_number) VALUES (?, ?, ?, ?, 'reading', 'Sent to heyyy', ?, ?)")
     .bind(id, site, owner, request, now, issueNumber)

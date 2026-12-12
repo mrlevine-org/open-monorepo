@@ -63,6 +63,11 @@ const STYLE = `
   .option.other input { margin: 0.4rem 0 0; }
   .tag { display: inline-block; font-size: 0.8rem; font-weight: 700; color: #FFFFFF; background: var(--coral); border-radius: 999px; padding: 0 0.55rem; margin-left: 0.25rem; vertical-align: 0.1em; }
   .quiz > button[type="submit"] { width: 100%; }
+  .quiz .photos { margin: 0 0 1rem; }
+  .quiz .photos input { display: block; margin: 0.4rem 0 0; max-width: 100%; }
+  .quiz .photos p:empty { display: none; }
+  .sent-photos { list-style: none; padding: 0; margin: 0.5rem 0 1rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .sent-photos img { display: block; width: 96px; height: 96px; object-fit: cover; border-radius: 8px; }
   .history ul { list-style: none; padding: 0 0 0 1.5rem; border-left: 2px solid var(--line); margin-left: 0.45rem; }
   .history li { position: relative; padding: 0.45rem 0; }
   .history li::before { content: ""; position: absolute; left: calc(-1.5rem - 0.45rem - 1px); top: 0.95rem; width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--cream); border: 3px solid var(--coral); box-sizing: border-box; }

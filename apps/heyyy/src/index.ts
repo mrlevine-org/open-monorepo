@@ -39,12 +39,13 @@ import { approveRequest, filedRequest, filedState, finishRequest, getRequest, pa
 import { backToSite, busyBlock, clearFlash, filedBody, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
+import { deletePhotos, MAX_PHOTOS, type Photo, PHOTO_FILE, photoFiles, photosFrom, photosPrefix, type PhotoStore, r2Photos, savePhotos } from "./photos.ts";
 import { isThemePath, themeResponse } from "./theme.ts";
 import { isPreviewHost, isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
 
 // The build container and the store for built sites. worker.ts plugs in the real Sandbox; tests plug in fakes.
-export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, name: string): EditBox; brain(env: Env): Brain; quizBrain(env: Env): QuizBrain; splitBrain(env: Env): SplitBrain; store(env: Env): SiteStore; files(env: Env): SiteFiles } = {
+export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, name: string): EditBox; brain(env: Env): Brain; quizBrain(env: Env): QuizBrain; splitBrain(env: Env): SplitBrain; store(env: Env): SiteStore; files(env: Env): SiteFiles; photos(env: Env): PhotoStore } = {
   box: () => {
     throw new Error("No build container here: the Sandbox only runs on Workers.");
   },
@@ -56,6 +57,7 @@ export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, 
   splitBrain: (env) => workersSplitBrain(env.AI),
   store: (env) => r2Store(env.SITES),
   files: (env) => r2Store(env.SITES),
+  photos: (env) => r2Photos(env.SITES),
 };
 
 export interface Env {
@@ -90,6 +92,7 @@ const SITE_PATH = /^\/sites\/([a-z0-9-]+)$/;
 const CHANGE_PATH = /^\/sites\/([a-z0-9-]+)\/change$/;
 const PUBLISH_PATH = /^\/sites\/([a-z0-9-]+)\/publish$/;
 const UNDO_PATH = /^\/sites\/([a-z0-9-]+)\/changes\/(\d+)\/undo$/;
+const PHOTO_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/photos\/([^/]+)$/;
 const LIVE_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/live$/;
 const REQUEST_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})(\.json)?$/;
 
@@ -137,6 +140,8 @@ export default {
     if (page) return showSite(request, env, page[1], url.searchParams.get("request"));
     const waiting = REQUEST_PATH.exec(url.pathname);
     if (waiting) return waitingPage(request, env, waiting[1], waiting[2], !!waiting[3]);
+    const photo = PHOTO_PATH.exec(url.pathname);
+    if (photo) return sentPhoto(request, env, photo[1], photo[2], photo[3]);
     switch (url.pathname) {
       case "/":
         return home(request, env);
@@ -271,6 +276,7 @@ async function requestBlock(env: Env, site: { name: string; title: string }, lef
     otherLabel: "Other",
     otherPlaceholder: "Type any change",
     maxOther: MAX_REQUEST,
+    photos: issues.filer(env) ? MAX_PHOTOS : undefined,
   }) + `\n<p class="muted">${leftLine(left)}${issues.filer(env) ? " Requests and answers are public on GitHub." : ""}</p>`;
 }
 
@@ -290,7 +296,8 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   const owner = await ownerFor(env.DB, request);
   if (!owner) return toHome();
   if (!(await ownsSite(env.DB, owner, name))) return notFound();
-  const asked = answerFrom(await request.formData(), MAX_REQUEST + 1);
+  const form = await request.formData();
+  const asked = answerFrom(form, MAX_REQUEST + 1);
   if (!asked) return backToSite(name, { kind: "error", text: "Pick an idea, or type the change you'd like." });
   if (asked.length > MAX_REQUEST) return backToSite(name, { kind: "error", text: `Keep the request to ${MAX_REQUEST} characters or fewer.` });
   // One request at a time per site (#227): a second one goes to the running one's waiting page.
@@ -299,7 +306,11 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   if ((await requestsLeft(env.DB, owner)) === 0) return backToSite(name, { kind: "error", text: capReached(capFor(owner)) });
   // With the GitHub App set up, the request is filed as a public issue (#372, ADR 0020), with the owner's words as asked.
   const filer = issues.filer(env);
-  if (filer) return fileAsIssue(env, filer, name, owner.id, asked);
+  if (filer) {
+    const sent = await photosFrom(form);
+    if ("error" in sent) return backToSite(name, { kind: "error", text: sent.error });
+    return fileAsIssue(env, filer, name, owner.id, asked, sent.photos);
+  }
   return startInBackground(env, name, owner.id, asked);
 }
 
@@ -353,16 +364,31 @@ async function sameSecret(a: string, b: string): Promise<boolean> {
 
 // Files the owner's words as an issue for their site and says so. Nothing is saved when GitHub refuses, so a try
 // that failed doesn't use up one of the day's requests, and nothing about the request goes in the log.
-async function fileAsIssue(env: Env, filer: IssueFiler, name: string, ownerId: string, asked: string): Promise<Response> {
+// Its photos are kept first, privately (ADR 0023), and taken away again if the request can't be sent.
+async function fileAsIssue(env: Env, filer: IssueFiler, name: string, ownerId: string, asked: string, photos: Photo[] = []): Promise<Response> {
   const first = asked.split("\n")[0].trim();
+  const id = crypto.randomUUID();
+  const store = builder.photos(env);
   try {
+    await savePhotos(store, id, photos);
     const filed = await filer.file({ title: `[${name}] ${first.length > 70 ? `${first.slice(0, 69)}…` : first}`, body: asked, labels: ["request", `site:${name}`] });
-    const id = await filedRequest(env.DB, name, ownerId, asked, filed.number);
+    await filedRequest(env.DB, name, ownerId, asked, filed.number, Date.now(), id);
     return new Response(null, { status: 303, headers: { location: `/sites/${name}/requests/${id}` } });
   } catch (error) {
     console.error("Couldn't file a request as an issue", name, error instanceof GitHubError ? error.message : "unexpected error");
+    if (photos.length) await deletePhotos(store, id).catch(() => {});
     return backToSite(name, { kind: "error", text: "heyyy couldn't send that. Please try again in a minute." });
   }
+}
+
+// A photo an owner sent with a request, only for them: it isn't public until their change goes live (ADR 0023).
+async function sentPhoto(request: Request, env: Env, name: string, id: string, file: string): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  const row = owner && PHOTO_FILE.test(file) ? await getRequest(env.DB, id) : null;
+  if (!owner || !row || row.site_name !== name || row.owner_id !== owner.id) return notFound();
+  const photo = await builder.photos(env).get(`${photosPrefix(id)}${file}`);
+  if (!photo) return notFound();
+  return new Response(photo.body, { headers: { "content-type": photo.contentType, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" } });
 }
 
 // Starts a request and opens its waiting page. The work runs in the background (#162), so closing the tab
@@ -490,7 +516,10 @@ async function waitingPage(request: Request, env: Env, name: string, id: string,
   if (row.issue_number !== null) {
     if (json) return Response.json({ state: filedState(row), note: row.note, next }, { headers: { "cache-control": "no-store" } });
     if (done) return new Response(null, { status: 303, headers: { location: next } });
-    return html("Working on it", filedBody(row, next), 200, { signedIn: true });
+    // The page still shows if the photos can't be listed just now.
+    const files = await photoFiles(builder.photos(env), id).catch(() => []);
+    const photos = files.map((file) => `/sites/${name}/requests/${id}/photos/${file}`);
+    return html("Working on it", filedBody(row, next, photos), 200, { signedIn: true });
   }
   if (json) {
     const label = done ? "Done" : STEP_LABELS[row.step as Exclude<Step, "finished">];

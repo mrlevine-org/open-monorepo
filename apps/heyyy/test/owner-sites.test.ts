@@ -9,6 +9,7 @@ import { FIRST_DRAFT } from "../src/quiz.ts";
 import { agents } from "../src/boilerplate.ts";
 import { transport, type Artifacts } from "../src/sites.ts";
 import { memoryStore, streamOf, testEnv, testMailer } from "./fakes.ts";
+import type { PhotoStore } from "../src/photos.ts";
 
 const realPush = transport.push;
 const realBox = builder.box;
@@ -18,7 +19,9 @@ const realBrain = builder.brain;
 const realQuizBrain = builder.quizBrain;
 const realSplitBrain = builder.splitBrain;
 const realFiler = issues.filer;
+const realPhotos = builder.photos;
 afterEach(() => {
+  builder.photos = realPhotos;
   issues.filer = realFiler;
   builder.quizBrain = realQuizBrain;
   builder.splitBrain = realSplitBrain;
@@ -111,6 +114,7 @@ async function signedIn(artifacts: Artifacts) {
   builder.quizBrain = () => ({ options: async () => null });
   // Requests stay one part unless a test splits them (#175).
   builder.splitBrain = () => ({ parts: async () => null });
+  if (builder.photos === realPhotos) fakePhotos();
   const { mailer, sent } = testMailer();
   const env = testEnv({ ARTIFACTS: artifacts, EMAIL: mailer });
   const call = (path: string, init: RequestInit = {}) => worker.fetch(new Request(`https://heyyy.website${path}`, init), env);
@@ -1176,6 +1180,85 @@ test("Make it live approves the waiting change once, and the page says so until 
   assert.match(done, /<strong>Done!<\/strong> Your change is live\./);
   // The site takes requests again.
   assert.doesNotMatch(done, /heyyy is working on/);
+});
+
+// heyyy's private photo storage, in memory.
+function fakePhotos() {
+  const kept = new Map<string, { bytes: Uint8Array; contentType: string }>();
+  const store: PhotoStore = {
+    async put(key, bytes, contentType) {
+      kept.set(key, { bytes, contentType });
+    },
+    async get(key) {
+      const photo = kept.get(key);
+      return photo ? { body: new Response(photo.bytes).body!, contentType: photo.contentType } : null;
+    },
+    async list(prefix) {
+      return [...kept.keys()].filter((key) => key.startsWith(prefix));
+    },
+    async delete(keys) {
+      for (const key of keys) kept.delete(key);
+    },
+  };
+  builder.photos = () => store;
+  return kept;
+}
+
+// A small JPEG whose Exif says where it was taken.
+const PHOTO = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 15, ..."Exif\0\0GPS 26N".split("").map((c) => c.charCodeAt(0)), 0xff, 0xdb, 0, 3, 0, 0xff, 0xda, 0, 2, 0x12, 0x34, 0xff, 0xd9]);
+
+async function askWithPhotos(owner: Awaited<ReturnType<typeof signedIn>>, words: string, count: number) {
+  const form = new FormData();
+  form.append("other", words);
+  for (let i = 0; i < count; i++) form.append("photo", new File([PHOTO], `IMG_${i}.jpg`, { type: "image/jpeg" }));
+  return worker.fetch(new Request("https://heyyy.website/sites/potato/change", { method: "POST", body: form, headers: { cookie: owner.cookie } }), owner.env);
+}
+
+test("photos sent with a request wait privately, for their owner only (ADR 0023)", async () => {
+  const filed = fakeIssues();
+  const kept = fakePhotos();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const form = await (await owner.get("/sites/potato")).text();
+  assert.match(form, /<form method="post" action="\/sites\/potato\/change" class="quiz" enctype="multipart\/form-data">/);
+  assert.match(form, /<label for="quiz-photos"[^>]*>Photos/);
+  const waiting = (await askWithPhotos(owner, "Add these to recess", 2)).headers.get("location")!;
+  const id = waiting.split("/").at(-1)!;
+  assert.deepEqual([...kept.keys()], [`_photos/${id}/1.jpg`, `_photos/${id}/2.jpg`]);
+  assert.ok(!new TextDecoder().decode(kept.get(`_photos/${id}/1.jpg`)!.bytes).includes("GPS"), "no location kept");
+  assert.equal(filed[0].body, "Add these to recess", "the public issue has the owner's words only");
+  const page = await (await owner.get(waiting)).text();
+  assert.match(page, new RegExp(`<img src="/sites/potato/requests/${id}/photos/1.jpg" alt="Photo 1 of 2 you sent"`));
+  const photo = await owner.get(`/sites/potato/requests/${id}/photos/2.jpg`);
+  assert.equal(photo.status, 200);
+  assert.equal(photo.headers.get("content-type"), "image/jpeg");
+  assert.match(photo.headers.get("cache-control")!, /^private/);
+  // Nobody else gets it: not signed out, and not by another name.
+  const call = (path: string) => worker.fetch(new Request(`https://heyyy.website${path}`), owner.env);
+  assert.equal((await call(`/sites/potato/requests/${id}/photos/2.jpg`)).status, 404);
+  assert.equal((await owner.get(`/sites/potato/requests/${id}/photos/..%2F..%2Fpotato%2Flive.json`)).status, 404);
+  assert.equal((await owner.get(`/sites/potato/requests/${id}/photos/3.jpg`)).status, 404);
+});
+
+test("too many photos sends nothing, and says how many fit", async () => {
+  const filed = fakeIssues();
+  const kept = fakePhotos();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const page = await (await owner.follow(await askWithPhotos(owner, "Add these to recess", 11))).text();
+  assert.match(page, /Send up to 10 photos at a time\./);
+  assert.equal(filed.length, 0);
+  assert.equal(kept.size, 0);
+});
+
+test("when GitHub won't take a request, its photos are thrown away", async () => {
+  fakeIssues(true);
+  const kept = fakePhotos();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const page = await (await owner.follow(await askWithPhotos(owner, "Add these to recess", 3))).text();
+  assert.match(page, /heyyy couldn(&#39;|')t send that/);
+  assert.equal(kept.size, 0);
 });
 
 test("if GitHub won't take the approval, the owner can tap Make it live again", async () => {

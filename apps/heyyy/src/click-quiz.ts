@@ -21,6 +21,8 @@ export interface ClickQuiz {
   maxOther: number;
   // Checkboxes instead of radio buttons: the owner can pick several (#202).
   multi?: boolean;
+  // Up to this many photos can go with the answer (ADR 0023).
+  photos?: number;
 }
 
 // The form posts `choice` (the picked option's words, once per pick) and `other` (what was typed). On a one-answer
@@ -38,7 +40,13 @@ export function clickQuiz(quiz: ClickQuiz): string {
       }<span class="option-description">${escape(option.description)}</span></span></label>`,
     )
     .join("\n");
-  return `<form method="post" action="${escape(quiz.action)}" class="quiz">
+  const photos = quiz.photos
+    ? `<div class="photos"><label for="quiz-photos" class="option-label">Photos <span class="muted">(optional, up to ${quiz.photos})</span></label>
+<input id="quiz-photos" name="photo" type="file" accept="image/jpeg,image/png,image/webp" multiple data-max="${quiz.photos}" aria-describedby="quiz-photos-status">
+<p id="quiz-photos-status" class="muted" role="status" aria-live="polite"></p></div>
+${PHOTO_SCRIPT}`
+    : "";
+  return `<form method="post" action="${escape(quiz.action)}" class="quiz"${quiz.photos ? ` enctype="multipart/form-data"` : ""}>
 ${hidden}
 <fieldset>
 <legend>${step}${escape(quiz.question)}${quiz.multi ? ` <span class="pick-any">Pick all that fit.</span>` : ""}</legend>
@@ -46,7 +54,7 @@ ${options}
 <div class="option other"><span class="number" aria-hidden="true">${quiz.options.length + 1}.</span><span><label for="quiz-other" class="option-label">${escape(quiz.otherLabel)}</label>
 <input id="quiz-other" name="other" type="text" maxlength="${quiz.maxOther}" placeholder="${escape(quiz.otherPlaceholder)}" autocomplete="off"></span></div>
 </fieldset>
-<button type="submit">Send</button>
+${photos}<button type="submit">Send</button>
 </form>
 ${QUIZ_SCRIPT}`;
 }
@@ -61,6 +69,54 @@ for (const quiz of document.querySelectorAll(".quiz")) {
   });
   quiz.addEventListener("change", (event) => {
     if (event.target.name === "choice" && event.target.type === "radio") other.value = "";
+  });
+}
+</script>`;
+
+// Shrinks photos on the owner's phone before they're sent: at most 1,600 px on the long side, as JPEG. Drawing a
+// photo again also leaves its location and camera data behind. heyyy strips those again on arrival, so a phone
+// without this script is just slower.
+const PHOTO_SCRIPT = `<script>
+for (const input of document.querySelectorAll("[name=photo][data-max]")) {
+  const form = input.form;
+  const status = document.getElementById(input.getAttribute("aria-describedby"));
+  const max = Number(input.dataset.max);
+  let ready = false;
+  input.addEventListener("change", () => {
+    const n = input.files.length;
+    status.textContent = n > max ? "Pick up to " + max + " photos." : n ? n + (n === 1 ? " photo" : " photos") + " picked." : "";
+  });
+  form.addEventListener("submit", async (event) => {
+    if (input.files.length > max) {
+      event.preventDefault();
+      status.textContent = "Pick up to " + max + " photos.";
+      return input.focus();
+    }
+    if (ready || !input.files.length || !window.DataTransfer || !window.createImageBitmap) return;
+    event.preventDefault();
+    status.textContent = "Getting your photos ready…";
+    try {
+      const shrunk = new DataTransfer();
+      for (const file of input.files) {
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(bitmap.width * scale);
+        canvas.height = Math.round(bitmap.height * scale);
+        const context = canvas.getContext("2d");
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+        shrunk.items.add(new File([blob], file.name.replace(/\\.[^.]*$/, "") + ".jpg", { type: "image/jpeg" }));
+      }
+      input.files = shrunk.files;
+    } catch {
+      // Sends them as they are; heyyy still cleans them.
+    }
+    ready = true;
+    status.textContent = "Sending…";
+    form.requestSubmit(event.submitter);
   });
 }
 </script>`;
