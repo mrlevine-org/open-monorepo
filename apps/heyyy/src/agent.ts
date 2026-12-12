@@ -202,6 +202,7 @@ export function pageName(path: string): string {
   if (/^(hugo\.(toml|yaml)|data\/|i18n\/)/.test(path)) return "your site's settings";
   if (path.startsWith("layouts/")) return "how your pages are laid out";
   if (path.startsWith("assets/") || path.startsWith("static/")) return /\.(css|js)$/.test(path) ? "your site's look" : "a file for your site";
+  if (IMAGE.test(path)) return "a photo";
   const parts = path.replace(/\.[a-z]+$/i, "").split("/").filter((part) => part !== "_index" && part !== "index" && part !== "content");
   const last = parts.at(-1);
   if (!last) return "your home page";

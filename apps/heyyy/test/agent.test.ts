@@ -207,6 +207,8 @@ test("the owner hears what the agent is doing, in her words and never as paths",
   assert.equal(pageName("content/favorite-websites.md"), "your Favorite Websites page");
   assert.equal(pageName("content/_index.md"), "your home page");
   assert.equal(pageName("hugo.toml"), "your site's settings");
+  assert.equal(pageName("content/kindergarten/snack-time/images/snack-time/04.jpeg"), "a photo");
+  assert.equal(noteFor("delete_file", { path: "content/kindergarten/snack-time/images/snack-time/04.jpeg" }), "Removing a photo");
   assert.equal(pageName("assets/css/extended/style.css"), "your site's look");
   assert.equal(noteFor("list_files", {}), null);
 });
