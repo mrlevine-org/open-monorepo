@@ -1,0 +1,97 @@
+# Puts a request's waiting change live when its owner taps Make it live (heyyy ADR 0022, #374). heyyy labels the
+# request issue `approved`; this workflow squash-merges the agent's pull request, and deploy.yml publishes the site.
+# Then heyyy hears it's live (or why not), for the owner's waiting page.
+#
+# Secrets: REQUESTS_APP_ID and REQUESTS_APP_KEY, the App that opened the pull request; it merges too, so the push to
+# main starts deploy.yml (a merge made with GITHUB_TOKEN wouldn't). PROGRESS_TOKEN, to tell heyyy.
+name: live
+on:
+  issues:
+    types: [labeled]
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  statuses: read
+jobs:
+  merge:
+    # Only heyyy's own App approves, and only on an issue it filed: anyone can open issues on a public repo.
+    if: >-
+      github.event.label.name == 'approved' && github.event.sender.login == 'heyyy-website[bot]' &&
+      github.event.issue.user.login == 'heyyy-website[bot]' && contains(github.event.issue.labels.*.name, 'request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: request-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    steps:
+      - name: Site
+        id: site
+        env:
+          LABELS: ${{ toJSON(github.event.issue.labels.*.name) }}
+        run: |
+          name=$(echo "$LABELS" | jq -r '[.[] | select(startswith("site:")) | sub("^site:"; "")] | if length == 1 then .[0] else "" end')
+          if ! [[ "$name" =~ ^[a-z0-9-]+$ ]]; then
+            echo "::error::The issue needs exactly one site:<name> label."
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      # The one open pull request the requests App made for this issue, changing only this site's folder.
+      - name: Pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: ${{ steps.site.outputs.name }}
+          ISSUE: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          prs=$(gh api "repos/$REPO/pulls?state=open&head=${REPO%%/*}:request/$ISSUE" \
+            --jq '[.[] | select(.user.login == "heyyy-requests[bot]" and .head.repo.full_name == .base.repo.full_name and .base.ref == "main")]')
+          if [ "$(echo "$prs" | jq length)" != 1 ]; then
+            echo "::error::There's no single open pull request from heyyy-requests on request/$ISSUE."
+            exit 1
+          fi
+          number=$(echo "$prs" | jq -r '.[0].number')
+          outside=$(gh api --paginate "repos/$REPO/pulls/$number/files" --jq '.[].filename' | grep -v "^sites/$SITE/" || true)
+          if [ -n "$outside" ]; then
+            echo "::error::Refused: the pull request changes files outside sites/$SITE/:"
+            echo "$outside"
+            exit 1
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "sha=$(echo "$prs" | jq -r '.[0].head.sha')" >> "$GITHUB_OUTPUT"
+      - name: Checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: gh pr checks "$PR" --repo "$GITHUB_REPOSITORY" --required --watch --interval 10
+      - uses: actions/create-github-app-token@v2
+        id: app
+        with:
+          app-id: ${{ secrets.REQUESTS_APP_ID }}
+          private-key: ${{ secrets.REQUESTS_APP_KEY }}
+      # Only the commit that was checked above goes live: a push since then stops the merge.
+      - name: Merge
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          SHA: ${{ steps.pr.outputs.sha }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$SHA"
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/request/$ISSUE" || true
+      - name: Tell heyyy how it went
+        if: always()
+        env:
+          ISSUE: ${{ github.event.issue.number }}
+          PROGRESS_TOKEN: ${{ secrets.PROGRESS_TOKEN }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          [ -n "$PROGRESS_TOKEN" ] || exit 0
+          if [ "$OUTCOME" = "success" ]; then
+            body=$(jq -nc --argjson issue "$ISSUE" '{issue: $issue, live: true}')
+          else
+            body=$(jq -nc --argjson issue "$ISSUE" '{issue: $issue, end: {outcome: "error", message: "heyyy could not put your change live, so your site is the same as before. Please send your request again."}}')
+          fi
+          curl -sS --max-time 20 -X POST https://heyyy.website/api/progress \
+            -H "authorization: Bearer $PROGRESS_TOKEN" -H "content-type: application/json" -d "$body" -o /dev/null -w 'heyyy answered %{http_code}\n' || true
