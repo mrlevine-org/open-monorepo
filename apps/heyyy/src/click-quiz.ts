@@ -73,7 +73,7 @@ for (const quiz of document.querySelectorAll(".quiz")) {
 }
 </script>`;
 
-// Shrinks photos on the owner's phone before they're sent: at most 1,600 px on the long side, as JPEG. Drawing a
+// Shrinks photos on the owner's phone before they're sent: at most 1,400 px on the long side, the most a site keeps, as JPEG. Drawing a
 // photo again also leaves its location and camera data behind. heyyy strips those again on arrival, so a phone
 // without this script is just slower.
 const PHOTO_SCRIPT = `<script>
@@ -99,7 +99,7 @@ for (const input of document.querySelectorAll("[name=photo][data-max]")) {
       const shrunk = new DataTransfer();
       for (const file of input.files) {
         const bitmap = await createImageBitmap(file);
-        const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+        const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.round(bitmap.width * scale);
         canvas.height = Math.round(bitmap.height * scale);
