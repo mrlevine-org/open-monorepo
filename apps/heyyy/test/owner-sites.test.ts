@@ -1100,14 +1100,76 @@ test("with the GitHub App set up, a request is filed word for word as a public i
   await owner.create("Potato");
   builder.brain = () => ({ next: async () => { throw new Error("the AI must not run"); } });
   const words = "Make the title bigger and <b>blue</b>, please!";
-  const page = await (await owner.follow(await owner.ask("potato", words))).text();
+  const response = await owner.ask("potato", words);
+  assert.match(response.headers.get("location")!, /^\/sites\/potato\/requests\/[0-9a-f-]{36}$/);
+  const page = await (await owner.get(response.headers.get("location")!)).text();
   assert.deepEqual(filed, [{ title: "[potato] Make the title bigger and <b>blue</b>, please!", body: words, labels: ["request", "site:potato"] }]);
-  assert.match(page, /<strong>Sent!<\/strong> Your request is filed as <a href="https:\/\/github\.com\/mrlevine-org\/monorepo\/issues\/500"[^>]*>issue #500/);
-  assert.match(page, /Requests and answers are public on GitHub\./);
-  const row = await owner.env.DB.prepare("SELECT outcome, issue_number FROM requests").bind().first<{ outcome: string; issue_number: number }>();
-  assert.deepEqual({ ...row }, { outcome: "sent", issue_number: 500 });
-  // It counts toward the day's 5, and nobody is blocked from sending the next one.
-  assert.match(page, /4 requests left today\./);
+  assert.match(page, /<h1>Working on it<\/h1>/);
+  assert.match(page, /You asked: “Make the title bigger and &#60;b&#62;blue&#60;\/b&#62;, please!”/);
+  assert.match(page, /<a href="https:\/\/github\.com\/mrlevine-org\/monorepo\/issues\/500"[^>]*>Request #500/);
+  assert.match(page, /id="note" role="status" aria-live="polite">Sent to heyyy…/);
+  const row = await owner.env.DB.prepare("SELECT outcome, issue_number FROM requests").bind().first<{ outcome: string | null; issue_number: number }>();
+  assert.deepEqual({ ...row }, { outcome: null, issue_number: 500 });
+  // While it runs, the site page points to it instead of offering another (it counts toward the day's 5: see below).
+  assert.match(await (await owner.get("/sites/potato")).text(), /heyyy is working on “Make the title bigger/);
+});
+
+// The request Action's report to heyyy.
+const report = (env: ReturnType<typeof testEnv>, body: unknown, token: string | null = "secret") =>
+  worker.fetch(new Request("https://heyyy.website/api/progress", { method: "POST", body: JSON.stringify(body), headers: token ? { authorization: `Bearer ${token}` } : {} }), env);
+
+test("the Action's notes show on the waiting page, then the preview, with a link to it", async () => {
+  fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  owner.env.PROGRESS_TOKEN = "secret";
+  const waiting = (await owner.ask("potato", "Add PBS Kids")).headers.get("location")!;
+  assert.equal((await report(owner.env, { issue: 500, note: "Reading your Favorite Websites page" })).status, 204);
+  const working = (await (await owner.get(`${waiting}.json`)).json()) as { finished: boolean; note: string };
+  assert.equal(working.finished, false);
+  assert.equal(working.note, "Reading your Favorite Websites page");
+  assert.match(await (await owner.get(waiting)).text(), /Reading your Favorite Websites page…/);
+  // One request at a time, even while it waits for the owner.
+  assert.equal((await report(owner.env, { issue: 500, ready: { pr: 501 } })).status, 204);
+  const ready = (await (await owner.get(`${waiting}.json`)).json()) as { finished: boolean };
+  assert.equal(ready.finished, true);
+  const page = await (await owner.get(waiting)).text();
+  assert.match(page, /<h1>Your change is ready<\/h1>/);
+  assert.match(page, /href="https:\/\/potato\.heyyy\.website\/" target="_blank"[^>]*>See it/);
+  const second = await owner.ask("potato", "Another thing");
+  assert.equal(second.headers.get("location"), waiting, "a waiting change holds the site to one request");
+  // The notes stop once it's ready: a late one changes nothing.
+  assert.equal((await report(owner.env, { issue: 500, note: "late" })).status, 404);
+});
+
+test("when the Action can't make the change, the owner is told why on their site page", async () => {
+  fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  owner.env.PROGRESS_TOKEN = "secret";
+  const waiting = (await owner.ask("potato", "Add my students' names")).headers.get("location")!;
+  await report(owner.env, { issue: 500, end: { outcome: "miss", message: "The site's rules don't allow student names." } });
+  const page = await (await owner.follow(await owner.get(waiting))).text();
+  assert.match(page, /heyyy can(&#39;|')t do that yet\./);
+  assert.match(page, /The site(&#39;|')s rules don(&#39;|')t allow student names\./);
+  assert.match(page, /Nothing on your site changed\./);
+});
+
+test("reports need the token, a real issue and a well-formed body", async () => {
+  fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  await owner.ask("potato", "Add PBS Kids");
+  assert.equal((await report(owner.env, { issue: 500, note: "x" })).status, 404, "no token is set");
+  owner.env.PROGRESS_TOKEN = "secret";
+  assert.equal((await report(owner.env, { issue: 500, note: "x" }, null)).status, 404);
+  assert.equal((await report(owner.env, { issue: 500, note: "x" }, "wrong")).status, 404);
+  assert.equal((await report(owner.env, { issue: 999, note: "x" })).status, 404);
+  assert.equal((await report(owner.env, { issue: "500", note: "x" })).status, 400);
+  assert.equal((await report(owner.env, { issue: 500, end: { outcome: "done", message: "x" } })).status, 400);
+  assert.equal((await report(owner.env, { issue: 500, note: "<script>alert(1)</script>" })).status, 204);
+  const page = await (await owner.get(`/sites/potato`)).text();
+  assert.doesNotMatch(page, /<script>alert/);
 });
 
 test("a long first line is cut short in the title, and the body keeps every word", async () => {
@@ -1142,8 +1204,14 @@ test("the sixth request in a day is refused and never reaches GitHub", async () 
   const filed = fakeIssues();
   const owner = await signedIn(fakeArtifacts().artifacts);
   await owner.create("Potato");
-  for (let i = 1; i <= 5; i++) await owner.follow(await owner.ask("potato", `Change ${i}`));
+  owner.env.PROGRESS_TOKEN = "secret";
+  // Each is answered before the next, since a site works on one request at a time.
+  for (let i = 1; i <= 5; i++) {
+    await owner.ask("potato", `Change ${i}`);
+    await report(owner.env, { issue: 499 + i, end: { outcome: "miss", message: "No." } });
+  }
   const page = await (await owner.follow(await owner.ask("potato", "Change 6"))).text();
   assert.match(page, /You&#39;ve used all 5 of today&#39;s requests\./);
   assert.equal(filed.length, 5);
 });
+

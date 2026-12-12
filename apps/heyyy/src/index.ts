@@ -35,8 +35,8 @@ import { nextUpNext, saveUpNext, upNextFor, withUpNext } from "./up-next.ts";
 import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
-import { filedRequest, finishRequest, getRequest, partLabel, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
-import { backToSite, busyBlock, clearFlash, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
+import { filedRequest, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
+import { backToSite, busyBlock, clearFlash, filedBody, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
 import { isThemePath, themeResponse } from "./theme.ts";
@@ -72,6 +72,8 @@ export interface Env {
   GITHUB_APP_ID?: string;
   GITHUB_INSTALLATION_ID?: string;
   GITHUB_APP_KEY?: string;
+  // What the request Action sends with its progress reports (#376, ADR 0022); until it's set the reports are refused.
+  PROGRESS_TOKEN?: string;
   // Runs each request in the background (worker.ts, #162).
   REQUESTS: { create(options: { id: string; params: { id: string } }): Promise<unknown> };
 }
@@ -114,6 +116,8 @@ export default {
       switch (url.pathname) {
         case "/new":
           return answerNewSite(request, env);
+        case "/api/progress":
+          return progress(request, env);
         case "/auth/email":
           return emailCode(request, env);
         case "/auth/email/verify":
@@ -296,14 +300,40 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   return startInBackground(env, name, owner.id, asked);
 }
 
+// The request Action's reports (#376): { issue, note } while it works, then { issue, ready: { pr } } or
+// { issue, end: { outcome, message } }. Only with the shared token; nothing else here reads a session.
+async function progress(request: Request, env: Env): Promise<Response> {
+  const token = env.PROGRESS_TOKEN;
+  const given = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
+  if (!token || !(await sameSecret(given, token))) return text("Not found", 404);
+  const body = (await request.json().catch(() => null)) as { issue?: unknown; note?: unknown; ready?: { pr?: unknown }; end?: { outcome?: unknown; message?: unknown } } | null;
+  if (!body || !Number.isInteger(body.issue)) return text("Bad report", 400);
+  const issue = body.issue as number;
+  let report: Progress;
+  if (typeof body.note === "string") report = { note: body.note };
+  else if (body.ready && Number.isInteger(body.ready.pr)) report = { ready: { pr: body.ready.pr as number } };
+  else if (body.end && (body.end.outcome === "miss" || body.end.outcome === "error") && typeof body.end.message === "string") report = { end: { outcome: body.end.outcome, message: body.end.message } };
+  else return text("Bad report", 400);
+  return (await reportProgress(env.DB, issue, report)) ? new Response(null, { status: 204 }) : text("Not found", 404);
+}
+
+// Compares two secrets without stopping at the first different byte, by comparing their hashes.
+async function sameSecret(a: string, b: string): Promise<boolean> {
+  const hash = async (value: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+  const [x, y] = await Promise.all([hash(a), hash(b)]);
+  let different = 0;
+  for (let i = 0; i < x.length; i++) different |= x[i] ^ y[i];
+  return different === 0;
+}
+
 // Files the owner's words as an issue for their site and says so. Nothing is saved when GitHub refuses, so a try
 // that failed doesn't use up one of the day's requests, and nothing about the request goes in the log.
 async function fileAsIssue(env: Env, filer: IssueFiler, name: string, ownerId: string, asked: string): Promise<Response> {
   const first = asked.split("\n")[0].trim();
   try {
     const filed = await filer.file({ title: `[${name}] ${first.length > 70 ? `${first.slice(0, 69)}…` : first}`, body: asked, labels: ["request", `site:${name}`] });
-    await filedRequest(env.DB, name, ownerId, asked, filed.number);
-    return backToSite(name, { kind: "sent", text: `Request #${filed.number}` });
+    const id = await filedRequest(env.DB, name, ownerId, asked, filed.number);
+    return new Response(null, { status: 303, headers: { location: `/sites/${name}/requests/${id}` } });
   } catch (error) {
     console.error("Couldn't file a request as an issue", name, error instanceof GitHubError ? error.message : "unexpected error");
     return backToSite(name, { kind: "error", text: "heyyy couldn't send that. Please try again in a minute." });
@@ -431,6 +461,12 @@ async function waitingPage(request: Request, env: Env, name: string, id: string,
   if (!row || row.site_name !== name || row.owner_id !== owner.id) return json ? text("Not found", 404) : notFound();
   const done = result(row);
   const next = `/sites/${name}?request=${id}`;
+  // A request filed as an issue is answered by an Action: it reports a note while it works, then a preview or why not.
+  if (row.issue_number !== null) {
+    if (json) return Response.json({ finished: row.outcome !== null || done !== null, note: row.note, next }, { headers: { "cache-control": "no-store" } });
+    if (done) return new Response(null, { status: 303, headers: { location: next } });
+    return html("Working on it", filedBody(row, next), 200, { signedIn: true });
+  }
   if (json) {
     const label = done ? "Done" : STEP_LABELS[row.step as Exclude<Step, "finished">];
     return Response.json({ finished: !!done, step: row.step, label, part: partLabel(row), next }, { headers: { "cache-control": "no-store" } });

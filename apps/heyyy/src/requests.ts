@@ -3,8 +3,9 @@
 import type { Database } from "./auth.ts";
 
 export type Step = "reading" | "changing" | "checking" | "publishing" | "finished";
-// "sent": filed as a public GitHub issue for Claude Code to handle (#372, ADR 0020); the issue says how it went (#376).
-export type Outcome = "done" | "miss" | "error" | "notlive" | "sent";
+// "ready": a request filed as an issue (#372) was answered, and its change waits as a preview for its owner (ADR 0022).
+// It stays open, and holds its site to one request at a time, until the owner decides.
+export type Outcome = "done" | "miss" | "error" | "notlive" | "ready";
 
 export interface RequestRow {
   id: string;
@@ -19,6 +20,11 @@ export interface RequestRow {
   // A split request's parts (JSON array) and the one running now, from 0 (#175); NULL when not split.
   parts: string | null;
   part: number | null;
+  // For a request filed as an issue: the issue's number, what the agent is doing now, and the pull request whose
+  // preview is waiting.
+  issue_number: number | null;
+  note: string | null;
+  preview_pr: number | null;
 }
 
 // What the owner reads while a step runs.
@@ -41,14 +47,40 @@ export async function startRequest(db: Database, site: string, owner: string, re
   return id;
 }
 
-// A request filed as a GitHub issue: one finished row, so it counts toward the day's cap and keeps its issue's number.
+// A request filed as a GitHub issue: a running row, which the Action answering it moves along (#376, ADR 0022). It
+// counts toward the day's cap and keeps its issue's number.
 export async function filedRequest(db: Database, site: string, owner: string, request: string, issueNumber: number, now = Date.now()): Promise<string> {
   const id = crypto.randomUUID();
   await db
-    .prepare("INSERT INTO requests (id, site_name, owner_id, request, step, outcome, message, created_at, finished_at, issue_number) VALUES (?, ?, ?, ?, 'finished', 'sent', ?, ?, ?, ?)")
-    .bind(id, site, owner, request, `Request #${issueNumber}`, now, now, issueNumber)
+    .prepare("INSERT INTO requests (id, site_name, owner_id, request, step, note, created_at, issue_number) VALUES (?, ?, ?, ?, 'reading', 'Sent to heyyy', ?, ?)")
+    .bind(id, site, owner, request, now, issueNumber)
     .run();
   return id;
+}
+
+const MAX_NOTE = 120;
+
+// What the Action reports about an issue's request (#376). Only a request still running (or, for a retry, waiting) moves.
+export type Progress =
+  | { note: string }
+  | { ready: { pr: number } }
+  | { end: { outcome: "miss" | "error"; message: string } };
+
+// Returns false when no running request has that issue.
+export async function reportProgress(db: Database, issue: number, progress: Progress, now = Date.now()): Promise<boolean> {
+  const row = await db.prepare("SELECT id FROM requests WHERE issue_number = ? AND outcome IS NULL").bind(issue).first<{ id: string }>();
+  if (!row) return false;
+  if ("note" in progress) {
+    await db.prepare("UPDATE requests SET note = ? WHERE id = ? AND outcome IS NULL").bind(progress.note.replace(/\s+/g, " ").trim().slice(0, MAX_NOTE), row.id).run();
+  } else if ("ready" in progress) {
+    await db.prepare("UPDATE requests SET step = 'finished', outcome = 'ready', note = NULL, preview_pr = ? WHERE id = ? AND outcome IS NULL").bind(progress.ready.pr, row.id).run();
+  } else {
+    await db
+      .prepare("UPDATE requests SET step = 'finished', outcome = ?, message = ?, note = NULL, finished_at = ? WHERE id = ? AND outcome IS NULL")
+      .bind(progress.end.outcome, progress.end.message.replace(/\s+/g, " ").trim().slice(0, 300), now, row.id)
+      .run();
+  }
+  return true;
 }
 
 export async function getRequest(db: Database, id: string): Promise<RequestRow | null> {
@@ -59,7 +91,7 @@ export async function getRequest(db: Database, id: string): Promise<RequestRow |
 // same Sandbox folder. One past STALE_MS died with its Workflow, so it no longer blocks.
 export async function runningRequest(db: Database, site: string, now = Date.now()): Promise<RequestRow | null> {
   return db
-    .prepare("SELECT * FROM requests WHERE site_name = ? AND outcome IS NULL AND created_at > ? ORDER BY created_at DESC LIMIT 1")
+    .prepare("SELECT * FROM requests WHERE site_name = ? AND ((outcome IS NULL AND created_at > ?) OR outcome = 'ready') ORDER BY created_at DESC LIMIT 1")
     .bind(site, now - STALE_MS)
     .first<RequestRow>();
 }
@@ -94,7 +126,8 @@ export async function finishRequest(db: Database, id: string, outcome: Outcome, 
 }
 
 // Finished, or given up on: what the site page's banner should say.
-export function result(row: RequestRow, now = Date.now()): { outcome: Outcome; message: string } | null {
+export function result(row: RequestRow, now = Date.now()): { outcome: Exclude<Outcome, "ready">; message: string } | null {
+  if (row.outcome === "ready") return null;
   if (row.outcome) return { outcome: row.outcome, message: row.message ?? "" };
   if (now - row.created_at > STALE_MS) return { outcome: "error", message: "heyyy stopped partway through. Please try again." };
   return null;

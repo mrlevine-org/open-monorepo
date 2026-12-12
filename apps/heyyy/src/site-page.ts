@@ -13,16 +13,15 @@ export type Flash =
   | { kind: "miss"; text: string }
   | { kind: "error"; text: string }
   | { kind: "notlive"; text: string; undo?: UndoOffer[] }
-  // Filed as a public GitHub issue (#372). The text is "Request #123".
-  | { kind: "sent"; text: string };
+
 
 // A change the banner offers to undo (#133).
 export type UndoOffer = ChangeRecord & { id: number };
 
 const FLASH_COOKIE = "heyyy_flash";
 export const REPO = "mrlevine-org/monorepo";
-const ISSUES_URL = `https://github.com/${REPO}/issues`;
-const KINDS = new Set(["done", "miss", "error", "notlive", "sent"]);
+export const ISSUES_URL = `https://github.com/${REPO}/issues`;
+const KINDS = new Set(["done", "miss", "error", "notlive"]);
 
 export function siteUrl(name: string): string {
   return `https://${name}.heyyy.website/`;
@@ -99,11 +98,6 @@ ${undoButtons(site, flash.undo)}</div>`;
       return `<div class="banner" role="alert"><p><strong>heyyy can't do that yet.</strong> ${lead}</p>${more}<p>Nothing on your site changed.</p></div>`;
     case "error":
       return `<div class="banner" role="alert"><p><strong>That didn't work.</strong> ${lead}</p>${more}</div>`;
-    case "sent": {
-      const number = /#(\d+)/.exec(flash.text)?.[1];
-      const issue = number ? `<a href="${ISSUES_URL}/${number}" target="_blank" rel="noopener">issue #${number}<span class="visually-hidden"> (opens in a new tab)</span></a>` : "an issue";
-      return `<div class="banner" role="status"><p><strong>Sent!</strong> Your request is filed as ${issue}. Requests and answers are public on GitHub.</p></div>`;
-    }
     case "notlive":
       return `<div class="banner" role="alert"><p><strong>Your change is saved, but it isn't live yet.</strong> ${lead}</p>${more}
 <form method="post" action="/sites/${escape(site.name)}/publish"><button type="submit">Try again</button></form>
@@ -204,6 +198,44 @@ ${after}
       show(now.step);
       // Announced once per step, not on every check.
       if (status.textContent !== now.label + "…") status.textContent = now.label + "…";
+    } catch {
+      // A dropped connection: try again on the next tick.
+    }
+  }
+})();
+</script>`;
+}
+
+// The waiting page of a request filed as an issue (#376, ADR 0022): what the agent is doing now, in its own words,
+// then the owner's preview. Nothing is kept of the agent's work: the note is replaced each time. The Make it live,
+// Try again and Get help buttons come with their own slices.
+export function filedBody(row: RequestRow, next: string): string {
+  const json = `/sites/${escape(row.site_name)}/requests/${escape(row.id)}.json`;
+  const issue = row.issue_number === null ? "" : ` <a href="${ISSUES_URL}/${row.issue_number}" target="_blank" rel="noopener">Request #${row.issue_number}<span class="visually-hidden"> (opens in a new tab)</span></a>`;
+  const asked = `<p class="muted">You asked: “${escape(row.request)}”${issue}</p>`;
+  if (row.outcome === "ready") {
+    return `<h1>Your change is ready</h1>
+${asked}
+<p><a class="button" href="https://${escape(row.site_name)}.heyyy.website/" target="_blank" rel="noopener">See it<span class="visually-hidden"> (opens in a new tab)</span></a></p>
+<p>This is a preview: nobody else sees it yet.</p>
+<p><a href="${escape(next)}">Back to your site</a></p>`;
+  }
+  return `<h1>Working on it</h1>
+${asked}
+<p class="note" id="note" role="status" aria-live="polite">${escape(row.note ?? "Sent to heyyy")}…</p>
+<p>This takes a minute or two. You can close this page; heyyy keeps going, and we'll email you when your change is ready.</p>
+<p><a href="${escape(next)}">Back to your site</a></p>
+<noscript><meta http-equiv="refresh" content="5"></noscript>
+<script>
+(async () => {
+  const note = document.getElementById("note");
+  for (;;) {
+    await new Promise((wait) => setTimeout(wait, 3000));
+    try {
+      const now = await (await fetch(${JSON.stringify(json)}, { cache: "no-store" })).json();
+      if (now.finished) return location.reload();
+      // Announced once per change, not on every check.
+      if (now.note && note.textContent !== now.note + "…") note.textContent = now.note + "…";
     } catch {
       // A dropped connection: try again on the next tick.
     }
