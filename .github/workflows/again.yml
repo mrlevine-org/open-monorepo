@@ -1,0 +1,199 @@
+# Redoes a request's waiting change when its owner taps Try again (heyyy ADR 0022, #377). heyyy comments the owner's
+# note on the request's issue; this workflow has heyyy's agent change the pull request's site folder as the note says,
+# on the same pull request, so the preview shows the new change. requests.yml made the first change; live.yml puts it
+# live. The agent and its tools are the same as the first time (apps/heyyy/scripts/answer-request.ts).
+#
+# The scripts and theme come from main, never from the pull request; only the site's own folder is read from the branch.
+# Photos the owner sent wait in heyyy, not in git (ADR 0023): they're put in the working folder for the agent's checks and
+# left out of the commit. If the try can't make the change, the change that was waiting stays, and heyyy is told why.
+#
+# Secrets are the same as requests.yml's: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN for the agent, REQUESTS_APP_ID
+# and REQUESTS_APP_KEY to push, and PROGRESS_TOKEN to talk to heyyy.
+name: again
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  redo:
+    # Anyone can comment on a public repo, so only the Try again heyyy's own App commented, on an issue it filed.
+    if: >-
+      !github.event.issue.pull_request && github.event.comment.user.login == 'heyyy-website[bot]' &&
+      github.event.issue.user.login == 'heyyy-website[bot]' && contains(github.event.issue.labels.*.name, 'request') &&
+      startsWith(github.event.comment.body, 'Try again.')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: request-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    steps:
+      - name: Site
+        id: site
+        env:
+          LABELS: ${{ toJSON(github.event.issue.labels.*.name) }}
+        run: |
+          name=$(echo "$LABELS" | jq -r '[.[] | select(startswith("site:")) | sub("^site:"; "")] | if length == 1 then .[0] else "" end')
+          if ! [[ "$name" =~ ^[a-z0-9-]+$ ]]; then
+            echo "::error::The issue needs exactly one site:<name> label."
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      # The one open pull request the requests App made for this issue, changing only this site's folder.
+      - name: Pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: ${{ steps.site.outputs.name }}
+          ISSUE: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          prs=$(gh api "repos/$REPO/pulls?state=open&head=${REPO%%/*}:request/$ISSUE" \
+            --jq '[.[] | select(.user.login == "heyyy-requests[bot]" and .head.repo.full_name == .base.repo.full_name and .base.ref == "main")]')
+          if [ "$(echo "$prs" | jq length)" != 1 ]; then
+            echo "::error::There's no single open pull request from heyyy-requests on request/$ISSUE."
+            exit 1
+          fi
+          number=$(echo "$prs" | jq -r '.[0].number')
+          outside=$(gh api --paginate "repos/$REPO/pulls/$number/files" --jq '.[].filename' | grep -v "^sites/$SITE/" || true)
+          if [ -n "$outside" ]; then
+            echo "::error::Refused: the pull request changes files outside sites/$SITE/:"
+            echo "$outside"
+            exit 1
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "sha=$(echo "$prs" | jq -r '.[0].head.sha')" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          path: main
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr.outputs.sha }}
+          path: pr
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: ./main/.github/actions/install-hugo
+      # The photos the owner sent put back where the agent placed them, so the pages that show them still build.
+      - name: Waiting photos
+        env:
+          SITE: ${{ steps.site.outputs.name }}
+          ISSUE: ${{ github.event.issue.number }}
+          PROGRESS_TOKEN: ${{ secrets.PROGRESS_TOKEN }}
+        run: |
+          : > "$RUNNER_TEMP/photos.txt"
+          [ -n "$PROGRESS_TOKEN" ] || exit 0
+          node main/apps/heyyy/scripts/fetch-photos.ts "$ISSUE" "pr/sites/$SITE" > "$RUNNER_TEMP/photos.txt"
+      - name: Answer
+        env:
+          SITE: ${{ steps.site.outputs.name }}
+          ORIGINAL: ${{ github.event.issue.body }}
+          COMMENT: ${{ github.event.comment.body }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
+          ISSUE: ${{ github.event.issue.number }}
+          PROGRESS_TOKEN: ${{ secrets.PROGRESS_TOKEN }}
+        run: |
+          # The note is everything after heyyy's first line.
+          note=$(printf '%s\n' "$COMMENT" | tail -n +3)
+          REQUEST="$ORIGINAL"$'\n\n'"The site already has the change you made for that request. The owner looked at it and asked for it to be different. Change it as their note says, and keep what they didn't mention. Their note:"$'\n'"$note"
+          export REQUEST
+          node main/apps/heyyy/scripts/answer-request.ts "pr/sites/$SITE" "$RUNNER_TEMP/answer.json"
+      - name: Result
+        id: result
+        env:
+          SITE: ${{ steps.site.outputs.name }}
+        run: |
+          RESULT=$(cat "$RUNNER_TEMP/answer.json")
+          if [ "$(echo "$RESULT" | jq -r '.done // false')" != "true" ]; then
+            echo "No change: $(echo "$RESULT" | jq -r '.reason // "no reason given"')" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cd pr
+          outside=$(git status --porcelain --untracked-files=all | cut -c4- | grep -v "^sites/$SITE/" || true)
+          if [ -n "$outside" ]; then
+            echo "::error::Refused: the change touches files outside sites/$SITE/:"
+            echo "$outside"
+            exit 1
+          fi
+          if [ -n "$(find "sites/$SITE" -type l)" ]; then
+            echo "::error::Refused: the change adds a link (symlink), which could point outside the site."
+            exit 1
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@v2
+        id: app
+        if: steps.result.outputs.changed == 'true'
+        with:
+          app-id: ${{ secrets.REQUESTS_APP_ID }}
+          private-key: ${{ secrets.REQUESTS_APP_KEY }}
+      - name: App's git identity
+        id: bot
+        if: steps.result.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          echo "name=$SLUG[bot]" >> "$GITHUB_OUTPUT"
+          echo "id=$(gh api "users/$SLUG%5Bbot%5D" --jq .id)" >> "$GITHUB_OUTPUT"
+      - name: Commit
+        id: commit
+        if: steps.result.outputs.changed == 'true'
+        env:
+          SITE: ${{ steps.site.outputs.name }}
+          ISSUE: ${{ github.event.issue.number }}
+          BOT_NAME: ${{ steps.bot.outputs.name }}
+          BOT_ID: ${{ steps.bot.outputs.id }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          RESULT=$(cat "$RUNNER_TEMP/answer.json")
+          cd pr
+          git add --all "sites/$SITE"
+          # Photos wait outside git until the owner makes the change live (ADR 0023): every one placed, by earlier
+          # tries and by this one.
+          { cat "$RUNNER_TEMP/photos.txt"; echo "$RESULT" | jq -r '.photos[]?.path'; } | while IFS= read -r path; do
+            [ -z "$path" ] || git reset --quiet -- "sites/$SITE/$path"
+          done
+          if git diff --cached --quiet; then
+            echo "Nothing new to commit: only photos changed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # A token copied into a public site would leak it.
+          if git diff --cached | grep -qE 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-ant-'; then
+            echo "::error::Refused: the change contains something that looks like a token."
+            exit 1
+          fi
+          type=$(echo "$RESULT" | jq -r '.type')
+          # One line only: a newline would end the title and could add lines to this step's outputs.
+          summary=$(echo "$RESULT" | jq -r '.summary' | tr -d '\r\n')
+          git -c user.name="$BOT_NAME" -c user.email="$BOT_ID+$BOT_NAME@users.noreply.github.com" \
+            commit --quiet --message "$type($SITE): $summary"
+          node ../main/scripts/check-commit.mjs --commit HEAD
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" \
+            push --quiet origin "HEAD:refs/heads/request/$ISSUE"
+      # Whatever happened, the owner's waiting page hears: the change is ready again, with why if it couldn't be made,
+      # or the pull request was missing and the request can't go on.
+      - name: Tell heyyy how it went
+        if: always()
+        env:
+          ISSUE: ${{ github.event.issue.number }}
+          PROGRESS_TOKEN: ${{ secrets.PROGRESS_TOKEN }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          [ -n "$PROGRESS_TOKEN" ] || exit 0
+          answer="$RUNNER_TEMP/answer.json"
+          if [ -z "$PR" ]; then
+            body=$(jq -nc --argjson issue "$ISSUE" '{issue: $issue, end: {outcome: "error", message: "heyyy could not find your change to redo. Please send your request again."}}')
+          elif [ -f "$answer" ] && [ "$(jq -r '.done' "$answer")" = "true" ] && [ "${{ job.status }}" = "success" ]; then
+            body=$(jq -nc --argjson issue "$ISSUE" --argjson pr "$PR" '{issue: $issue, ready: {pr: $pr}}')
+          elif [ -f "$answer" ] && [ "$(jq -r '.done' "$answer")" = "false" ]; then
+            body=$(jq -c --argjson issue "$ISSUE" --argjson pr "$PR" '{issue: $issue, ready: {pr: $pr, message: .reason}}' "$answer")
+          else
+            body=$(jq -nc --argjson issue "$ISSUE" --argjson pr "$PR" '{issue: $issue, ready: {pr: $pr, message: "heyyy could not finish that try."}}')
+          fi
+          curl -sS --max-time 20 -X POST https://heyyy.website/api/progress \
+            -H "authorization: Bearer $PROGRESS_TOKEN" -H "content-type: application/json" -d "$body" -o /dev/null -w 'heyyy answered %{http_code}\n' || true
