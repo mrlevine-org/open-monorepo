@@ -35,7 +35,7 @@ import { nextUpNext, saveUpNext, upNextFor, withUpNext } from "./up-next.ts";
 import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
-import { approveRequest, filedByIssue, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
+import { approveRequest, retryRequest, TRY_AGAIN, undoRetry, filedByIssue, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
 import { backToSite, busyBlock, clearFlash, filedBody, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
@@ -94,6 +94,7 @@ const PUBLISH_PATH = /^\/sites\/([a-z0-9-]+)\/publish$/;
 const UNDO_PATH = /^\/sites\/([a-z0-9-]+)\/changes\/(\d+)\/undo$/;
 const PHOTOS_API = /^\/api\/photos\/([0-9]{1,9})(?:\/([^/]+))?$/;
 const PHOTO_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/photos\/([^/]+)$/;
+const AGAIN_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/again$/;
 const LIVE_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/live$/;
 const REQUEST_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})(\.json)?$/;
 
@@ -118,6 +119,8 @@ export default {
       if (publish) return republish(request, env, publish[1]);
       const live = LIVE_PATH.exec(url.pathname);
       if (live) return makeItLive(request, env, live[1], live[2]);
+      const again = AGAIN_PATH.exec(url.pathname);
+      if (again) return tryAgain(request, env, again[1], again[2]);
       const undo = UNDO_PATH.exec(url.pathname);
       if (undo) return undoSite(request, env, undo[1], Number(undo[2]));
       switch (url.pathname) {
@@ -338,17 +341,47 @@ async function makeItLive(request: Request, env: Env, name: string, id: string):
   return back;
 }
 
+// Try again (#377, ADR 0022): the owner says what should be different about the change waiting as their preview.
+// heyyy comments their note on the request's issue; the again workflow has the agent redo the change on the same
+// pull request. It counts toward the day's cap.
+async function tryAgain(request: Request, env: Env, name: string, id: string): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (!owner) return toHome();
+  const row = await getRequest(env.DB, id);
+  if (!row || row.site_name !== name || row.owner_id !== owner.id || row.issue_number === null) return notFound();
+  const waiting = `/sites/${name}/requests/${id}`;
+  const back = new Response(null, { status: 303, headers: { location: waiting } });
+  const filer = issues.filer(env);
+  if (!filer || row.outcome !== "ready" || row.note !== null) return back;
+  const note = String((await request.formData()).get("note") ?? "").replace(/\s+/g, " ").trim();
+  const photos = async () => (await photoFiles(builder.photos(env), id).catch(() => [])).map((file) => `${waiting}/photos/${file}`);
+  const again = async (error: string) => html("Your change is ready", filedBody(row, `/sites/${name}?request=${id}`, await photos(), error), 200, { signedIn: true });
+  if (!note) return again("Say what should be different, and heyyy will try again.");
+  if (note.length > MAX_REQUEST) return again(`Keep it to ${MAX_REQUEST} characters or fewer.`);
+  if ((await requestsLeft(env.DB, owner)) === 0) return again(capReached(capFor(owner)));
+  const now = Date.now();
+  if (!(await retryRequest(env.DB, id, owner.id, now))) return back;
+  try {
+    await filer.comment(row.issue_number, `${TRY_AGAIN}\n\n${note}`);
+  } catch (error) {
+    console.error("Couldn't send a Try again", name, error instanceof GitHubError ? error.message : "unexpected error");
+    await undoRetry(env.DB, id, now);
+    return again("heyyy couldn't send that just now. Please try again in a minute.");
+  }
+  return back;
+}
+
 // The request Action's reports (#376): { issue, note } while it works, then { issue, ready: { pr } } or
 // { issue, end: { outcome, message } }. Only with the shared token; nothing else here reads a session.
 async function progress(request: Request, env: Env): Promise<Response> {
   if (!(await fromAction(request, env))) return text("Not found", 404);
-  const body = (await request.json().catch(() => null)) as { issue?: unknown; note?: unknown; ready?: { pr?: unknown }; end?: { outcome?: unknown; message?: unknown }; photos?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { issue?: unknown; note?: unknown; ready?: { pr?: unknown; message?: unknown }; end?: { outcome?: unknown; message?: unknown }; photos?: unknown } | null;
   if (!body || !Number.isInteger(body.issue)) return text("Bad report", 400);
   const issue = body.issue as number;
   if (Array.isArray(body.photos)) return placePhotos(env, issue, body.photos);
   let report: Progress;
   if (typeof body.note === "string") report = { note: body.note };
-  else if (body.ready && Number.isInteger(body.ready.pr)) report = { ready: { pr: body.ready.pr as number } };
+  else if (body.ready && Number.isInteger(body.ready.pr)) report = { ready: { pr: body.ready.pr as number, message: typeof body.ready.message === "string" ? body.ready.message : undefined } };
   else if ((body as { live?: unknown }).live === true) report = { live: true };
   else if (body.end && (body.end.outcome === "miss" || body.end.outcome === "error") && typeof body.end.message === "string") report = { end: { outcome: body.end.outcome, message: body.end.message } };
   else return text("Bad report", 400);
@@ -380,7 +413,9 @@ async function placePhotos(env: Env, issue: number, given: unknown[]): Promise<R
     if (!file || typeof path !== "string" || !placementOk(file, path)) return text("Bad report", 400);
     placements.push({ file, path });
   }
-  await savePlacements(store, row.id, placements);
+  // A try again adds to where earlier tries put photos (#377); it never forgets them.
+  const merged = [...(await placementsOf(store, row.id)), ...placements].filter((p, i, all) => all.findIndex((q) => q.file === p.file && q.path === p.path) === i);
+  await savePlacements(store, row.id, merged);
   return new Response(null, { status: 204 });
 }
 

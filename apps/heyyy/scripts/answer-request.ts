@@ -43,9 +43,11 @@ async function sentPhotos(): Promise<SentPhoto[]> {
   const headers = { authorization: `Bearer ${PROGRESS_TOKEN}` };
   const listed = await fetch(`${HEYYY}/api/photos/${Number(ISSUE)}`, { headers, signal: AbortSignal.timeout(15000) });
   if (!listed.ok) return [];
-  const { photos } = (await listed.json()) as { photos: { file: string }[] };
+  const { photos } = (await listed.json()) as { photos: { file: string; paths: string[] }[] };
   const sent: SentPhoto[] = [];
-  for (const { file } of photos) {
+  // A photo an earlier try already placed is on the site now (the workflow put it there): not the agent's to place again.
+  for (const { file, paths } of photos) {
+    if (paths.length) continue;
     const response = await fetch(`${HEYYY}/api/photos/${Number(ISSUE)}/${encodeURIComponent(file)}`, { headers, signal: AbortSignal.timeout(30000) });
     if (!response.ok) continue;
     const bytes = new Uint8Array(await response.arrayBuffer());

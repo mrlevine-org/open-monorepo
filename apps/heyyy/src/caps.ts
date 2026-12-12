@@ -19,10 +19,14 @@ export function startOfDay(now = Date.now()): number {
 }
 
 // Requests counted today: every one counts, even a miss, except one that failed because heyyy itself broke, and
-// a new site's first draft, which heyyy asked for, not the owner. A split request is one request (ADR 0012).
+// a new site's first draft, which heyyy asked for, not the owner. A split request is one request (ADR 0012). Each
+// Try again counts too (ADR 0022), on the day it's asked.
 export async function requestsToday(db: Database, ownerId: string, now = Date.now()): Promise<number> {
   const row = await db
-    .prepare("SELECT COUNT(*) AS used FROM requests WHERE owner_id = ? AND created_at >= ? AND request != ? AND (outcome IS NULL OR outcome != 'error')")
+    .prepare(
+      `SELECT (SELECT COUNT(*) FROM requests WHERE owner_id = ?1 AND created_at >= ?2 AND request != ?3 AND (outcome IS NULL OR outcome != 'error'))
+            + (SELECT COUNT(*) FROM retries WHERE owner_id = ?1 AND created_at >= ?2) AS used`,
+    )
     .bind(ownerId, startOfDay(now), FIRST_DRAFT)
     .first<{ used: number }>();
   return row?.used ?? 0;

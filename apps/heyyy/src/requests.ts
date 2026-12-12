@@ -20,6 +20,8 @@ export interface RequestRow {
   // A split request's parts (JSON array) and the one running now, from 0 (#175); NULL when not split.
   parts: string | null;
   part: number | null;
+  // When the current try began (Try again, #377); NULL for the first.
+  started_at: number | null;
   // For a request filed as an issue: the issue's number, what the agent is doing now, and the pull request whose
   // preview is waiting.
   issue_number: number | null;
@@ -67,7 +69,7 @@ const MAX_NOTE = 120;
 // What the Action reports about an issue's request (#376). Only a request still running (or, for a retry, waiting) moves.
 export type Progress =
   | { note: string }
-  | { ready: { pr: number } }
+  | { ready: { pr: number; message?: string } }
   | { live: true }
   | { end: { outcome: "miss" | "error"; message: string } };
 
@@ -78,6 +80,27 @@ export const APPROVED_NOTE = "Putting it live";
 export async function approveRequest(db: Database, id: string): Promise<boolean> {
   const updated = await db.prepare("UPDATE requests SET note = ? WHERE id = ? AND outcome = 'ready' AND note IS NULL").bind(APPROVED_NOTE, id).run();
   return updated.meta.changes === 1;
+}
+
+// What starts the comment heyyy puts on a request's issue for Try again; the again workflow looks for it.
+export const TRY_AGAIN = "Try again. The owner's note about what should be different:";
+
+// Try again (#377): a waiting change goes back to the agent, running again from reading. It counts toward today's
+// cap (see caps.ts). False if it isn't waiting, or was approved or sent back already (a double tap).
+export async function retryRequest(db: Database, id: string, ownerId: string, now = Date.now()): Promise<boolean> {
+  const updated = await db
+    .prepare("UPDATE requests SET step = 'reading', outcome = NULL, message = NULL, note = 'Sent to heyyy', started_at = ? WHERE id = ? AND outcome = 'ready' AND note IS NULL")
+    .bind(now, id)
+    .run();
+  if (updated.meta.changes !== 1) return false;
+  await db.prepare("INSERT INTO retries (request_id, owner_id, created_at) VALUES (?, ?, ?)").bind(id, ownerId, now).run();
+  return true;
+}
+
+// Puts a try that couldn't be sent back to waiting, and takes its count off today's cap.
+export async function undoRetry(db: Database, id: string, now: number): Promise<void> {
+  await db.prepare("UPDATE requests SET step = 'finished', outcome = 'ready', note = NULL, started_at = NULL WHERE id = ? AND outcome IS NULL").bind(id).run();
+  await db.prepare("DELETE FROM retries WHERE request_id = ? AND created_at = ?").bind(id, now).run();
 }
 
 // Where a request filed as an issue is, for its waiting page.
@@ -100,7 +123,9 @@ export async function reportProgress(db: Database, issue: number, progress: Prog
   if ("note" in progress) {
     await db.prepare("UPDATE requests SET note = ? WHERE id = ? AND outcome IS NULL").bind(progress.note.replace(/\s+/g, " ").trim().slice(0, MAX_NOTE), row.id).run();
   } else if ("ready" in progress) {
-    await db.prepare("UPDATE requests SET step = 'finished', outcome = 'ready', note = NULL, preview_pr = ? WHERE id = ? AND outcome IS NULL").bind(progress.ready.pr, row.id).run();
+    // A try that couldn't make the change says so, and the change that was already waiting stays (#377).
+    const said = progress.ready.message?.replace(/\s+/g, " ").trim().slice(0, 300) || null;
+    await db.prepare("UPDATE requests SET step = 'finished', outcome = 'ready', note = NULL, message = ?, preview_pr = ? WHERE id = ? AND outcome IS NULL").bind(said, progress.ready.pr, row.id).run();
   } else if ("live" in progress) {
     await db
       .prepare("UPDATE requests SET step = 'finished', outcome = 'done', message = 'Your change is live. It can take a minute to show everywhere.', note = NULL, finished_at = ? WHERE id = ?")
@@ -123,7 +148,7 @@ export async function getRequest(db: Database, id: string): Promise<RequestRow |
 // same Sandbox folder. One past STALE_MS died with its Workflow, so it no longer blocks.
 export async function runningRequest(db: Database, site: string, now = Date.now()): Promise<RequestRow | null> {
   return db
-    .prepare("SELECT * FROM requests WHERE site_name = ? AND ((outcome IS NULL AND created_at > ?) OR outcome = 'ready') ORDER BY created_at DESC LIMIT 1")
+    .prepare("SELECT * FROM requests WHERE site_name = ? AND ((outcome IS NULL AND COALESCE(started_at, created_at) > ?) OR outcome = 'ready') ORDER BY created_at DESC LIMIT 1")
     .bind(site, now - STALE_MS)
     .first<RequestRow>();
 }
@@ -161,6 +186,6 @@ export async function finishRequest(db: Database, id: string, outcome: Outcome, 
 export function result(row: RequestRow, now = Date.now()): { outcome: Exclude<Outcome, "ready">; message: string } | null {
   if (row.outcome === "ready") return null;
   if (row.outcome) return { outcome: row.outcome, message: row.message ?? "" };
-  if (now - row.created_at > STALE_MS) return { outcome: "error", message: "heyyy stopped partway through. Please try again." };
+  if (now - (row.started_at ?? row.created_at) > STALE_MS) return { outcome: "error", message: "heyyy stopped partway through. Please try again." };
   return null;
 }

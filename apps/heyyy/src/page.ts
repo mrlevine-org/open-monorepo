@@ -32,7 +32,7 @@ const STYLE = `
   ul { padding-left: 1.25rem; }
   .muted { color: var(--muted); }
   label { display: block; font-weight: 700; margin-bottom: 0.35rem; }
-  input { font: inherit; width: 100%; padding: 0.75rem 1rem; border: 2px solid var(--muted); border-radius: 0.9rem; background: var(--card); color: var(--ink); margin-bottom: 0.75rem; }
+  input, textarea { font: inherit; width: 100%; padding: 0.75rem 1rem; border: 2px solid var(--muted); border-radius: 0.9rem; background: var(--card); color: var(--ink); margin-bottom: 0.75rem; }
   .button, button { display: inline-block; font: inherit; font-weight: 700; padding: 0.75rem 1.4rem; border: 0; border-radius: 999px; background: var(--coral); color: #FFFFFF; text-decoration: none; cursor: pointer; min-height: 2.75rem; }
   .quiet { background: transparent; color: var(--coral); padding: 0.5rem 0.75rem; }
   a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; }
@@ -63,6 +63,8 @@ const STYLE = `
   .option.other input { margin: 0.4rem 0 0; }
   .tag { display: inline-block; font-size: 0.8rem; font-weight: 700; color: #FFFFFF; background: var(--coral); border-radius: 999px; padding: 0 0.55rem; margin-left: 0.25rem; vertical-align: 0.1em; }
   .quiz > button[type="submit"] { width: 100%; }
+  textarea { display: block; min-height: 5.5rem; resize: vertical; }
+  .try-again { margin: 1.5rem 0; }
   .quiz .photos { margin: 0 0 1rem; }
   .quiz .photos input { display: block; margin: 0.4rem 0 0; max-width: 100%; }
   .quiz .photos p:empty { display: none; }

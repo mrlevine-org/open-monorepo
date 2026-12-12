@@ -108,3 +108,17 @@ test("the App labels an issue with its installation token", async () => {
   assert.equal(labelCall.init.body, JSON.stringify({ labels: ["approved"] }));
   assert.equal((labelCall.init.headers as Record<string, string>).Authorization, "Bearer ghs_x");
 });
+
+test("the App comments on an issue with its installation token", async () => {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fetch = (async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    if (url.endsWith("/access_tokens")) return Response.json({ token: "ghs_x", expires_at: new Date(Date.now() + 3600_000).toISOString() });
+    return Response.json({ id: 1 });
+  }) as typeof globalThis.fetch;
+  await createIssueFiler({ ...base, fetch }).comment(500, "Make the heading bigger");
+  const call = calls.at(-1)!;
+  assert.equal(call.url, "https://api.github.com/repos/mrlevine-org/monorepo/issues/500/comments");
+  assert.equal(call.init.body, JSON.stringify({ body: "Make the heading bigger" }));
+  assert.equal((call.init.headers as Record<string, string>).Authorization, "Bearer ghs_x");
+});

@@ -1086,9 +1086,11 @@ test("the waiting page says which part is running", async () => {
 
 // A fake GitHub App: it files issues numbered from 500, or refuses; `labeled` keeps the labels it was asked to add.
 const labeled: string[] = [];
-function fakeIssues(refuse = false, refuseLabel = false) {
+const commented: string[] = [];
+function fakeIssues(refuse = false, refuseLabel = false, refuseComment = false) {
   const filed: NewIssue[] = [];
   labeled.length = 0;
+  commented.length = 0;
   const filer: IssueFiler = {
     async file(issue) {
       if (refuse) throw new GitHubError("GitHub issue failed: 403 Resource not accessible", false);
@@ -1098,6 +1100,10 @@ function fakeIssues(refuse = false, refuseLabel = false) {
     async label(issue, name) {
       if (refuseLabel) throw new GitHubError("GitHub label failed: 502", true);
       labeled.push(`#${issue} ${name}`);
+    },
+    async comment(issue, body) {
+      if (refuseComment) throw new GitHubError("GitHub comment failed: 502", true);
+      commented.push(`#${issue} ${body}`);
     },
   };
   issues.filer = () => filer;
@@ -1265,6 +1271,12 @@ test("the Action gets a waiting request's photos by its issue, and tells heyyy w
   const placed = [{ photo: 1, path: "content/kindergarten/recess/images/recess/10.jpg" }, { photo: 2, path: "content/kindergarten/recess/images/recess/11.jpeg" }];
   assert.equal((await report(owner.env, { issue: 500, photos: placed })).status, 204);
   assert.deepEqual(await (await api("500")).json(), { photos: [{ file: "1.jpg", paths: [placed[0].path] }, { file: "2.jpg", paths: [placed[1].path] }] });
+  // A try again adds its placements to these, and never forgets them.
+  await report(owner.env, { issue: 500, ready: { pr: 501 } });
+  await owner.post(`/sites/potato/requests/${id}/again`, { note: "Move the second one up" }, owner.cookie);
+  const moved = "content/kindergarten/recess/images/recess/12.jpeg";
+  assert.equal((await report(owner.env, { issue: 500, photos: [{ photo: 2, path: moved }, { photo: 1, path: placed[0].path }] })).status, 204);
+  assert.deepEqual(await (await api("500")).json(), { photos: [{ file: "1.jpg", paths: [placed[0].path] }, { file: "2.jpg", paths: [placed[1].path, moved] }] });
   // While the owner decides, the preview and Make it live can still get them; once it's done, nobody can.
   await report(owner.env, { issue: 500, ready: { pr: 501 } });
   assert.equal((await api("500/2.jpg")).status, 200);
@@ -1305,6 +1317,89 @@ test("when GitHub won't take a request, its photos are thrown away", async () =>
   const page = await (await owner.follow(await askWithPhotos(owner, "Add these to recess", 3))).text();
   assert.match(page, /heyyy couldn(&#39;|')t send that/);
   assert.equal(kept.size, 0);
+});
+
+test("Try again sends the owner's note to the agent on the same issue, and the request runs again (#377)", async () => {
+  fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const waiting = await readyRequest(owner);
+  const page = await (await owner.get(waiting)).text();
+  assert.match(page, /<form method="post" action="\/sites\/potato\/requests\/[0-9a-f-]{36}\/again" class="try-again">\n<label for="again-note">Not quite right\? What should be different\?<\/label>\n<textarea id="again-note" name="note"[^>]* required><\/textarea>/);
+  // Count the cap's uses from the database: with the preview waiting, the site page shows no quiz.
+  const used = async () => ((await owner.env.DB.prepare("SELECT (SELECT COUNT(*) FROM requests) + (SELECT COUNT(*) FROM retries) AS n").bind().first<{ n: number }>())!.n);
+  assert.equal(await used(), 1);
+  const tap = await owner.post(`${waiting}/again`, { note: "  Make the\n heading bigger  " }, owner.cookie);
+  assert.equal(tap.headers.get("location"), waiting);
+  assert.deepEqual(commented, ["#500 Try again. The owner's note about what should be different:\n\nMake the heading bigger"]);
+  assert.equal(await used(), 2, "a try counts toward the cap");
+  // It's working again, from the start, and the form is gone until it's ready.
+  const working = await (await owner.get(waiting)).text();
+  assert.match(working, /<h1>Working on it<\/h1>/);
+  assert.doesNotMatch(working, /action="[^"]*\/again"/);
+  assert.equal(((await (await owner.get(`${waiting}.json`)).json()) as { state: string }).state, "working");
+  // A second tap doesn't send it twice.
+  await owner.post(`${waiting}/again`, { note: "Again" }, owner.cookie);
+  assert.equal(commented.length, 1);
+  // And it comes back ready with a new preview.
+  assert.equal((await report(owner.env, { issue: 500, ready: { pr: 501 } })).status, 204);
+  assert.match(await (await owner.get(waiting)).text(), /<h1>Your change is ready<\/h1>/);
+});
+
+test("a try that couldn't make the change says so, and the change that was waiting stays", async () => {
+  fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const waiting = await readyRequest(owner);
+  await owner.post(`${waiting}/again`, { note: "Make it purple" }, owner.cookie);
+  assert.equal((await report(owner.env, { issue: 500, ready: { pr: 501, message: "I can't make the whole page purple without hiding the words." } })).status, 204);
+  const page = await (await owner.get(waiting)).text();
+  assert.match(page, /<p role="status" class="notice">I can&#39;t make the whole page purple without hiding the words\. Your change from before is still waiting\.<\/p>/);
+  assert.match(page, /Make it live<\/button>/);
+  // Asking again clears the notice.
+  await owner.post(`${waiting}/again`, { note: "Make the title purple" }, owner.cookie);
+  await report(owner.env, { issue: 500, ready: { pr: 501 } });
+  assert.doesNotMatch(await (await owner.get(waiting)).text(), /class="notice"/);
+});
+
+test("Try again needs a note, counts toward the cap, and can be sent again if GitHub refuses", async () => {
+  fakeIssues(false, false, true);
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const waiting = await readyRequest(owner);
+  const empty = await owner.post(`${waiting}/again`, { note: "   " }, owner.cookie);
+  assert.match(await empty.text(), /Say what should be different/);
+  const long = await owner.post(`${waiting}/again`, { note: "x".repeat(1001) }, owner.cookie);
+  assert.match(await long.text(), /Keep it to 1000 characters or fewer\./);
+  // GitHub refuses: the owner is told, the change is still waiting, and the try wasn't counted.
+  const refused = await owner.post(`${waiting}/again`, { note: "Bigger" }, owner.cookie);
+  assert.match(await refused.text(), /heyyy couldn(&#39;|')t send that just now/);
+  assert.equal(((await owner.env.DB.prepare("SELECT COUNT(*) AS n FROM retries").bind().first<{ n: number }>())!.n), 0);
+  assert.equal(((await (await owner.get(`${waiting}.json`)).json()) as { state: string }).state, "ready");
+  // At the cap, a try is turned down; one request used so far today.
+  fakeIssues();
+  for (let i = 0; i < 4; i++) await owner.env.DB.prepare("INSERT INTO retries (request_id, owner_id, created_at) SELECT 'x', id, ? FROM owners").bind(Date.now()).run();
+  const capped = await owner.post(`${waiting}/again`, { note: "Bigger" }, owner.cookie);
+  assert.match(await capped.text(), /You(&#39;|')ve used all 5 of today(&#39;|')s requests/);
+  assert.deepEqual(commented, []);
+});
+
+test("only the owner can send a change back, and only while it waits", async () => {
+  fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  owner.env.PROGRESS_TOKEN = "secret";
+  const waiting = (await owner.ask("potato", "Add PBS Kids")).headers.get("location")!;
+  // Still working: nothing to send back.
+  await owner.post(`${waiting}/again`, { note: "Bigger" }, owner.cookie);
+  assert.deepEqual(commented, []);
+  await report(owner.env, { issue: 500, ready: { pr: 501 } });
+  assert.equal((await owner.post(`${waiting}/again`, { note: "Bigger" })).headers.get("location"), "/", "signed out");
+  assert.deepEqual(commented, []);
+  // Approved: it's going live, so it can't be sent back.
+  await owner.post(`${waiting}/live`, {}, owner.cookie);
+  await owner.post(`${waiting}/again`, { note: "Bigger" }, owner.cookie);
+  assert.deepEqual(commented, []);
 });
 
 test("if GitHub won't take the approval, the owner can tap Make it live again", async () => {

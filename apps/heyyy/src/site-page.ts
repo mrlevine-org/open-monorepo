@@ -209,7 +209,7 @@ ${after}
 // The waiting page of a request filed as an issue (#376, ADR 0022): what the agent is doing now, in its own words;
 // then the owner's preview with Make it live (#374); then "Putting it live" until it is. Nothing is kept of the
 // agent's work: the note is replaced each time. Try again and Get help come with their own slices.
-export function filedBody(row: RequestRow, next: string, photos: string[] = []): string {
+export function filedBody(row: RequestRow, next: string, photos: string[] = [], error = ""): string {
   const state = filedState(row);
   const site = escape(row.site_name);
   const issue = row.issue_number === null ? "" : ` <a href="${ISSUES_URL}/${row.issue_number}" target="_blank" rel="noopener">Request #${row.issue_number}<span class="visually-hidden"> (opens in a new tab)</span></a>`;
@@ -221,11 +221,22 @@ export function filedBody(row: RequestRow, next: string, photos: string[] = []):
   const back = `<p><a href="${escape(next)}">Back to your site</a></p>`;
   const seeIt = `<a href="https://${site}.heyyy.website/" target="_blank" rel="noopener">See it<span class="visually-hidden"> (opens in a new tab)</span></a>`;
   if (state === "ready") {
+    // A try that couldn't make the change says why; the change that was already waiting is still here (#377).
+    const notice = error
+      ? `<p role="alert" class="notice"><strong>That didn't work.</strong> ${escape(error)}</p>\n`
+      : row.message
+        ? `<p role="status" class="notice">${escape(row.message)} Your change from before is still waiting.</p>\n`
+        : "";
     return `<h1>Your change is ready</h1>
-${asked}
+${notice}${asked}
 <p><a class="button" href="https://${site}.heyyy.website/" target="_blank" rel="noopener">See it<span class="visually-hidden"> (opens in a new tab)</span></a></p>
 <p>This is a preview: nobody else sees it until you make it live.</p>
 <form method="post" action="/sites/${site}/requests/${escape(row.id)}/live"><button type="submit">Make it live</button></form>
+<form method="post" action="/sites/${site}/requests/${escape(row.id)}/again" class="try-again">
+<label for="again-note">Not quite right? What should be different?</label>
+<textarea id="again-note" name="note" maxlength="${MAX_REQUEST}" required></textarea>
+<button type="submit" class="quiet">Try again</button>
+</form>
 ${back}`;
   }
   const heading = state === "approved" ? "Putting it live" : "Working on it";

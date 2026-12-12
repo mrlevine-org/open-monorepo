@@ -30,6 +30,8 @@ export interface IssueFiler {
   file(issue: NewIssue): Promise<FiledIssue>;
   // Adds one label to an issue: `approved` asks the live workflow to merge its request's change (#374, ADR 0022).
   label(issue: number, name: string): Promise<void>;
+  // Adds a comment to an issue: Try again's note for the agent to redo the change with (#377, ADR 0022).
+  comment(issue: number, body: string): Promise<void>;
 }
 
 /** `retryable` is true when trying again later might work: a network error, a 403 rate limit, a 429 or a 5xx. */
@@ -80,6 +82,13 @@ export function createIssueFiler(config: GitHubAppConfig): IssueFiler {
         method: "POST",
         headers: { ...HEADERS, Authorization: `Bearer ${await installationToken()}`, "Content-Type": "application/json" },
         body: JSON.stringify({ labels: [name] }),
+      });
+    },
+    async comment(issue, body) {
+      await github("comment", doFetch, `${API}/repos/${config.repo}/issues/${issue}/comments`, {
+        method: "POST",
+        headers: { ...HEADERS, Authorization: `Bearer ${await installationToken()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ body }),
       });
     },
   };
