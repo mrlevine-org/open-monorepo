@@ -1,6 +1,6 @@
 # heyyy
 
-heyyy.website: Mr. Levine builds people's sites. Owners he adds sign in with a code from their email and send plain-English requests. Each becomes a public issue that Claude Code handles, and its pull request goes live by itself ([ADR 0020](docs/adr/0020-requests-become-github-issues.md)). The code below still describes the old Sandbox flow until that lands. The monorepo's root `CLAUDE.md` rules apply; this file only adds heyyy's.
+heyyy.website: Mr. Levine builds people's sites. Owners he adds sign in with a code from their email and send plain-English requests. Each becomes a public issue that heyyy's own Workers AI agent answers in a GitHub Action, and the owner approves a preview before it goes live ([ADR 0022](docs/adr/0022-workers-ai-agent-with-previews.md)). The code below still describes the old Sandbox flow until that lands. The monorepo's root `CLAUDE.md` rules apply; this file only adds heyyy's.
 
 ## How it works
 

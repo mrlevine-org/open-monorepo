@@ -1,5 +1,7 @@
 # 0020. Requests become public GitHub issues that Claude Code handles, and Mr. Levine gets a text
 
+The Claude Code parts replaced by [0022](0022-workers-ai-agent-with-previews.md) on 2026-12-11.
+
 Date: 2026-12-09. Decided by Mr. Levine.
 
 Replaces [0002](0002-sites-in-cloudflare-artifacts.md) (sign-in by code stays, per [0017](0017-sign-in-with-a-code.md)), the Sandbox build in [0005](0005-hosting-one-worker-and-r2.md), [0007](0007-students-on-heyyy.md), the model and caps in [0008](0008-ai-model-caps-and-budget.md), [0009](0009-deepseek-v4-1-flash.md), [0010](0010-owner-experience.md), the quiz in [0011](0011-site-brief.md), [0012](0012-one-thing-per-change.md), [0014](0014-click-quiz-everywhere.md) and [0016](0016-quiz-before-name.md). The monorepo side is root [ADR 0013](../../../../docs/adr/0013-heyyy-sites-in-the-monorepo.md).

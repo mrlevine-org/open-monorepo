@@ -23,5 +23,6 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0017](0017-sign-in-with-a-code.md) | Owners sign in with a code from their email, not a link (replaces part of 0002) | 2026-12-03 |
 | [0018](0018-fork-holds-only-upstreamable-changes.md) | The theme fork holds only changes PaperMod could take; heyyy's parts and look are a separate module (adds to 0006; replaced by 0021) | 2026-12-04 |
 | [0019](0019-forms-email-the-owner.md) | Site forms post to heyyy, which emails every field to the owner; no copies kept, no student forms for the MVP | 2026-12-04 |
-| [0020](0020-requests-become-github-issues.md) | Requests become public GitHub issues that Claude Code handles, and Mr. Levine gets a text (replaces 0002, 0007, 0009, 0010, 0012, 0014, 0016 and parts of 0005, 0008, 0011) | 2026-12-09 |
+| [0020](0020-requests-become-github-issues.md) | Requests become public GitHub issues that Claude Code handles, and Mr. Levine gets a text (replaces 0002, 0007, 0009, 0010, 0012, 0014, 0016 and parts of 0005, 0008, 0011; Claude Code parts replaced by 0022) | 2026-12-09 |
 | [0021](0021-one-theme-in-the-monorepo.md) | heyyy's theme is one folder in the monorepo, with everything in it; PaperMod updates adopted by hand (replaces 0018 and the theme parts of 0006) | 2026-12-09 |
+| [0022](0022-workers-ai-agent-with-previews.md) | heyyy's own Workers AI agent answers requests, and owners approve a preview (replaces the Claude Code parts of 0020) | 2026-12-11 |
