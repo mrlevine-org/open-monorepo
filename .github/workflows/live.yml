@@ -1,7 +1,8 @@
 # Puts a request's waiting change live when its owner taps Make it live (heyyy ADR 0022, #374). heyyy labels the
 # request issue `approved`; this workflow squash-merges the agent's pull request, and deploy.yml publishes the site.
 # Photos the owner sent wait in heyyy until now (ADR 0023): they're committed to the request's branch first, the
-# check runs on that commit, and only then does it merge. Then heyyy hears it's live (or why not), for the owner's
+# check runs on that commit (the first one is red while the pages point at photos git doesn't have yet), and only
+# then does it merge. Then heyyy hears it's live (or why not), for the owner's
 # waiting page, and lets the photos go.
 #
 # Secrets: REQUESTS_APP_ID and REQUESTS_APP_KEY, the App that opened the pull request; it merges too, so the push to
@@ -62,11 +63,6 @@ jobs:
           fi
           echo "number=$number" >> "$GITHUB_OUTPUT"
           echo "sha=$(echo "$prs" | jq -r '.[0].head.sha')" >> "$GITHUB_OUTPUT"
-      - name: Checks
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ steps.pr.outputs.number }}
-        run: gh pr checks "$PR" --repo "$GITHUB_REPOSITORY" --required --watch --interval 10
       - uses: actions/create-github-app-token@v2
         id: app
         with:
@@ -117,9 +113,10 @@ jobs:
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth"             push --quiet origin "HEAD:refs/heads/request/$ISSUE"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      # The check on the commit with the photos in it (a new commit's check takes a moment to appear).
-      - name: Checks with the photos
-        if: steps.photos.outputs.sha != steps.pr.outputs.sha
+      # The check on the commit to merge, the one with the photos in. Waiting for the pull request's first check would
+      # fail: until now its pages point at photos that aren't in git, and the site's tests say so. A new commit's check
+      # takes a moment to appear.
+      - name: Checks
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.photos.outputs.sha }}
@@ -128,7 +125,7 @@ jobs:
             state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs" --jq '[.check_runs[] | select(.name == "check")] | if length == 0 then "none" elif any(.[]; .status != "completed") then "running" elif all(.[]; .conclusion == "success") then "pass" else "fail" end')
             case "$state" in
               pass) exit 0 ;;
-              fail) echo "::error::The check failed with the photos in."; exit 1 ;;
+              fail) echo "::error::The check failed."; exit 1 ;;
             esac
             sleep 10
           done
