@@ -1,6 +1,6 @@
 // Serves built sites at <name>.heyyy.website from R2 (#77, ADR 0005). Each visit reads `<name>/live.json`
 // to find the live version, then that version's file. Hugo's pretty URLs map /about/ to about/index.html.
-import { liveKey, parseLive, versionKey } from "./publish.ts";
+import { liveKey, parseLive, previewKey, versionKey } from "./publish.ts";
 
 // Reading built files. The real one is `r2Store`; tests use a fake.
 export interface SiteFiles {
@@ -32,11 +32,27 @@ export function isReserved(name: string): boolean {
   return RESERVED.has(name);
 }
 
-export async function serveSite(files: SiteFiles, name: string, request: Request): Promise<Response> {
+// A site's own domain serves its live version. Its <name>.heyyy.website address serves the change waiting for its
+// owner when there is one (ADR 0022), kept out of search engines and never cached, or the live version.
+export function isPreviewHost(hostname: string): boolean {
+  return !OWN_DOMAINS.has(hostname);
+}
+
+export async function serveSite(files: SiteFiles, name: string, request: Request, previewHost = false): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   }
-  const live = parseLive(await files.getText(liveKey(name)));
+  const preview = previewHost ? parseLive(await files.getText(previewKey(name))) : null;
+  const response = await serveVersion(files, name, preview ?? parseLive(await files.getText(liveKey(name))), request);
+  if (!preview) return response;
+  const headers = new Headers(response.headers);
+  headers.set("x-robots-tag", "noindex, nofollow");
+  headers.set("cache-control", "no-store");
+  headers.delete("etag");
+  return new Response(response.body, { status: response.status, headers });
+}
+
+async function serveVersion(files: SiteFiles, name: string, live: { version: string } | null, request: Request): Promise<Response> {
   if (!live) return noSite();
 
   const url = new URL(request.url);

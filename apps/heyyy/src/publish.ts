@@ -29,11 +29,17 @@ export function liveKey(name: string): string {
   return `${name}/live.json`;
 }
 
+// A change waiting for its owner's approval (ADR 0022) is published the same way, with its own pointer. The site's
+// own address shows it while it waits; its own domain never does.
+export function previewKey(name: string): string {
+  return `${name}/preview.json`;
+}
+
 export function versionKey(name: string, version: string, path: string): string {
   return `${name}/${version}/${path}`;
 }
 
-export async function publishSite(store: SiteStore, box: Pick<BuildBox, "read">, name: string, commit: string, files: BuiltFile[], now = new Date()): Promise<Published> {
+export async function publishSite(store: SiteStore, box: Pick<BuildBox, "read">, name: string, commit: string, files: BuiltFile[], now = new Date(), pointer = liveKey(name)): Promise<Published> {
   const version = `${now.getTime()}-${commit.slice(0, 7)}`;
 
   await eachLimited(files, PARALLEL_UPLOADS, async (file) => {
@@ -41,15 +47,23 @@ export async function publishSite(store: SiteStore, box: Pick<BuildBox, "read">,
     await store.put(versionKey(name, version, file.path), body, size, contentType(file.path));
   });
 
-  const previous = parseLive(await store.getText(liveKey(name)));
+  const previous = parseLive(await store.getText(pointer));
   const live: Live = { version, commit, publishedAt: now.toISOString(), files: files.length };
   const json = JSON.stringify(live);
-  await store.put(liveKey(name), json, new TextEncoder().encode(json).length, "application/json");
+  await store.put(pointer, json, new TextEncoder().encode(json).length, "application/json");
 
   if (previous && previous.version !== version) {
     await store.delete(await store.list(`${name}/${previous.version}/`));
   }
   return { version, files: files.length };
+}
+
+// Takes a site's preview away: the pointer first, so visitors see the live site at once, then its files.
+export async function clearPreview(store: SiteStore, name: string): Promise<void> {
+  const preview = parseLive(await store.getText(previewKey(name)));
+  if (!preview) return;
+  await store.delete([previewKey(name)]);
+  await store.delete(await store.list(`${name}/${preview.version}/`));
 }
 
 export function parseLive(text: string | null): Live | null {

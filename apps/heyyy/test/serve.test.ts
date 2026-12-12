@@ -100,3 +100,23 @@ test("www.heyyy.website goes to heyyy itself", async () => {
   assert.equal(response.status, 301);
   assert.equal(response.headers.get("location"), "https://heyyy.website/pricing");
 });
+
+test("a site's heyyy address shows its waiting change; its own domain keeps showing the live site", async () => {
+  const { store } = memoryStore();
+  builder.files = () => store;
+  await store.put("potato/live.json", JSON.stringify({ version: "v1", commit: "a", publishedAt: "", files: 1 }), 0, "application/json");
+  await store.put("potato/v1/index.html", "<h1>Live</h1>", 13, "text/html; charset=utf-8");
+  await store.put("potato/preview.json", JSON.stringify({ version: "p1", commit: "b", publishedAt: "", files: 1 }), 0, "application/json");
+  await store.put("potato/p1/index.html", "<h1>Waiting</h1>", 16, "text/html; charset=utf-8");
+  const env = testEnv();
+  const at = (host: string) => worker.fetch(new Request(`https://${host}/`), env);
+  const preview = await at("potato.heyyy.website");
+  assert.equal(await preview.text(), "<h1>Waiting</h1>");
+  assert.equal(preview.headers.get("x-robots-tag"), "noindex, nofollow");
+  assert.equal(preview.headers.get("cache-control"), "no-store");
+  // With nothing waiting, the same address shows the live site, as before.
+  await store.delete(["potato/preview.json"]);
+  const plain = await at("potato.heyyy.website");
+  assert.equal(await plain.text(), "<h1>Live</h1>");
+  assert.equal(plain.headers.get("x-robots-tag"), null);
+});

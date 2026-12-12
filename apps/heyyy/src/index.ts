@@ -40,7 +40,7 @@ import { backToSite, busyBlock, clearFlash, readFlash, REPO, sitePage, sitePicke
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
 import { isThemePath, themeResponse } from "./theme.ts";
-import { isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
+import { isPreviewHost, isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
 
 // The build container and the store for built sites. worker.ts plugs in the real Sandbox; tests plug in fakes.
@@ -103,7 +103,7 @@ export default {
     if (site && isReserved(site)) return Response.redirect(`https://heyyy.website${url.pathname}${url.search}`, 301);
     // A form on a site posts to its own address (#105, ADR 0019).
     if (site && request.method === "POST" && url.pathname === FORM_PATH) return submitForm(env.DB, env.EMAIL, request, site);
-    if (site) return serveSite(builder.files(env), site, request);
+    if (site) return serveSite(builder.files(env), site, request, isPreviewHost(url.hostname));
     if (request.method === "POST") {
       const change = CHANGE_PATH.exec(url.pathname);
       if (change) return changeSite(request, env, change[1]);
