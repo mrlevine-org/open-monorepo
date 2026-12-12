@@ -255,7 +255,15 @@ function photoList(photos: SentPhoto[]): string {
 
 export function cleanSummary(given: unknown, message: string): string {
   const tidy = (value: unknown) =>
-    typeof value === "string" ? value.replace(/\s+/g, " ").trim().replace(/[.!]+$/, "").replace(/^[a-z]+(\([a-z0-9-]+\))?: /i, "") : "";
+    typeof value === "string"
+      ? value
+          .replace(/\s+/g, " ")
+          .trim()
+          .replace(/[.!]+$/, "")
+          .replace(/^[a-z]+(\([a-z0-9-]+\))?: /i, "")
+          // A name with "and" in it ("Show and Tell") stays whole: the commit check bans the word, so it becomes "+".
+          .replace(/(?<=\b[A-Z][\w']*) and (?=[A-Z])/g, " + ")
+      : "";
   const fits = (value: string) => value.length > 0 && value.length <= MAX_SUMMARY && !/\band\b|&/i.test(value);
   // The words before the first "and", cut at a space to fit.
   const shorten = (value: string) => {

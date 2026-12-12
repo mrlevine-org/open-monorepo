@@ -150,6 +150,9 @@ test("done with nothing changed is not a change", async () => {
 test("a commit summary fits the repo's rule: lowercase, 50 characters, no period, no and", () => {
   assert.equal(cleanSummary("feat(mrslevine): Add PBS Kids.", "x"), "add PBS Kids");
   assert.equal(cleanSummary("add pbs kids and remove bedtime math", "x"), "add pbs kids");
+  // A name with "and" in it stays whole; two changes are still cut at "and".
+  assert.equal(cleanSummary("Add Show and Tell page", "x"), "add Show + Tell page");
+  assert.equal(cleanSummary("add a Show and Tell page and remove snack time", "x"), "add a Show + Tell page");
   assert.equal(cleanSummary("", "I added a short post called Why I Love Read-Alouds to My Thoughts."), "i added a short post called Why I Love Read-Alouds");
   assert.ok(cleanSummary("a".repeat(80), "b".repeat(80)).length <= 50);
 });
