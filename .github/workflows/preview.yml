@@ -1,0 +1,85 @@
+# Builds a request's change as its site's preview (heyyy ADR 0022, #454): <name>.heyyy.website shows it while the owner
+# decides. It takes the preview away when the pull request is closed without merging; a merge takes it away when the
+# change goes live (deploy.yml publishing the site).
+#
+# Only pull requests heyyy-requests opened on a request/<issue> branch run, and only when every file they change is in
+# one sites/<name>/ folder. The scripts and theme come from main, never from the pull request, and the R2 keys are
+# in reach of one step that runs only those.
+name: preview
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.event.pull_request.user.login == 'heyyy-requests[bot]' && startsWith(github.event.pull_request.head.ref, 'request/') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: main
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: github.event.action != 'closed'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Site
+        id: site
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          ACTION: ${{ github.event.action }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$ACTION" = "closed" ]; then
+            # Closed: the site comes from the branch's changed files, read from the API.
+            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.pull_request.number }}/files" --paginate --jq '.[].filename')
+          else
+            files=$(git -C pr diff --name-only --no-renames "$BASE...$HEAD")
+          fi
+          sites=$(echo "$files" | grep -v '^sites/[a-z0-9-]*/' || true)
+          if [ -n "$sites" ] || [ -z "$files" ]; then
+            echo "::error::Not a site change: every file must be inside one sites/<name>/ folder."
+            exit 1
+          fi
+          names=$(echo "$files" | cut -d/ -f2 | sort -u)
+          if [ "$(echo "$names" | wc -l)" != 1 ]; then
+            echo "::error::A change must be to one site."
+            exit 1
+          fi
+          echo "name=$names" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: ./main/.github/actions/install-hugo
+        if: github.event.action != 'closed'
+      - name: Build
+        if: github.event.action != 'closed'
+        env:
+          SITE: ${{ steps.site.outputs.name }}
+        run: hugo --minify --gc --source "pr/sites/$SITE" --destination "$RUNNER_TEMP/built"
+      - name: Install
+        run: npm ci --ignore-scripts
+        working-directory: main
+      - name: Show the change
+        if: github.event.action != 'closed'
+        env:
+          SITE: ${{ steps.site.outputs.name }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node main/apps/heyyy/scripts/publish-folder.ts "$SITE" "$RUNNER_TEMP/built" "$SHA" preview
+      - name: Take the preview away
+        if: github.event.action == 'closed' && github.event.pull_request.merged == false
+        env:
+          SITE: ${{ steps.site.outputs.name }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node main/apps/heyyy/scripts/publish-folder.ts "$SITE" clear-preview
