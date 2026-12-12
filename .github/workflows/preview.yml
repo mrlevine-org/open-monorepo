@@ -59,6 +59,18 @@ jobs:
           node-version: 24
       - uses: ./main/.github/actions/install-hugo
         if: github.event.action != 'closed'
+      # The photos the owner sent wait in heyyy, not in git, until the change is live (heyyy ADR 0023): put them where
+      # the agent placed them, for this build only.
+      - name: Waiting photos
+        if: github.event.action != 'closed'
+        env:
+          SITE: ${{ steps.site.outputs.name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PROGRESS_TOKEN: ${{ secrets.PROGRESS_TOKEN }}
+        run: |
+          issue="${HEAD_REF#request/}"
+          if ! [[ "$issue" =~ ^[0-9]+$ ]] || [ -z "$PROGRESS_TOKEN" ]; then exit 0; fi
+          node main/apps/heyyy/scripts/fetch-photos.ts "$issue" "pr/sites/$SITE"
       - name: Build
         if: github.event.action != 'closed'
         env:

@@ -119,6 +119,11 @@ jobs:
           rsync -a --delete "sites/$SITE/" "pristine/sites/$SITE/"
           cd pristine
           git add --all "sites/$SITE"
+          # Photos the owner sent wait outside git until they make the change live (heyyy ADR 0023): the preview and
+          # live.yml get them from heyyy. answer.json lists where the agent put each one.
+          jq -r '.photos[]?.path' "$RUNNER_TEMP/answer.json" | while IFS= read -r path; do
+            git reset --quiet -- "sites/$SITE/$path"
+          done
           # A token copied into a public site would leak it.
           if git diff --cached | grep -qE 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|sk-ant-'; then
             echo "::error::Refused: the change contains something that looks like a token."
