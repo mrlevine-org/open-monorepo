@@ -3,9 +3,9 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
-before(() => execSync("hugo --minify --gc", { stdio: "inherit" }));
+before(() => execSync("hugo --minify --gc --cleanDestinationDir", { stdio: "inherit" }));
 
 const page = (path) => readFileSync(`public/${path}`, "utf8");
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
@@ -37,6 +37,17 @@ test("every photo on a page says what it shows (ADR 0023)", () => {
   for (const path of pages()) {
     for (const img of page(path).match(/<img[^>]*src=[^ >]*\/[^ >\/]+\/images\/[^>]*>/gi) ?? []) {
       assert.doesNotMatch(img, /\salt(?:=""|=''|\s|>)/, `${path}: a photo has no alt text: ${img.slice(0, 80)}`);
+    }
+  }
+});
+
+test("every photo a page shows is there, so removing or swapping one can't leave a broken picture (ADR 0023)", () => {
+  for (const path of pages()) {
+    for (const src of [...page(path).matchAll(/<img[^>]*?\ssrc=("[^"]*"|[^\s>]*)/g)].map((m) => m[1].replace(/^"|"$/g, ""))) {
+      if (/^([a-z]+:|\/\/|data:)/i.test(src)) continue;
+      // A photo Hugo couldn't find keeps its page-relative address, so that's checked too.
+      const file = src.startsWith("/") ? `public${src}` : join("public", dirname(path), src);
+      assert.ok(existsSync(decodeURIComponent(file.split(/[?#]/)[0])), `${path}: the photo ${src} isn't there`);
     }
   }
 });
