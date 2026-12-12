@@ -79,9 +79,19 @@ export interface AgentOptions {
   request: string;
   // The site's notes (its CLAUDE.md), which hold its rules.
   brief?: string;
+  // Hears what the agent is doing, in words for the owner ("Reading your Favorite Websites page"). Never throws into the loop.
+  onNote?: (note: string) => void | Promise<void>;
 }
 
-export async function answerRequest({ files, brain, check, request, brief }: AgentOptions): Promise<AgentResult> {
+export async function answerRequest({ files, brain, check, request, brief, onNote }: AgentOptions): Promise<AgentResult> {
+  const say = async (note: string) => {
+    try {
+      await onNote?.(note);
+    } catch {
+      // A note that couldn't be sent doesn't stop the change.
+    }
+  };
+  await say("Reading your site");
   const changed = new Set<string>();
   // Files the agent only saw the start of: writing one whole would lose its end.
   const cutOff = new Set<string>();
@@ -115,14 +125,18 @@ export async function answerRequest({ files, brain, check, request, brief }: Age
       if (call.function.name === "cannot_do") return { kind: "cannot_do", reason: text(args.reason, 300) || "heyyy can't make that change." };
       if (call.function.name === "done") {
         if (changed.size === 0) return { kind: "cannot_do", reason: text(args.message, 300) || "heyyy didn't find anything to change." };
+        await say("Checking that your site works and everyone can read it");
         const verdict = await check();
         if (verdict.ok) return finished(args, changed);
         checks++;
         if (checks >= MAX_CHECKS) return { kind: "error", reason: "heyyy couldn't make that change pass the site's checks." };
+        await say("Fixing something the checks found");
         messages.push({ role: "tool", tool_call_id: call.id, content: `Not done yet: the site's checks failed. Fix this, then call done again.\n${verdict.feedback}` });
         skip(messages, reply.tool_calls.slice(index + 1));
         break;
       }
+      const note = noteFor(call.function.name, args);
+      if (note) await say(note);
       messages.push({ role: "tool", tool_call_id: call.id, content: await runTool(files, call.function.name, args, changed, cutOff) });
     }
 
@@ -131,6 +145,38 @@ export async function answerRequest({ files, brain, check, request, brief }: Age
     if (left > 0 && left <= WARN_AT) messages.push({ role: "user", content: `${left} ${left === 1 ? "turn" : "turns"} left. Finish the change and call done, or call cannot_do.` });
   }
   return { kind: "error", reason: "heyyy ran out of time on this request. Try asking for a smaller change." };
+}
+
+// What a page is called to its owner: "content/favorite-websites.md" is "Favorite Websites", and a folder's index.md
+// is named for its folder. The owner never sees paths.
+export function pageName(path: string): string {
+  if (/^(hugo\.(toml|yaml)|data\/|i18n\/)/.test(path)) return "your site's settings";
+  if (path.startsWith("layouts/")) return "how your pages are laid out";
+  if (path.startsWith("assets/") || path.startsWith("static/")) return /\.(css|js)$/.test(path) ? "your site's look" : "a file for your site";
+  const parts = path.replace(/\.[a-z]+$/i, "").split("/").filter((part) => part !== "_index" && part !== "index" && part !== "content");
+  const last = parts.at(-1);
+  if (!last) return "your home page";
+  const words = last.replace(/[-_]+/g, " ").trim();
+  return `your ${words.replace(/\b[a-z]/g, (c) => c.toUpperCase())} page`;
+}
+
+// A note for the owner about one tool call, or null when it isn't worth saying (looking around).
+export function noteFor(tool: string, args: Record<string, unknown>): string | null {
+  const path = (value: unknown) => (typeof value === "string" ? pageName(value.replace(/^\.?\/+/, "")) : "your site");
+  switch (tool) {
+    case "read_file":
+      return `Reading ${path(args.path)}`;
+    case "edit_file":
+      return `Changing ${path(args.path)}`;
+    case "write_file":
+      return `Writing ${path(args.path)}`;
+    case "delete_file":
+      return `Removing ${path(args.path)}`;
+    case "rename_file":
+      return `Moving ${path(args.from)}`;
+    default:
+      return null;
+  }
 }
 
 // The done call's answer. The summary is cleaned so the commit check accepts it; a bad one falls back to the message.

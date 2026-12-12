@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { answerRequest, cleanSummary, MAX_TURNS, sitePath, type AgentBrain, type SiteCheck, type SiteFiles } from "../src/agent.ts";
+import { answerRequest, cleanSummary, MAX_TURNS, noteFor, pageName, sitePath, type AgentBrain, type SiteCheck, type SiteFiles } from "../src/agent.ts";
 import { aiApi } from "../src/ai-api.ts";
 import type { Message, ToolCall } from "../src/change.ts";
 import { diskSite, failures } from "../src/disk-site.ts";
@@ -183,4 +183,28 @@ test("the Workers AI API waits out its per-minute limit, then answers", async ()
   assert.equal(sent[0].auth, "Bearer tok");
   assert.deepEqual(waits, [5000]);
   await assert.rejects(aiApi("a", "t", (async () => new Response(JSON.stringify({ success: false, errors: [{ code: 5006, message: "bad input" }] }), { status: 400 })) as typeof fetch).run("m", {}), /5006 bad input/);
+});
+
+test("the owner hears what the agent is doing, in her words and never as paths", async () => {
+  const notes: string[] = [];
+  const site = memorySite({ ...SITE, "content/kindergarten/snack-time/index.md": "![](a.jpeg)" });
+  const brain = scripted([
+    [call("list_files", {})],
+    [call("read_file", { path: "content/kindergarten/snack-time/index.md" })],
+    [call("edit_file", { path: "content/kindergarten/snack-time/index.md", find: "![]", replace: "![Snacks]" })],
+    [call("done", { type: "feat", summary: "describe the snack photos", message: "Described them." })],
+  ]);
+  await answerRequest({ files: site, brain, check: pass, request: "x", onNote: (note) => void notes.push(note) });
+  assert.deepEqual(notes, ["Reading your site", "Reading your Snack Time page", "Changing your Snack Time page", "Checking that your site works and everyone can read it"]);
+  assert.equal(pageName("content/favorite-websites.md"), "your Favorite Websites page");
+  assert.equal(pageName("content/_index.md"), "your home page");
+  assert.equal(pageName("hugo.toml"), "your site's settings");
+  assert.equal(pageName("assets/css/extended/style.css"), "your site's look");
+  assert.equal(noteFor("list_files", {}), null);
+});
+
+test("a note that can't be sent never stops the change", async () => {
+  const brain = scripted([[call("write_file", { path: "content/a.md", contents: "hi" })], [call("done", { type: "feat", summary: "add a page", message: "Added." })]]);
+  const result = await answerRequest({ files: memorySite(SITE), brain, check: pass, request: "x", onNote: () => { throw new Error("offline"); } });
+  assert.equal(result.kind, "done");
 });

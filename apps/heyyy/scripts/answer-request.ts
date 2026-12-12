@@ -9,10 +9,24 @@ import { aiApi } from "../src/ai-api.ts";
 import { diskSite, siteCheck } from "../src/disk-site.ts";
 
 const [site, resultFile] = process.argv.slice(2);
-const { REQUEST, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN } = process.env;
+const { REQUEST, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, ISSUE, PROGRESS_TOKEN } = process.env;
 if (!site || !resultFile || !REQUEST?.trim() || !CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_AI_TOKEN) {
   console.error("Usage: REQUEST=... CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_AI_TOKEN=... node scripts/answer-request.ts <site folder> <result file>");
   process.exit(2);
+}
+
+// With ISSUE and PROGRESS_TOKEN set, what the agent is doing goes to heyyy for the owner's waiting page (#376). The
+// token is only ever sent to heyyy.website. A report that fails is dropped: the change doesn't depend on it.
+let lastNote = "";
+async function onNote(note: string): Promise<void> {
+  if (!ISSUE || !PROGRESS_TOKEN || note === lastNote) return;
+  lastNote = note;
+  await fetch("https://heyyy.website/api/progress", {
+    method: "POST",
+    headers: { authorization: `Bearer ${PROGRESS_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({ issue: Number(ISSUE), note }),
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => {});
 }
 
 const brief = await readFile(join(site, "CLAUDE.md"), "utf8").catch(() => undefined);
@@ -22,6 +36,7 @@ const result = await answerRequest({
   check: siteCheck(site),
   request: REQUEST,
   brief,
+  onNote,
 });
 
 const answer =
