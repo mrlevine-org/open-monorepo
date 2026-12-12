@@ -105,29 +105,44 @@ export async function undoRetry(db: Database, id: string, now: number): Promise<
   await db.prepare("DELETE FROM retries WHERE request_id = ? AND created_at = ?").bind(id, now).run();
 }
 
+// The note a waiting change gets when its owner taps Get help (#375), until Mr. Levine's fix is up as its preview.
+export const HELP_NOTE = "Mr. Levine is looking at your change";
+
+// What starts the comment heyyy puts on a request's issue for Get help.
+export const GET_HELP = "Get help. The owner's note about what's wrong:";
+
+// Marks a waiting change as sent to Mr. Levine. False if it isn't waiting, or already approved, sent back or sent to him.
+export async function helpRequest(db: Database, id: string): Promise<boolean> {
+  const updated = await db.prepare("UPDATE requests SET note = ? WHERE id = ? AND outcome = 'ready' AND note IS NULL").bind(HELP_NOTE, id).run();
+  return updated.meta.changes === 1;
+}
+
+// Puts a Get help that couldn't be sent back to waiting.
+export async function undoHelp(db: Database, id: string): Promise<void> {
+  await db.prepare("UPDATE requests SET note = NULL WHERE id = ? AND outcome = 'ready' AND note = ?").bind(id, HELP_NOTE).run();
+}
+
 // Where a request filed as an issue is, for its waiting page.
-export type FiledState = "working" | "ready" | "approved" | "finished";
+export type FiledState = "working" | "ready" | "approved" | "helping" | "finished";
 
 export function filedState(row: RequestRow, now = Date.now()): FiledState {
-  if (row.outcome === "ready") return row.note === APPROVED_NOTE ? "approved" : "ready";
+  if (row.outcome === "ready") return row.note === APPROVED_NOTE ? "approved" : row.note === HELP_NOTE ? "helping" : "ready";
   return result(row, now) ? "finished" : "working";
 }
 
 // Returns false when no running request has that issue.
 export async function reportProgress(db: Database, issue: number, progress: Progress, now = Date.now()): Promise<boolean> {
   // Notes and a preview come while the agent works; going live, or failing to, also after the owner approved.
-  const working = "note" in progress || "ready" in progress;
-  const row = await db
-    .prepare(`SELECT id FROM requests WHERE issue_number = ? AND ${working ? "outcome IS NULL" : "(outcome IS NULL OR outcome = 'ready')"}`)
-    .bind(issue)
-    .first<{ id: string }>();
+  // A fix of Mr. Levine's (#375) is ready again when its new preview is up: that's a waiting change getting help.
+  const where = "note" in progress ? "outcome IS NULL" : "ready" in progress ? `(outcome IS NULL OR (outcome = 'ready' AND note = '${HELP_NOTE}'))` : "(outcome IS NULL OR outcome = 'ready')";
+  const row = await db.prepare(`SELECT id FROM requests WHERE issue_number = ? AND ${where}`).bind(issue).first<{ id: string }>();
   if (!row) return false;
   if ("note" in progress) {
     await db.prepare("UPDATE requests SET note = ? WHERE id = ? AND outcome IS NULL").bind(progress.note.replace(/\s+/g, " ").trim().slice(0, MAX_NOTE), row.id).run();
   } else if ("ready" in progress) {
     // A try that couldn't make the change says so, and the change that was already waiting stays (#377).
     const said = progress.ready.message?.replace(/\s+/g, " ").trim().slice(0, 300) || null;
-    await db.prepare("UPDATE requests SET step = 'finished', outcome = 'ready', note = NULL, message = ?, preview_pr = ? WHERE id = ? AND outcome IS NULL").bind(said, progress.ready.pr, row.id).run();
+    await db.prepare(`UPDATE requests SET step = 'finished', outcome = 'ready', note = NULL, message = ?, preview_pr = ? WHERE id = ? AND (outcome IS NULL OR (outcome = 'ready' AND note = '${HELP_NOTE}'))`).bind(said, progress.ready.pr, row.id).run();
   } else if ("live" in progress) {
     await db
       .prepare("UPDATE requests SET step = 'finished', outcome = 'done', message = 'Your change is live. It can take a minute to show everywhere.', note = NULL, finished_at = ? WHERE id = ?")

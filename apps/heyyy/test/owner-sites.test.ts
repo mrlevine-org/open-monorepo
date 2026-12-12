@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 import type { BuildBox } from "../src/build.ts";
 import type { Brain, EditBox, ToolCall } from "../src/change.ts";
 import { GitHubError, type IssueFiler, type NewIssue } from "../src/github.ts";
-import worker, { builder, issues } from "../src/index.ts";
+import worker, { builder, issues, texting } from "../src/index.ts";
 import { slugify } from "../src/owner-sites.ts";
 import { FIRST_DRAFT } from "../src/quiz.ts";
 import { agents } from "../src/boilerplate.ts";
@@ -20,7 +20,9 @@ const realQuizBrain = builder.quizBrain;
 const realSplitBrain = builder.splitBrain;
 const realFiler = issues.filer;
 const realPhotos = builder.photos;
+const realTexter = texting.texter;
 afterEach(() => {
+  texting.texter = realTexter;
   builder.photos = realPhotos;
   issues.filer = realFiler;
   builder.quizBrain = realQuizBrain;
@@ -1189,6 +1191,18 @@ test("Make it live approves the waiting change once, and the page says so until 
   assert.doesNotMatch(done, /heyyy is working on/);
 });
 
+// A fake for the text to Mr. Levine: remembers what was sent, or fails.
+const texts: string[] = [];
+function fakeTexter(fail = false) {
+  texts.length = 0;
+  texting.texter = () => ({
+    async send(text) {
+      if (fail) throw new Error("Bandwidth is down");
+      texts.push(text);
+    },
+  });
+}
+
 // heyyy's private photo storage, in memory.
 function fakePhotos() {
   const kept = new Map<string, { bytes: Uint8Array; contentType: string }>();
@@ -1459,6 +1473,74 @@ test("an owner who has left is told when heyyy couldn't make the change, and a f
   assert.equal((await report(owner.env, { issue: 501, ready: { pr: 502 } })).status, 204);
   const state = await owner.env.DB.prepare("SELECT outcome FROM requests").bind().first<{ outcome: string }>();
   assert.equal(state!.outcome, "ready");
+});
+
+test("Get help comments the owner's note, labels the issue for Mr. Levine, and texts him once (#375)", async () => {
+  fakeIssues();
+  fakeTexter();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const waiting = await readyRequest(owner);
+  const page = await (await owner.get(waiting)).text();
+  assert.match(page, /<form method="post" action="\/sites\/potato\/requests\/[0-9a-f-]{36}\/help" class="try-again">/);
+  assert.match(page, /<label for="help-note">Still stuck\? Tell Mr\. Levine what's wrong\.<\/label>/);
+  const tap = await owner.post(`${waiting}/help`, { note: "  It cut off\n my second photo  " }, owner.cookie);
+  assert.equal(tap.headers.get("location"), waiting);
+  assert.deepEqual(commented, ["#500 Get help. The owner's note about what's wrong:\n\nIt cut off my second photo"]);
+  assert.deepEqual(labeled, ["#500 ready-for-human"]);
+  assert.deepEqual(texts, [`heyyy needs you: Potato\n"It cut off my second photo"\nRequest: https://github.com/mrlevine-org/monorepo/issues/500\nPull request: https://github.com/mrlevine-org/monorepo/pull/501`]);
+  // The owner waits for him; it can't go live or be sent back meanwhile, and a second tap sends nothing.
+  const helping = await (await owner.get(waiting)).text();
+  assert.match(helping, /<h1>Mr\. Levine is looking at it<\/h1>/);
+  assert.doesNotMatch(helping, /action="[^"]*\/(live|again|help)"/);
+  assert.equal(((await (await owner.get(`${waiting}.json`)).json()) as { state: string }).state, "helping");
+  await owner.post(`${waiting}/help`, { note: "Again" }, owner.cookie);
+  await owner.post(`${waiting}/live`, {}, owner.cookie);
+  await owner.post(`${waiting}/again`, { note: "Again" }, owner.cookie);
+  assert.equal(commented.length, 1);
+  assert.deepEqual(labeled, ["#500 ready-for-human"]);
+  // When his fix's new preview is up, the owner is back at Make it live; one who left the page is emailed.
+  const before = owner.sent.length;
+  await owner.env.DB.prepare("UPDATE requests SET seen_at = ?").bind(Date.now() - 60_000).run();
+  assert.equal((await report(owner.env, { issue: 500, ready: { pr: 501 } })).status, 204);
+  assert.equal(owner.sent.length, before + 1);
+  assert.match(await (await owner.get(waiting)).text(), /<h1>Your change is ready<\/h1>/);
+  // A report that isn't from his fix does nothing once it's ready: it can't be reported ready twice.
+  assert.equal((await report(owner.env, { issue: 500, ready: { pr: 501 } })).status, 404);
+});
+
+test("Get help needs a note, texts a long one short, and keeps the help if only the text fails", async () => {
+  fakeIssues();
+  fakeTexter(true);
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const waiting = await readyRequest(owner);
+  assert.match(await (await owner.post(`${waiting}/help`, { note: " " }, owner.cookie)).text(), /Tell Mr\. Levine what(&#39;|')s wrong/);
+  assert.deepEqual(commented, []);
+  // The text fails: the comment and label still stand, so he can find it on GitHub, and the owner is told he's looking.
+  const tap = await owner.post(`${waiting}/help`, { note: "x".repeat(300) }, owner.cookie);
+  assert.equal(tap.headers.get("location"), waiting);
+  assert.equal(commented.length, 1);
+  assert.deepEqual(labeled, ["#500 ready-for-human"]);
+  assert.equal(((await (await owner.get(`${waiting}.json`)).json()) as { state: string }).state, "helping");
+});
+
+test("if GitHub won't take a Get help, it's undone and the owner can send it again; no texter, no button", async () => {
+  fakeIssues(false, false, true);
+  fakeTexter();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const waiting = await readyRequest(owner);
+  const refused = await owner.post(`${waiting}/help`, { note: "It's wrong" }, owner.cookie);
+  assert.match(await refused.text(), /heyyy couldn(&#39;|')t send that just now/);
+  assert.deepEqual(texts, [], "no text if GitHub didn't take it");
+  assert.equal(((await (await owner.get(`${waiting}.json`)).json()) as { state: string }).state, "ready");
+  // Without the Bandwidth secrets there's no button, and a tap does nothing.
+  texting.texter = () => null;
+  fakeIssues();
+  assert.doesNotMatch(await (await owner.get(waiting)).text(), /\/help"/);
+  await owner.post(`${waiting}/help`, { note: "It's wrong" }, owner.cookie);
+  assert.deepEqual(commented, []);
 });
 
 test("if GitHub won't take the approval, the owner can tap Make it live again", async () => {

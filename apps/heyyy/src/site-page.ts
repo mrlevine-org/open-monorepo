@@ -209,7 +209,7 @@ ${after}
 // The waiting page of a request filed as an issue (#376, ADR 0022): what the agent is doing now, in its own words;
 // then the owner's preview with Make it live (#374); then "Putting it live" until it is. Nothing is kept of the
 // agent's work: the note is replaced each time. Try again and Get help come with their own slices.
-export function filedBody(row: RequestRow, next: string, photos: string[] = [], error = ""): string {
+export function filedBody(row: RequestRow, next: string, photos: string[] = [], error = "", help = false): string {
   const state = filedState(row);
   const site = escape(row.site_name);
   const issue = row.issue_number === null ? "" : ` <a href="${ISSUES_URL}/${row.issue_number}" target="_blank" rel="noopener">Request #${row.issue_number}<span class="visually-hidden"> (opens in a new tab)</span></a>`;
@@ -236,15 +236,27 @@ ${notice}${asked}
 <label for="again-note">Not quite right? What should be different?</label>
 <textarea id="again-note" name="note" maxlength="${MAX_REQUEST}" required></textarea>
 <button type="submit" class="quiet">Try again</button>
-</form>
+</form>${
+      help
+        ? `
+<form method="post" action="/sites/${site}/requests/${escape(row.id)}/help" class="try-again">
+<label for="help-note">Still stuck? Tell Mr. Levine what's wrong.</label>
+<textarea id="help-note" name="note" maxlength="${MAX_REQUEST}" required></textarea>
+<button type="submit" class="quiet">Get help</button>
+</form>`
+        : ""
+    }
 ${back}`;
   }
-  const heading = state === "approved" ? "Putting it live" : "Working on it";
-  const said = state === "approved" ? `Putting your change on your site. ${seeIt} while you wait.` : `${escape(row.note ?? "Sent to heyyy")}…`;
+  const heading = state === "approved" ? "Putting it live" : state === "helping" ? "Mr. Levine is looking at it" : "Working on it";
+  const said =
+    state === "approved" ? `Putting your change on your site. ${seeIt} while you wait.` : state === "helping" ? "Mr. Levine got your note and is fixing your change." : `${escape(row.note ?? "Sent to heyyy")}…`;
   const after =
     state === "approved"
       ? `<p>This takes a minute or two.</p>`
-      : `<p>This takes a minute or two. You can close this page; heyyy keeps going, and we'll email you when your change is ready.</p>`;
+      : state === "helping"
+        ? `<p>He'll fix it and we'll email you when it's ready to look at again. You can close this page.</p>`
+        : `<p>This takes a minute or two. You can close this page; heyyy keeps going, and we'll email you when your change is ready.</p>`;
   const json = `/sites/${site}/requests/${escape(row.id)}.json`;
   return `<h1>${heading}</h1>
 ${asked}

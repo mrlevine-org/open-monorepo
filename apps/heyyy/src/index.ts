@@ -29,6 +29,7 @@ import { FORM_PATH, submitForm } from "./forms.ts";
 import { recordMiss } from "./misses.ts";
 import { undoChange } from "./undo.ts";
 import { createIssueFiler, GitHubError, type IssueFiler } from "./github.ts";
+import { createTexter, type Texter } from "texting";
 import { capFor, capReached, leftLine, requestsLeft } from "./caps.ts";
 import { ideasFor, saveIdeas } from "./ideas.ts";
 import { nextUpNext, saveUpNext, upNextFor, withUpNext } from "./up-next.ts";
@@ -36,8 +37,8 @@ import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./own
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
 import { emailOwner, hasLeft } from "./notify.ts";
-import { approveRequest, retryRequest, TRY_AGAIN, undoRetry, filedByIssue, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
-import { backToSite, busyBlock, clearFlash, filedBody, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
+import { approveRequest, GET_HELP, helpRequest, undoHelp, retryRequest, TRY_AGAIN, undoRetry, filedByIssue, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
+import { backToSite, busyBlock, clearFlash, filedBody, ISSUES_URL, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
 import { deletePhotos, MAX_PHOTOS, type Photo, PHOTO_FILE, photoFiles, photosFrom, photosPrefix, type Placement, placementOk, placementsOf, type PhotoStore, r2Photos, savePhotos, savePlacements } from "./photos.ts";
@@ -77,6 +78,14 @@ export interface Env {
   GITHUB_APP_KEY?: string;
   // What the request Action sends with its progress reports (#376, ADR 0022); until it's set the reports are refused.
   PROGRESS_TOKEN?: string;
+  // Get help texts Mr. Levine (#375, ADR 0022) through the shared Bandwidth package; until all six are set, there is no
+  // Get help button. HELP_NUMBER is his phone, in E.164 form.
+  BANDWIDTH_ACCOUNT_ID?: string;
+  BANDWIDTH_CLIENT_ID?: string;
+  BANDWIDTH_CLIENT_SECRET?: string;
+  BANDWIDTH_APPLICATION_ID?: string;
+  BANDWIDTH_FROM_NUMBER?: string;
+  HELP_NUMBER?: string;
   // Runs each request in the background (worker.ts, #162).
   REQUESTS: { create(options: { id: string; params: { id: string } }): Promise<unknown> };
 }
@@ -89,12 +98,23 @@ export const issues = {
   },
 };
 
+// Texts Mr. Levine, once the Bandwidth secrets are set. Tests swap in a fake, like `issues`.
+export const texting = {
+  texter(env: Env): { send(text: string): Promise<void> } | null {
+    const { BANDWIDTH_ACCOUNT_ID: accountId, BANDWIDTH_CLIENT_ID: clientId, BANDWIDTH_CLIENT_SECRET: clientSecret, BANDWIDTH_APPLICATION_ID: applicationId, BANDWIDTH_FROM_NUMBER: fromNumber, HELP_NUMBER: to } = env;
+    if (!accountId || !clientId || !clientSecret || !applicationId || !fromNumber || !to) return null;
+    const texter: Texter = createTexter({ accountId, clientId, clientSecret, applicationId, fromNumber });
+    return { send: async (text) => void (await texter.send(to, text)) };
+  },
+};
+
 const SITE_PATH = /^\/sites\/([a-z0-9-]+)$/;
 const CHANGE_PATH = /^\/sites\/([a-z0-9-]+)\/change$/;
 const PUBLISH_PATH = /^\/sites\/([a-z0-9-]+)\/publish$/;
 const UNDO_PATH = /^\/sites\/([a-z0-9-]+)\/changes\/(\d+)\/undo$/;
 const PHOTOS_API = /^\/api\/photos\/([0-9]{1,9})(?:\/([^/]+))?$/;
 const PHOTO_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/photos\/([^/]+)$/;
+const HELP_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/help$/;
 const AGAIN_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/again$/;
 const LIVE_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/live$/;
 const REQUEST_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})(\.json)?$/;
@@ -122,6 +142,8 @@ export default {
       if (live) return makeItLive(request, env, live[1], live[2]);
       const again = AGAIN_PATH.exec(url.pathname);
       if (again) return tryAgain(request, env, again[1], again[2]);
+      const help = HELP_PATH.exec(url.pathname);
+      if (help) return getHelp(request, env, help[1], help[2]);
       const undo = UNDO_PATH.exec(url.pathname);
       if (undo) return undoSite(request, env, undo[1], Number(undo[2]));
       switch (url.pathname) {
@@ -356,7 +378,7 @@ async function tryAgain(request: Request, env: Env, name: string, id: string): P
   if (!filer || row.outcome !== "ready" || row.note !== null) return back;
   const note = String((await request.formData()).get("note") ?? "").replace(/\s+/g, " ").trim();
   const photos = async () => (await photoFiles(builder.photos(env), id).catch(() => [])).map((file) => `${waiting}/photos/${file}`);
-  const again = async (error: string) => html("Your change is ready", filedBody(row, `/sites/${name}?request=${id}`, await photos(), error), 200, { signedIn: true });
+  const again = async (error: string) => html("Your change is ready", filedBody(row, `/sites/${name}?request=${id}`, await photos(), error, !!texting.texter(env)), 200, { signedIn: true });
   if (!note) return again("Say what should be different, and heyyy will try again.");
   if (note.length > MAX_REQUEST) return again(`Keep it to ${MAX_REQUEST} characters or fewer.`);
   if ((await requestsLeft(env.DB, owner)) === 0) return again(capReached(capFor(owner)));
@@ -369,6 +391,43 @@ async function tryAgain(request: Request, env: Env, name: string, id: string): P
     await undoRetry(env.DB, id, now);
     return again("heyyy couldn't send that just now. Please try again in a minute.");
   }
+  return back;
+}
+
+// Get help (#375, ADR 0022): the owner says what's wrong with the change waiting as their preview, and Mr. Levine gets one
+// text. heyyy comments the note on the request's issue and labels it for him; he fixes the pull request with Claude, and
+// when its new preview is up the owner is back at Make it live. The text names the site and links to the issue and the
+// pull request; it is the only text heyyy sends about requests.
+async function getHelp(request: Request, env: Env, name: string, id: string): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (!owner) return toHome();
+  const row = await getRequest(env.DB, id);
+  if (!row || row.site_name !== name || row.owner_id !== owner.id || row.issue_number === null) return notFound();
+  const waiting = `/sites/${name}/requests/${id}`;
+  const back = new Response(null, { status: 303, headers: { location: waiting } });
+  const filer = issues.filer(env);
+  const texter = texting.texter(env);
+  if (!filer || !texter || row.outcome !== "ready" || row.note !== null) return back;
+  const note = String((await request.formData()).get("note") ?? "").replace(/\s+/g, " ").trim();
+  const photos = async () => (await photoFiles(builder.photos(env), id).catch(() => [])).map((file) => `${waiting}/photos/${file}`);
+  const ask = async (error: string) => html("Your change is ready", filedBody(row, `/sites/${name}?request=${id}`, await photos(), error, true), 200, { signedIn: true });
+  if (!note) return ask("Tell Mr. Levine what's wrong, and he'll take a look.");
+  if (note.length > MAX_REQUEST) return ask(`Keep it to ${MAX_REQUEST} characters or fewer.`);
+  if (!(await helpRequest(env.DB, id))) return back;
+  try {
+    await filer.comment(row.issue_number, `${GET_HELP}\n\n${note}`);
+    await filer.label(row.issue_number, "ready-for-human");
+  } catch (error) {
+    console.error("Couldn't send a Get help", name, error instanceof GitHubError ? error.message : "unexpected error");
+    await undoHelp(env.DB, id);
+    return ask("heyyy couldn't send that just now. Please try again in a minute.");
+  }
+  // The text can fail without losing the help: the issue is labeled for him. Nothing of the text or his number is logged.
+  const site = await env.DB.prepare("SELECT title FROM sites WHERE name = ?").bind(name).first<{ title: string }>();
+  const pr = row.preview_pr === null ? "" : `\nPull request: ${ISSUES_URL.replace("/issues", "/pull")}/${row.preview_pr}`;
+  await texter
+    .send(`heyyy needs you: ${site?.title ?? name}\n"${note.slice(0, 200)}${note.length > 200 ? "…" : ""}"\nRequest: ${ISSUES_URL}/${row.issue_number}${pr}`)
+    .catch((error) => console.error("Couldn't text Mr. Levine", error instanceof Error ? error.name : "unexpected error"));
   return back;
 }
 
@@ -610,7 +669,7 @@ async function waitingPage(request: Request, env: Env, name: string, id: string,
     // The page still shows if the photos can't be listed just now.
     const files = await photoFiles(builder.photos(env), id).catch(() => []);
     const photos = files.map((file) => `/sites/${name}/requests/${id}/photos/${file}`);
-    return html("Working on it", filedBody(row, next, photos), 200, { signedIn: true });
+    return html("Working on it", filedBody(row, next, photos, "", !!texting.texter(env) && !!issues.filer(env)), 200, { signedIn: true });
   }
   if (json) {
     const label = done ? "Done" : STEP_LABELS[row.step as Exclude<Step, "finished">];
