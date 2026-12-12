@@ -1,6 +1,6 @@
 # MyTextMate
 
-One text a day with what's coming up, for people who would otherwise forget. It's moving in from its old private repo (#19): a new Worker with its own new database, compared with the old one before cutover. The monorepo's root `CLAUDE.md` rules apply; this file only adds MyTextMate's.
+One text a day with what's coming up, for people who would otherwise forget. It's moving in from its old private repo as it is (#19, [ADR 0004](docs/adr/0004-move-the-old-worker-as-is.md)); until then, the code here is the retired new Worker. The monorepo's root `CLAUDE.md` rules apply; this file only adds MyTextMate's.
 
 ## How it works
 

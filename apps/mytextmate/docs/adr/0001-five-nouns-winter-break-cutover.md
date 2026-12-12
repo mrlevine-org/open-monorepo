@@ -1,5 +1,7 @@
 # 0001. Five nouns named in the tables, cutover over winter break
 
+Replaced by [0004](0004-move-the-old-worker-as-is.md) on 2026-12-12.
+
 Date: 2026-12-06. Decided by Mr. Levine.
 
 ## Decision

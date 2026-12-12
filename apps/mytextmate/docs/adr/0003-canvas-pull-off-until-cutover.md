@@ -1,5 +1,7 @@
 # 0003. The new Worker pulls Canvas only after cutover
 
+Replaced by [0004](0004-move-the-old-worker-as-is.md) on 2026-12-12.
+
 Date: 2026-12-07. Decided by Mr. Levine (#330).
 
 ## Decision
