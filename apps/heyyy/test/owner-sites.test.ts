@@ -137,6 +137,7 @@ async function signedIn(artifacts: Artifacts) {
   };
   return {
     env,
+    sent,
     cookie,
     get,
     post,
@@ -1400,6 +1401,64 @@ test("only the owner can send a change back, and only while it waits", async () 
   await owner.post(`${waiting}/live`, {}, owner.cookie);
   await owner.post(`${waiting}/again`, { note: "Bigger" }, owner.cookie);
   assert.deepEqual(commented, []);
+});
+
+test("an owner who has left the waiting page is emailed a link when the change is ready (#455)", async () => {
+  fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  owner.env.PROGRESS_TOKEN = "secret";
+  const before = owner.sent.length;
+  const waiting = (await owner.ask("potato", "Add PBS Kids")).headers.get("location")!;
+  // They never opened the page: no check-ins.
+  assert.equal((await report(owner.env, { issue: 500, ready: { pr: 501 } })).status, 204);
+  assert.equal(owner.sent.length, before + 1);
+  const email = owner.sent.at(-1)!;
+  assert.equal(email.to, "owner@example.com");
+  assert.equal(email.from.email, "signin@heyyy.website");
+  assert.equal(email.subject, "Your change to Potato is ready");
+  assert.match(email.text, new RegExp(`https://heyyy\\.website${waiting}\\n`));
+  assert.ok(!email.text.includes("PBS Kids") && !email.html.includes("PBS Kids"), "the owner's words stay out of the email");
+  assert.match(email.html, new RegExp(`<a href="https://heyyy\\.website${waiting}">Open your change</a>`));
+});
+
+test("an owner who is still on the waiting page isn't emailed", async () => {
+  fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  owner.env.PROGRESS_TOKEN = "secret";
+  const before = owner.sent.length;
+  const waiting = (await owner.ask("potato", "Add PBS Kids")).headers.get("location")!;
+  await owner.get(`${waiting}.json`);
+  assert.equal((await report(owner.env, { issue: 500, ready: { pr: 501 } })).status, 204);
+  assert.equal(owner.sent.length, before);
+  // Back from a long time away, the next try's ready does email.
+  await owner.post(`${waiting}/again`, { note: "Bigger" }, owner.cookie);
+  await owner.env.DB.prepare("UPDATE requests SET seen_at = ?").bind(Date.now() - 60_000).run();
+  await report(owner.env, { issue: 500, ready: { pr: 501, message: "I can't make that bigger." } });
+  assert.equal(owner.sent.length, before + 1);
+  assert.equal(owner.sent.at(-1)!.subject, "heyyy couldn't make that try for Potato");
+  assert.match(owner.sent.at(-1)!.text, /I can't make that bigger\. Your change from before is still waiting for you\./);
+});
+
+test("an owner who has left is told when heyyy couldn't make the change, and a failed email stops nothing", async () => {
+  fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  owner.env.PROGRESS_TOKEN = "secret";
+  const before = owner.sent.length;
+  await owner.ask("potato", "Add PBS Kids");
+  assert.equal((await report(owner.env, { issue: 500, end: { outcome: "miss", message: "I can't add video." } })).status, 204);
+  assert.equal(owner.sent.at(-1)!.subject, "heyyy couldn't make your change to Potato");
+  assert.match(owner.sent.at(-1)!.text, /I can't add video\. Nothing on your site changed\./);
+  assert.equal(owner.sent.length, before + 1);
+  // A mailer that fails.
+  await owner.env.DB.prepare("DELETE FROM requests").bind().run();
+  owner.env.EMAIL = { send: async () => { throw new Error("mail is down"); } };
+  await owner.ask("potato", "Add PBS Kids again");
+  assert.equal((await report(owner.env, { issue: 501, ready: { pr: 502 } })).status, 204);
+  const state = await owner.env.DB.prepare("SELECT outcome FROM requests").bind().first<{ outcome: string }>();
+  assert.equal(state!.outcome, "ready");
 });
 
 test("if GitHub won't take the approval, the owner can tap Make it live again", async () => {

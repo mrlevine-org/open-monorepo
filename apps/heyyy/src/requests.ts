@@ -22,6 +22,8 @@ export interface RequestRow {
   part: number | null;
   // When the current try began (Try again, #377); NULL for the first.
   started_at: number | null;
+  // When the owner's waiting page last checked in, for emailing one who has left (#455).
+  seen_at: number | null;
   // For a request filed as an issue: the issue's number, what the agent is doing now, and the pull request whose
   // preview is waiting.
   issue_number: number | null;

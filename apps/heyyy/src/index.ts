@@ -35,6 +35,7 @@ import { nextUpNext, saveUpNext, upNextFor, withUpNext } from "./up-next.ts";
 import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
+import { emailOwner, hasLeft } from "./notify.ts";
 import { approveRequest, retryRequest, TRY_AGAIN, undoRetry, filedByIssue, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
 import { backToSite, busyBlock, clearFlash, filedBody, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
@@ -385,10 +386,15 @@ async function progress(request: Request, env: Env): Promise<Response> {
   else if ((body as { live?: unknown }).live === true) report = { live: true };
   else if (body.end && (body.end.outcome === "miss" || body.end.outcome === "error") && typeof body.end.message === "string") report = { end: { outcome: body.end.outcome, message: body.end.message } };
   else return text("Bad report", 400);
-  // Once the change is live, or the request ends, its photos have done their job: they're in git, or they're not wanted.
-  const finishing = "live" in report || "end" in report ? await filedByIssue(env.DB, issue) : null;
+  const row = "note" in report ? null : await filedByIssue(env.DB, issue);
   if (!(await reportProgress(env.DB, issue, report))) return text("Not found", 404);
-  if (finishing) await deletePhotos(builder.photos(env), finishing.id).catch((error) => console.error("Couldn't delete a request's photos", error instanceof Error ? error.message : "unexpected error"));
+  if (!row) return new Response(null, { status: 204 });
+  // Once the change is live, or the request ends, its photos have done their job: they're in git, or they're not wanted.
+  if ("live" in report || "end" in report) await deletePhotos(builder.photos(env), row.id).catch((error) => console.error("Couldn't delete a request's photos", error instanceof Error ? error.message : "unexpected error"));
+  // An owner who has left the waiting page hears by email (#455): the change is ready, or heyyy couldn't make it.
+  if (("ready" in report || "end" in report) && hasLeft(row)) {
+    await emailOwner(env.DB, env.EMAIL, row, "ready" in report ? { ready: true, message: report.ready.message } : { ready: false, message: report.end.message });
+  }
   return new Response(null, { status: 204 });
 }
 
@@ -595,6 +601,8 @@ async function waitingPage(request: Request, env: Env, name: string, id: string,
   if (!row || row.site_name !== name || row.owner_id !== owner.id) return json ? text("Not found", 404) : notFound();
   const done = result(row);
   const next = `/sites/${name}?request=${id}`;
+  // The page checking in is how heyyy knows the owner is still here (#455).
+  if (row.issue_number !== null) await env.DB.prepare("UPDATE requests SET seen_at = ? WHERE id = ?").bind(Date.now(), id).run();
   // A request filed as an issue is answered by an Action: it reports a note while it works, then a preview or why not.
   if (row.issue_number !== null) {
     if (json) return Response.json({ state: filedState(row), note: row.note, next }, { headers: { "cache-control": "no-store" } });
