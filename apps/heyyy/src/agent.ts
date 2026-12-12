@@ -1,0 +1,288 @@
+// heyyy's agent (ADR 0022): answers one request by reading and editing one site's files, then checks the site before
+// it counts as done. It runs anywhere the site's files are: the request Action gives it a folder on disk and the
+// Workers AI API. The model sees eight tools, and the paths they take are limited to the site's pages.
+import type { Message, ToolCall } from "./change.ts";
+
+// One turn of the model: ai.ts's workersBrain, or a script in tests.
+export interface AgentBrain {
+  next(messages: Message[], tools: typeof TOOLS): Promise<{ content: string | null; tool_calls: ToolCall[] }>;
+}
+
+// One site's folder. Paths are relative to it and already checked.
+export interface SiteFiles {
+  // Every file under `dir` ("" for the whole site), as paths relative to the site.
+  list(dir: string): Promise<string[]>;
+  // null when there's no such file.
+  read(path: string): Promise<string | null>;
+  write(path: string, contents: string): Promise<void>;
+  remove(path: string): Promise<void>;
+  move(from: string, to: string): Promise<void>;
+  exists(path: string): Promise<boolean>;
+}
+
+// Builds the site and runs its checks. `feedback` is written for the model, which fixes what it can.
+export type SiteCheck = () => Promise<{ ok: true } | { ok: false; feedback: string }>;
+
+export type AgentResult =
+  | { kind: "done"; type: "feat" | "fix"; summary: string; message: string; changed: string[] }
+  | { kind: "cannot_do"; reason: string }
+  | { kind: "error"; reason: string };
+
+export const MAX_TURNS = 16;
+const MAX_CHECKS = 3;
+const WARN_AT = 4;
+const MAX_READ = 20_000;
+const MAX_FILE = 100_000;
+const MAX_LISTED = 300;
+const MAX_BRIEF = 6000;
+const MAX_SUMMARY = 50;
+
+// What a site's pages are made of: the only folders and files the agent may change. It may also read the site's
+// notes (CLAUDE.md, GLOSSARY.md), never its tests, package.json or anything else.
+const FOLDERS = ["content", "layouts", "assets", "static", "data", "i18n", "archetypes"];
+const FILES = ["hugo.toml", "hugo.yaml"];
+const READ_ONLY = ["CLAUDE.md", "GLOSSARY.md"];
+
+export const TOOLS = [
+  tool("list_files", "List the files in one folder of the site, like content/kindergarten. Leave dir empty for the whole site.", { dir: { type: "string" } }, []),
+  tool("read_file", "Read one text file of the site.", { path: { type: "string" } }, ["path"]),
+  tool("edit_file", "Change part of one file: find exact text and replace it. Use this for most changes. find must match exactly one place in the file; copy it from read_file, with a little text around it if needed. replace can be empty to remove the text.", { path: { type: "string" }, find: { type: "string" }, replace: { type: "string" } }, ["path", "find", "replace"]),
+  tool("write_file", "Make a new file, or replace a whole file. Give the whole file. For a change to part of a file, use edit_file.", { path: { type: "string" }, contents: { type: "string" } }, ["path", "contents"]),
+  tool("delete_file", "Delete one file, or a folder with everything in it, like a page and its images.", { path: { type: "string" } }, ["path"]),
+  tool("rename_file", "Move or rename one file or folder.", { from: { type: "string" }, to: { type: "string" } }, ["from", "to"]),
+  tool(
+    "done",
+    "Call this when the request is answered. heyyy then builds the site and checks it; if something fails, you'll be told what to fix.",
+    {
+      type: { type: "string", enum: ["feat", "fix"], description: "fix if it repairs something broken, otherwise feat." },
+      summary: { type: "string", description: `What changed, for the site's history: lowercase start, at most ${MAX_SUMMARY} characters, no period, no "and". Like "add pbs kids to favorite websites".` },
+      message: { type: "string", description: "One plain sentence for the owner saying what you changed." },
+    },
+    ["type", "summary", "message"],
+  ),
+  tool("cannot_do", "Call this when the request can't or shouldn't be answered by changing the site's files. Say why in one plain sentence for the owner.", { reason: { type: "string" } }, ["reason"]),
+] as const;
+
+const SYSTEM = `You change a small website for its owner, who isn't technical. It's a Hugo site, and the tools read and change its files.
+- Start from the file list below. Read only the files you need, make the smallest change that answers the request, then call done.
+- You may change content/, layouts/, assets/, static/, data/, i18n/, archetypes/ and hugo.toml. Everything else, including the shared theme and the site's tests, is not yours to change. To change how the theme shows something, make a file of your own under layouts/ or assets/.
+- Keep every page accessible (WCAG 2.1 AA): text contrast of at least 4.5:1, a text alternative for every image that carries information, one h1 per page (the page title is it), links that say where they go.
+- Never make up facts, details, dates or quotes the owner didn't give. Write in their voice, with only what they said.
+- If the request can't or shouldn't be answered by changing these files, or breaks the site's rules below, call cannot_do. Don't guess.
+- No jargon in what you tell the owner.`;
+
+export interface AgentOptions {
+  files: SiteFiles;
+  brain: AgentBrain;
+  check: SiteCheck;
+  // The owner's words, as asked.
+  request: string;
+  // The site's notes (its CLAUDE.md), which hold its rules.
+  brief?: string;
+}
+
+export async function answerRequest({ files, brain, check, request, brief }: AgentOptions): Promise<AgentResult> {
+  const changed = new Set<string>();
+  // Files the agent only saw the start of: writing one whole would lose its end.
+  const cutOff = new Set<string>();
+  let checks = 0;
+  const messages: Message[] = [
+    { role: "system", content: brief ? `${SYSTEM}\n\nThe site's notes and rules:\n${brief.slice(0, MAX_BRIEF)}` : SYSTEM },
+    // The file list up front, so the agent spends its turns on the change instead of looking around.
+    { role: "user", content: `The site's files:\n${await listing(files, "")}\n\nThe owner's request, word for word:\n${request}` },
+  ];
+
+  for (let turn = 1; turn <= MAX_TURNS; turn++) {
+    let reply;
+    try {
+      reply = await brain.next(messages, TOOLS);
+    } catch (error) {
+      console.error("AI failed", error instanceof Error ? error.message : "unknown error");
+      return { kind: "error", reason: "heyyy's AI isn't answering just now." };
+    }
+    messages.push({ role: "assistant", content: reply.content ?? "", tool_calls: reply.tool_calls.length ? reply.tool_calls : undefined });
+    if (reply.tool_calls.length === 0) {
+      messages.push({ role: "user", content: "Use a tool: change the files, then call done, or call cannot_do." });
+      continue;
+    }
+
+    for (const [index, call] of reply.tool_calls.entries()) {
+      const args = parse(call.function.arguments);
+      if (args === null) {
+        messages.push({ role: "tool", tool_call_id: call.id, content: "Those arguments weren't valid JSON. Send the call again with valid JSON." });
+        continue;
+      }
+      if (call.function.name === "cannot_do") return { kind: "cannot_do", reason: text(args.reason, 300) || "heyyy can't make that change." };
+      if (call.function.name === "done") {
+        if (changed.size === 0) return { kind: "cannot_do", reason: text(args.message, 300) || "heyyy didn't find anything to change." };
+        const verdict = await check();
+        if (verdict.ok) return finished(args, changed);
+        checks++;
+        if (checks >= MAX_CHECKS) return { kind: "error", reason: "heyyy couldn't make that change pass the site's checks." };
+        messages.push({ role: "tool", tool_call_id: call.id, content: `Not done yet: the site's checks failed. Fix this, then call done again.\n${verdict.feedback}` });
+        skip(messages, reply.tool_calls.slice(index + 1));
+        break;
+      }
+      messages.push({ role: "tool", tool_call_id: call.id, content: await runTool(files, call.function.name, args, changed, cutOff) });
+    }
+
+    // Turns left, near the end, so it finishes instead of running out.
+    const left = MAX_TURNS - turn;
+    if (left > 0 && left <= WARN_AT) messages.push({ role: "user", content: `${left} ${left === 1 ? "turn" : "turns"} left. Finish the change and call done, or call cannot_do.` });
+  }
+  return { kind: "error", reason: "heyyy ran out of time on this request. Try asking for a smaller change." };
+}
+
+// The done call's answer. The summary is cleaned so the commit check accepts it; a bad one falls back to the message.
+function finished(args: Record<string, unknown>, changed: Set<string>): AgentResult {
+  const message = text(args.message, 300) || "Changed your site.";
+  return { kind: "done", type: args.type === "fix" ? "fix" : "feat", summary: cleanSummary(args.summary, message), message, changed: [...changed].sort() };
+}
+
+export function cleanSummary(given: unknown, message: string): string {
+  const tidy = (value: unknown) =>
+    typeof value === "string" ? value.replace(/\s+/g, " ").trim().replace(/[.!]+$/, "").replace(/^[a-z]+(\([a-z0-9-]+\))?: /i, "") : "";
+  const fits = (value: string) => value.length > 0 && value.length <= MAX_SUMMARY && !/\band\b|&/i.test(value);
+  // The words before the first "and", cut at a space to fit.
+  const shorten = (value: string) => {
+    const before = value.split(/\s+(?:and|&)\s+/i)[0];
+    if (before.length <= MAX_SUMMARY) return before;
+    const cut = before.slice(0, MAX_SUMMARY + 1);
+    return cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : MAX_SUMMARY);
+  };
+  // The agent's summary first, shortened if it must be; then the owner's message.
+  const line = [tidy(given), tidy(message)].flatMap((value) => [value, shorten(value)]).find(fits);
+  return line ? lower(line) : "change the site";
+}
+
+function lower(value: string): string {
+  return value.charAt(0).toLowerCase() + value.slice(1);
+}
+
+// Every tool call needs an answer, even the ones after a failed done that never ran.
+function skip(messages: Message[], calls: ToolCall[]): void {
+  for (const call of calls) messages.push({ role: "tool", tool_call_id: call.id, content: "Not run: fix the problems above first." });
+}
+
+// A path the agent may read, or change, or the reason it may not, with what to do instead.
+export function sitePath(raw: unknown, mode: "read" | "change"): { path: string } | { error: string } {
+  if (typeof raw !== "string" || !raw.trim()) return { error: "Give a path, like content/favorite-websites.md." };
+  const path = raw.trim().replace(/^\.?\/+/, "").replace(/\/+$/, "");
+  if (path.split("/").some((part) => part === ".." || part === "" || part === ".")) return { error: `${raw} isn't inside the site. Use a path from the file list.` };
+  const top = path.split("/")[0];
+  const page = path.includes("/") ? FOLDERS.includes(top) : FOLDERS.includes(path) || FILES.includes(path);
+  if (page) return { path };
+  if (mode === "read" && READ_ONLY.includes(path)) return { path };
+  return { error: `${top} isn't one of the site's pages, so it can't be ${mode === "read" ? "read" : "changed"}. You may change ${[...FOLDERS.map((f) => `${f}/`), ...FILES].join(", ")}.` };
+}
+
+async function listing(files: SiteFiles, dir: string): Promise<string> {
+  const all = (await files.list(dir)).filter((path) => "path" in sitePath(path, "read")).sort();
+  const lines = all.slice(0, MAX_LISTED);
+  if (all.length > lines.length) lines.push(`(and ${all.length - lines.length} more: list a folder to see them)`);
+  return lines.length ? lines.join("\n") : "(empty)";
+}
+
+// A tool that fails says so plainly, with what to do instead, so the agent can carry on.
+async function runTool(files: SiteFiles, name: string, args: Record<string, unknown>, changed: Set<string>, cutOff: Set<string>): Promise<string> {
+  try {
+    return await useTool(files, name, args, changed, cutOff);
+  } catch (error) {
+    console.error("Tool failed", name, error instanceof Error ? error.message : "unknown error");
+    return "That didn't work. Check the path against the file list and try again.";
+  }
+}
+
+async function useTool(files: SiteFiles, name: string, args: Record<string, unknown>, changed: Set<string>, cutOff: Set<string>): Promise<string> {
+  if (name === "list_files") {
+    const dir = typeof args.dir === "string" && args.dir.trim() ? sitePath(args.dir, "read") : { path: "" };
+    if ("error" in dir) return dir.error;
+    return listing(files, dir.path);
+  }
+  if (name === "read_file") {
+    const checked = sitePath(args.path, "read");
+    if ("error" in checked) return checked.error;
+    if (/\.(jpe?g|png|webp|gif|avif|ico|svg|pdf|woff2?)$/i.test(checked.path)) return "That's an image or other non-text file, so it can't be read. Its path is enough to use it in a page.";
+    const contents = await files.read(checked.path);
+    if (contents === null) return `There's no file at ${checked.path}. Use a path from the file list.`;
+    if (contents.length <= MAX_READ) return contents;
+    cutOff.add(checked.path);
+    return `${contents.slice(0, MAX_READ)}\n(cut off: this file is longer. Use edit_file to change it; write_file would lose the rest.)`;
+  }
+  if (name === "edit_file") {
+    const checked = sitePath(args.path, "change");
+    if ("error" in checked) return checked.error;
+    if (typeof args.find !== "string" || !args.find) return "Give the exact text to find, copied from read_file.";
+    if (typeof args.replace !== "string") return "Give the text to put in its place (empty to remove it).";
+    const contents = await files.read(checked.path);
+    if (contents === null) return `There's no file at ${checked.path}. To make a new file, use write_file.`;
+    const found = contents.split(args.find).length - 1;
+    if (found === 0) return "That text isn't in the file. Read the file again and copy the text exactly, spaces and line breaks included.";
+    if (found > 1) return `That text is in the file ${found} times. Include more of the text around it so it matches one place.`;
+    // Sliced, not String.replace: the owner's words may contain $ patterns.
+    const at = contents.indexOf(args.find);
+    const edited = contents.slice(0, at) + args.replace + contents.slice(at + args.find.length);
+    if (edited.length > MAX_FILE) return "That would make the file too big. Make a smaller change.";
+    await files.write(checked.path, edited);
+    changed.add(checked.path);
+    return "Edited.";
+  }
+  if (name === "write_file") {
+    const checked = sitePath(args.path, "change");
+    if ("error" in checked) return checked.error;
+    if (!checked.path.includes("/") && !FILES.includes(checked.path)) return "Give a file path inside a folder, like content/my-page.md.";
+    if (typeof args.contents !== "string") return "Give the file's whole contents.";
+    if (args.contents.length > MAX_FILE) return "That file is too big. Make a smaller one.";
+    if (cutOff.has(checked.path)) return "You only saw the start of that file, so writing it whole would lose the rest. Use edit_file to change part of it.";
+    await files.write(checked.path, args.contents);
+    changed.add(checked.path);
+    return "Saved.";
+  }
+  if (name === "delete_file") {
+    const checked = movable(args.path);
+    if ("error" in checked) return checked.error;
+    if (!(await files.exists(checked.path))) return `There's nothing at ${checked.path}. Use a path from the file list.`;
+    await files.remove(checked.path);
+    changed.add(checked.path);
+    return "Deleted.";
+  }
+  if (name === "rename_file") {
+    const from = movable(args.from);
+    if ("error" in from) return from.error;
+    const to = movable(args.to);
+    if ("error" in to) return to.error;
+    if (from.path === to.path || to.path.startsWith(`${from.path}/`)) return "Give a different place to move it to.";
+    if (!(await files.exists(from.path))) return `There's nothing at ${from.path}. Use a path from the file list.`;
+    if (await files.exists(to.path)) return `Something is already at ${to.path}. Pick another name.`;
+    await files.move(from.path, to.path);
+    changed.add(from.path);
+    changed.add(to.path);
+    return "Moved.";
+  }
+  return `There's no tool called ${name}. Use one of: ${TOOLS.map((t) => t.function.name).join(", ")}.`;
+}
+
+// A path the agent may delete or move: one inside a site folder. The folders themselves and the settings stay.
+function movable(raw: unknown): { path: string } | { error: string } {
+  const checked = sitePath(raw, "change");
+  if ("error" in checked) return checked;
+  if (!checked.path.includes("/")) return { error: `${checked.path} can't be deleted or moved, but the files inside it can.` };
+  return checked;
+}
+
+function tool(name: string, description: string, properties: Record<string, Record<string, unknown>>, required: string[]) {
+  return { type: "function" as const, function: { name, description, parameters: { type: "object" as const, properties, required } } };
+}
+
+function parse(raw: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(raw || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function text(value: unknown, max: number): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
+}
