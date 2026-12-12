@@ -9,7 +9,7 @@ medium_id: b5c630d5f753
 draft: false
 ---
 
-{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/01.jpeg" caption="This is the path I walk down each day to get to my portable." >}}
+{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/01.jpeg" alt="A sidewalk leads to a lit outdoor area with a building in the background." caption="This is the path I walk down each day to get to my portable." >}}
 
 With [“more than 75% of school principals and district leaders having trouble finding enough substitutes to cover teacher absences this year,”](https://time.com/6121336/substitute-teacher-shortage-pandemic/) I wasn’t surprised when ,on the first day back after Winter Break, I received an email stating that instead of meeting with my usual groups, I would be a second grade substitute teacher for the next five days.
 
@@ -33,11 +33,11 @@ I explained how Fifi met Maurice, a large St. Bernard, who in his eagerness to b
 
 I finished my book talks; every twenty minutes or so, my visiting second graders rotated to a different table, where they could read alone or read with a friend.
 
-{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/03.jpeg" caption="When I am not a substitute teacher, I provide academic support to second graders. I am an ESSER teacher, a position funded through the Elementary and Secondary School Emergency Relief Fund. I usually meet with five reading groups a day, and before each meeting, I always read aloud a preselected picture book." >}}
+{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/03.jpeg" alt="A collection of children's books on a wooden surface." caption="When I am not a substitute teacher, I provide academic support to second graders. I am an ESSER teacher, a position funded through the Elementary and Secondary School Emergency Relief Fund. I usually meet with five reading groups a day, and before each meeting, I always read aloud a preselected picture book." >}}
 
-{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/04.jpeg" caption="I put a lot of thought into the books I read aloud to my students, making sure that all students are represented." >}}
+{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/04.jpeg" alt="A pile of children's books on a wooden surface." caption="I put a lot of thought into the books I read aloud to my students, making sure that all students are represented." >}}
 
-{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/05.jpeg" caption="The bin I shared with my visiting second graders are filled with the books I have read aloud this year." >}}
+{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/05.jpeg" alt="A collection of children's books on a wooden surface." caption="The bin I shared with my visiting second graders are filled with the books I have read aloud this year." >}}
 
 My plan was to walk around and spend time at each table, but instead they wanted me to read aloud to them, so that is what I did.
 
@@ -51,7 +51,7 @@ Kate DiCamillo, author of *Good Rosie* and *Because of Winn-Dixie*, reminds us t
 
 ### **KIDS STILL LOVE TO MAKE CONNECTIONS**
 
-{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/06.jpeg" caption="I wanted to get to know the second graders I was subbing for. I grabbed some dry erase markers and drew two roses and some thorns and we were ready to play a favorite family game." >}}
+{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/06.jpeg" alt="A whiteboard with two red flowers and a green plant drawn in marker." caption="I wanted to get to know the second graders I was subbing for. I grabbed some dry erase markers and drew two roses and some thorns and we were ready to play a favorite family game." >}}
 
 We made a giant circle around the room. Two roses, things that make us happy, and a thorn, something that makes us sad.
 
@@ -63,17 +63,17 @@ My takeaways. Kids think about COVID and they think about dying. Some wish they 
 
 #### **Reading**
 
-{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/07.jpeg" caption="We have a new reading series that includes Texts for Close Reading. **Fox Makes Friends** is part of a unit about characters and their different points of view." >}}
+{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/07.jpeg" alt="Students' worksheets with a fox illustration and highlighted text." caption="We have a new reading series that includes Texts for Close Reading. **Fox Makes Friends** is part of a unit about characters and their different points of view." >}}
 
 As soon as I saw these, I was quite impressed. The students could write on the story and learn about annotating — in second grade. I was sold. I passed out a packet to each student, took one for myself and had them meet me on the carpet. Using my pencil and yellow crayon, I chunked and I highlighted and I drew and I jotted down notes.
 
 Then it was their turn. I walked around. I watched and listened. They read, discussed, highlighted, circled, drew and reflected. When they were done, they brought me their annotated stories in exchange for a sheet of notebook paper (this is a great way for their own voices to shine through, rather than just copying from the story).
 
-{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/08.jpeg" caption="I told the students they could write anything they wanted about **Fox Makes Friends**. When they finished, they met with me one-on-one for editing. After that, they rewrote their stories." >}}
+{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/08.jpeg" alt="Handwritten stories on lined paper about 'Fox Makes Friends'." caption="I told the students they could write anything they wanted about **Fox Makes Friends**. When they finished, they met with me one-on-one for editing. After that, they rewrote their stories." >}}
 
 #### **Math**
 
-{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/09.jpeg" caption="I love how the math book shows the students exactly what to do." >}}
+{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/09.jpeg" alt="A math textbook page shows steps to subtract 26 from 53 using green base-ten blocks." caption="I love how the math book shows the students exactly what to do." >}}
 
 While visiting this second grade classroom, students sat with me on the carpet, using Base Ten Blocks to see how subtraction works. They borrowed, replaced, took away and counted. I loved how their math book showed pictures of Base Ten Blocks and how when you borrow a ten, you must break it up into ten ones and place it into a ten frame.
 
@@ -81,9 +81,9 @@ While visiting this second grade classroom, students sat with me on the carpet, 
 
 ### On Friday morning, I went to unlock the door and felt a tap on my arm and heard the words, “This is for you.”
 
-{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/10.jpeg" caption="This is the picture of the book she gave me. I read it aloud to the class." >}}
+{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/10.jpeg" alt="A book cover with a girl in a blue dress, titled 'Mirandy and Brother Wind'." caption="This is the picture of the book she gave me. I read it aloud to the class." >}}
 
-{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/11.jpeg" caption="I also read aloud the Author’s Note. When I finished reading it aloud, I looked at the student who gave it to me and she smiled up at me. I tried to give her back the book, but she told me that it was for me to keep. She said her family had another copy at home and they wanted me to keep it." >}}
+{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/11.jpeg" alt="Author's note text by Patricia C. McKissack about cakewalk history." caption="I also read aloud the Author’s Note. When I finished reading it aloud, I looked at the student who gave it to me and she smiled up at me. I tried to give her back the book, but she told me that it was for me to keep. She said her family had another copy at home and they wanted me to keep it." >}}
 
 #### In just five days, I learned that kids are still kids.
 

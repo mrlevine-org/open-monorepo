@@ -9,7 +9,7 @@ medium_id: ff498cc3d027
 draft: false
 ---
 
-{{< figure src="images/for-the-love-of-reading/01.jpeg" caption="Books I Received From Donor’s Choose" >}}
+{{< figure src="images/for-the-love-of-reading/01.jpeg" alt="A pile of children's books with various colorful covers." caption="Books I Received From Donor’s Choose" >}}
 
 It was August 18 of 2021. I felt the hope and excitement of so many parents, children and educators. Our schools were opening their doors, without the option of remote learning, for the first time in over a year. As much as I hoped for the best, it took just a few weeks to see that Covid19 had wreaked academic havoc on our youngest students.
 

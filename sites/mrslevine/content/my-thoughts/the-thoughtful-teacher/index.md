@@ -29,7 +29,7 @@ Is my self-given perk
 I jump into my car  
 Heading straight off to work.
 
-{{< figure src="images/the-thoughtful-teacher/01.jpeg" caption="Drinking coffee with cream" >}}
+{{< figure src="images/the-thoughtful-teacher/01.jpeg" alt="A nearly empty mug of coffee with cream on a countertop." caption="Drinking coffee with cream" >}}
 
 There’s no time for chitchat  
 I must be on my way  
@@ -41,7 +41,7 @@ Then I unstack the chairs
 I lay out all my books  
 Then grab paper for squares.
 
-{{< figure src="images/the-thoughtful-teacher/02.jpeg" caption="Then grab paper for squares." >}}
+{{< figure src="images/the-thoughtful-teacher/02.jpeg" alt="A pile of small squares of white paper on a wooden table." caption="Then grab paper for squares." >}}
 
 There still aren’t enough  
 So I glance at the time  
@@ -58,14 +58,14 @@ That they desperately need
  I nod and I listen  
 As I hear what they read.
 
-{{< figure src="images/the-thoughtful-teacher/03.jpeg" caption="As I hear what they read." >}}
+{{< figure src="images/the-thoughtful-teacher/03.jpeg" alt="Handwritten stories on lined paper with blue lines and holes for a binder." caption="As I hear what they read." >}}
 
 I hear happy and sad  
 They are starting to see  
 These beautiful stories  
 That just want to break free.
 
-{{< figure src="images/the-thoughtful-teacher/04.jpeg" caption="These beautiful stories" >}}
+{{< figure src="images/the-thoughtful-teacher/04.jpeg" alt="A student's handwritten story and drawing of two people playing tag." caption="These beautiful stories" >}}
 
 They are writing so much  
 And their voices are clear  
@@ -77,35 +77,35 @@ All their struggles are real
 I just say to myself  
 Do not make a big deal.
 
-{{< figure src="images/the-thoughtful-teacher/05.jpeg" caption="All their struggles are real" >}}
+{{< figure src="images/the-thoughtful-teacher/05.jpeg" alt="A student's worksheet with circled words and corrections." caption="All their struggles are real" >}}
 
 There are so many skills  
 That they desperately need  
 I want them to grow up  
 To be people who read.
 
-{{< figure src="images/the-thoughtful-teacher/06.jpeg" caption="To be people who read." >}}
+{{< figure src="images/the-thoughtful-teacher/06.jpeg" alt="A student reads a book with an illustration of a girl and text." caption="To be people who read." >}}
 
 I see five reading groups  
 I just hope they have grown  
 I’m tired and worried  
 I can’t do this alone.
 
-{{< figure src="images/the-thoughtful-teacher/07.jpeg" caption="I can’t do this alone." >}}
+{{< figure src="images/the-thoughtful-teacher/07.jpeg" alt="A student’s hands arrange letter cards on a wooden table, next to a book and marker." caption="I can’t do this alone." >}}
 
 I put stress on myself  
 I have so much to do  
 I know what it will take  
 For their dreams to come true.
 
-{{< figure src="images/the-thoughtful-teacher/08.jpeg" caption="I know what it will take" >}}
+{{< figure src="images/the-thoughtful-teacher/08.jpeg" alt="A student holds a book among many children's books on a table." caption="I know what it will take" >}}
 
 I breathe in and breathe out  
 Off to see a new bunch  
 We will talk, laugh, and write  
 Until they leave for lunch.
 
-{{< figure src="images/the-thoughtful-teacher/09.jpeg" caption="Off to see a new bunch" >}}
+{{< figure src="images/the-thoughtful-teacher/09.jpeg" alt="A student draws on lined paper with a yellow pencil." caption="Off to see a new bunch" >}}
 
 I race to the bookroom  
 To file books away  
@@ -127,7 +127,7 @@ Cut and folded in half
 Numbers up, numbers down  
 We smile and we laugh.
 
-{{< figure src="images/the-thoughtful-teacher/10.jpeg" caption="Numbers up, numbers down" >}}
+{{< figure src="images/the-thoughtful-teacher/10.jpeg" alt="Students work at a table with long number lines and paper squares." caption="Numbers up, numbers down" >}}
 
 I glance up at the clock  
 Time to clean and say bye  

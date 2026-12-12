@@ -27,7 +27,7 @@ And the more I watched. The more I understood.
 
 Designed to help you never revert to a cluttered classroom again. Alison’s learnings are centered by the Method’s one-of-a-kind selection criterion — if something brings you joy, keep it!
 
-{{< figure src="images/channeling-marie-kondo/01.jpeg" caption="Image Source: [People.com](https://people.com/home/marie-kondo-reveals-what-people-love-and-loathe-on-her-new-netflix-show-tidying-up/)" >}}
+{{< figure src="images/channeling-marie-kondo/01.jpeg" alt="A woman folding clothes next to open boxes on a table." caption="Image Source: [People.com](https://people.com/home/marie-kondo-reveals-what-people-love-and-loathe-on-her-new-netflix-show-tidying-up/)" >}}
 
 ### Marie Kondo has six simple rules.
 
@@ -70,7 +70,7 @@ So instead, I didn’t take all her advice about books; instead, I took her advi
 
 At least twice a year, I pull every book off my classroom shelves and place them in a pile on the floor. I go through them. I pull books I want to teach from. I pull books I want to give away. I pull and I stop and I read and I shelve and I display and I bin.
 
-{{< figure src="images/channeling-marie-kondo/02.jpeg" caption="Photo by [Robert Anasch](https://unsplash.com/@diesektion?utm_source=medium&utm_medium=referral) on [Unsplash](https://unsplash.com?utm_source=medium&utm_medium=referral)" >}}
+{{< figure src="images/channeling-marie-kondo/02.jpeg" alt="A wall stacked with hundreds of books of various colors." caption="Photo by [Robert Anasch](https://unsplash.com/@diesektion?utm_source=medium&utm_medium=referral) on [Unsplash](https://unsplash.com?utm_source=medium&utm_medium=referral)" >}}
 
 ### Thank you Marie Kondo.
 

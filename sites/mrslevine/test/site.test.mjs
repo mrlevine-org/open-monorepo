@@ -32,6 +32,15 @@ test("every image has an alt attribute, empty when it is decorative", () => {
   }
 });
 
+test("every photo on a page says what it shows (ADR 0023)", () => {
+  // A page's own photos live in its folder (/<page>/images/…); logos in /images/ are decorative.
+  for (const path of pages()) {
+    for (const img of page(path).match(/<img[^>]*src=[^ >]*\/[^ >\/]+\/images\/[^>]*>/gi) ?? []) {
+      assert.doesNotMatch(img, /\salt(?:=""|=''|\s|>)/, `${path}: a photo has no alt text: ${img.slice(0, 80)}`);
+    }
+  }
+});
+
 test("a thought's description is its subtitle, and its link works", () => {
   assert.match(page("my-thoughts/the-thoughtful-teacher/index.html"), /A Story in <a href=https:\/\/owlcation\.com\/humanities\/Rhyme-vs-Rime-An-Unfortunate-Error[^>]*>Rime<\/a>/);
 });

@@ -67,4 +67,4 @@ I thought to myself, Okay, I am on the right path. I need to keep moving forward
 
 ***Subscribe to*** [***Insights from Educate***](https://insightsfromeducate.substack.com/welcome) ***for a biweekly dose of professional learning and inspiration from authentic voices in education.***
 
-![](images/an-extra-dose-of-number-sense/02.png)
+![The word 'Educate' in stylized text beside an illustration of books and a pencil.](images/an-extra-dose-of-number-sense/02.png)

@@ -27,7 +27,7 @@ I find ways to be happy.
 
 #### Less Worksheets
 
-{{< figure src="images/ten-keys-to-happier-teaching/01.jpeg" caption="A student came to me. He had drawn his own number line. Incredibly impressed. And came up with a problem that made sense. Fitting in the numbers had become frustrating. We decided to write the numbers vertically. We counted together. Jumped from 50 to 40, from 40 to 30, from 30 to 25 and a hop to 24. So much better than a worksheet. The student smiled and I smiled back." >}}
+{{< figure src="images/ten-keys-to-happier-teaching/01.jpeg" alt="A hand-drawn number line on paper with numbers and curved lines, on a wooden surface." caption="A student came to me. He had drawn his own number line. Incredibly impressed. And came up with a problem that made sense. Fitting in the numbers had become frustrating. We decided to write the numbers vertically. We counted together. Jumped from 50 to 40, from 40 to 30, from 30 to 25 and a hop to 24. So much better than a worksheet. The student smiled and I smiled back." >}}
 
 On Friday morning, I grabbed the Mathematics Grade 2 Scope and Sequence, a guide used as a reference for planning purposes. I saw that it was time to introduce the next standard which included the use of **number lines** for adding and subtracting. I grabbed a roll of adding machine tape (Yes. I buy it often. Endless possibilities). I used a ruler to measure and cut the first strip. I used that strip to cut 17 more.
 
@@ -37,9 +37,9 @@ On Friday morning, I grabbed the Mathematics Grade 2 Scope and Sequence, a guide
 
 #### Picture Books
 
-{{< figure src="images/ten-keys-to-happier-teaching/02.jpeg" caption="I read aloud one of my favorite books DON’T HUG DOUG (HE DOESN’T LIKE IT). Afterwards, the students did INNOVATIONS, where you add your own twist to a familiar story." >}}
+{{< figure src="images/ten-keys-to-happier-teaching/02.jpeg" alt="Handwritten and drawn papers on a wooden table with text and pictures of a boy." caption="I read aloud one of my favorite books DON’T HUG DOUG (HE DOESN’T LIKE IT). Afterwards, the students did INNOVATIONS, where you add your own twist to a familiar story." >}}
 
-{{< figure src="images/ten-keys-to-happier-teaching/03.jpeg" caption="When I go into the eight second grade classrooms , students create planning sheets before they write. I had the idea to do this in reverse. I read aloud LAST STOP ON MARKET STREET and the students made their own planning sheets for the story." >}}
+{{< figure src="images/ten-keys-to-happier-teaching/03.jpeg" alt="A student draws on a planning sheet for LAST STOP ON MARKET STREET." caption="When I go into the eight second grade classrooms , students create planning sheets before they write. I had the idea to do this in reverse. I read aloud LAST STOP ON MARKET STREET and the students made their own planning sheets for the story." >}}
 
 It’s really true. If you have a great picture book, you have lesson plans for weeks. I just love reading aloud great picture books.
 
@@ -49,7 +49,7 @@ It’s really true. If you have a great picture book, you have lesson plans for 
 
 #### A Daily Schedule
 
-{{< figure src="images/ten-keys-to-happier-teaching/04.jpeg" caption="I loved seeing these two standing there. Earlier, I had made a chart with the students showing what activities they were doing while in my room." >}}
+{{< figure src="images/ten-keys-to-happier-teaching/04.jpeg" alt="Two students stand by a whiteboard, one writing with a pencil." caption="I loved seeing these two standing there. Earlier, I had made a chart with the students showing what activities they were doing while in my room." >}}
 
 I used chart paper like a giant daily planner. It allowed the students to be more independent, to see what they needed to do. This chart listed four things. 1. DON’T HUG DOUG Innovation 2. Chapter Five Math Test 3. Number Line 4. Picture Books, Math Manipulatives. Writing. At the end of the day, I tore it off and threw it in the recycling bin.
 
@@ -59,9 +59,9 @@ I used chart paper like a giant daily planner. It allowed the students to be mor
 
 #### Math Manipulatives
 
-{{< figure src="images/ten-keys-to-happier-teaching/05.jpeg" caption="In the classroom where I was subbing, the students had bags of manipulatives. We were reviewing for a chapter five test they needed to take the next day and we took three pauses. This picture was taken during a pause." >}}
+{{< figure src="images/ten-keys-to-happier-teaching/05.jpeg" alt="A student's hands arrange colorful geometric shapes on a table." caption="In the classroom where I was subbing, the students had bags of manipulatives. We were reviewing for a chapter five test they needed to take the next day and we took three pauses. This picture was taken during a pause." >}}
 
-{{< figure src="images/ten-keys-to-happier-teaching/06.jpeg" caption="Another Pause" >}}
+{{< figure src="images/ten-keys-to-happier-teaching/06.jpeg" alt="A student uses blue blocks to build shapes on a wooden desk." caption="Another Pause" >}}
 
 [“Exploring manipulatives, especially self-directed exploration, provides an exciting classroom environment and promotes in students a positive attitude toward learning.”](https://www.hand2mind.com/resources/benefits-of-manipulatives)
 
@@ -69,7 +69,7 @@ I used chart paper like a giant daily planner. It allowed the students to be mor
 
 #### I Read
 
-{{< figure src="images/ten-keys-to-happier-teaching/07.jpeg" caption="I am reading THE GIVER OF STARS." >}}
+{{< figure src="images/ten-keys-to-happier-teaching/07.jpeg" alt="Black text on a white background describes popular books being handled roughly." caption="I am reading THE GIVER OF STARS." >}}
 
 I read each morning before I leave for work. It clears my mind and allows me to be the role model I need to be. I love the conversations I have with students about the books I am reading.
 
@@ -79,7 +79,7 @@ I read each morning before I leave for work. It clears my mind and allows me to 
 
 #### Thirty Minutes of Recess
 
-{{< figure src="images/ten-keys-to-happier-teaching/08.jpeg" caption="On their own, they decided to play a game of Duck, Duck, Goose. This made me smile." >}}
+{{< figure src="images/ten-keys-to-happier-teaching/08.jpeg" alt="Students sitting in a circle on grass." caption="On their own, they decided to play a game of Duck, Duck, Goose. This made me smile." >}}
 
 [**“Now research is actually showing how schools with more recess have happier, smarter, and more focused students.”**](https://www.yourmodernfamily.com/more-recess-better-students/)
 
@@ -97,7 +97,7 @@ I just love walking around and listening in on their conversations. Tables feel 
 
 #### I Create Visuals
 
-{{< figure src="images/ten-keys-to-happier-teaching/10.jpeg" caption="Thursday, a text from the teacher asked me to give students the chapter five math test on Friday. I looked at the test. I flipped through the chapter. That morning, we did a review. The dry erase board became covered in thoughts and ideas. I had 30 minute to transfer the thoughts and ideas onto chart paper. I picked them up from special and brought them back to my portable. Tubs of math manipulatives were on the carpet, and clipboards, paper, pencils and erasers were waiting for them. They walked in, eager and observant, recognizing that these charts were created from the work we had done in their classroom." >}}
+{{< figure src="images/ten-keys-to-happier-teaching/10.jpeg" alt="A whiteboard with math problems and solutions written in colorful markers." caption="Thursday, a text from the teacher asked me to give students the chapter five math test on Friday. I looked at the test. I flipped through the chapter. That morning, we did a review. The dry erase board became covered in thoughts and ideas. I had 30 minute to transfer the thoughts and ideas onto chart paper. I picked them up from special and brought them back to my portable. Tubs of math manipulatives were on the carpet, and clipboards, paper, pencils and erasers were waiting for them. They walked in, eager and observant, recognizing that these charts were created from the work we had done in their classroom." >}}
 
 [**“Explicit instruction is a way of teaching that makes the learning process completely clear for students. With explicit instruction, you model a skill and verbalize your thinking process, using clear and concise language.**](https://www.understood.org/articles/en/evidence-based-math-instruction-for-struggling-students)
 
@@ -105,7 +105,7 @@ I just love walking around and listening in on their conversations. Tables feel 
 
 #### I Just Let Them Write
 
-{{< figure src="images/ten-keys-to-happier-teaching/11.jpeg" caption="After doing their Innovations for DON’T HUG DOUG, I told them that they could write everything their character **does** like. These students started kindergarten when schools shut down because of COVID. Many didn’t have time to just play with language. Not everything needs to be edited and corrected. This story made me happy." >}}
+{{< figure src="images/ten-keys-to-happier-teaching/11.jpeg" alt="A student’s handwritten pages of text and a drawing of a character." caption="After doing their Innovations for DON’T HUG DOUG, I told them that they could write everything their character **does** like. These students started kindergarten when schools shut down because of COVID. Many didn’t have time to just play with language. Not everything needs to be edited and corrected. This story made me happy." >}}
 
 [“Because using invented spelling requires a child to think more deeply about the components and phonetic parts of a word than memorizing spelling does, it allows for better learning and deeper understanding of language.”](https://childrenslitlove.com/2018/11/23/the-importance-of-invented-spelling/)
 
@@ -113,7 +113,7 @@ I just love walking around and listening in on their conversations. Tables feel 
 
 #### I Lean on Friends
 
-{{< figure src="images/ten-keys-to-happier-teaching/12.jpeg" caption="I was having a hard week. On Tuesday night I called a colleague, who is also my friend. I cried. And I cried. On Wednesday, she handed me this wrapped journal with this card." >}}
+{{< figure src="images/ten-keys-to-happier-teaching/12.jpeg" alt="A card with 'inhale' and 'exhale' and two inspirational quote cards." caption="I was having a hard week. On Tuesday night I called a colleague, who is also my friend. I cried. And I cried. On Wednesday, she handed me this wrapped journal with this card." >}}
 
 Teaching has been hard. Noisy and Chaotic. Lacking structure and focus.
 

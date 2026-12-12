@@ -9,7 +9,7 @@ medium_id: 3e276cef5200
 draft: false
 ---
 
-{{< figure src="images/the-untethered-teaching-soul/01.jpeg" caption="To my friend who encouraged me to buy **the untethered soul** and to my son who encouraged me to read it. When I went to take this photo, I grabbed books off the shelf. Ones that caught my attention, ones that touched my heart." >}}
+{{< figure src="images/the-untethered-teaching-soul/01.jpeg" alt="A pile of books, one titled 'The Untethered Soul' on top." caption="To my friend who encouraged me to buy **the untethered soul** and to my son who encouraged me to read it. When I went to take this photo, I grabbed books off the shelf. Ones that caught my attention, ones that touched my heart." >}}
 
 When I finished reading this book I understood that the pain I felt in my chest every day before I left for work was fear. I was grateful to finally understand. I now know how to set myself free.
 
@@ -37,7 +37,7 @@ The Sun-Sentinel 
 
 **I was a first year kindergarten teacher.** My dream job. A turtle. Easels. Paint. A housekeeping center. Journals. Author Studies. A wild rumpus. An oven. Joy. Laughter.
 
-{{< figure src="images/the-untethered-teaching-soul/02.jpeg" caption="I even have a bookmark Tomie dePaola sent us after sending him letters to show our appreciation for his collection of picture books." >}}
+{{< figure src="images/the-untethered-teaching-soul/02.jpeg" alt="A bookmark with illustrations and a handwritten message signed 'Tomie DePaola'." caption="I even have a bookmark Tomie dePaola sent us after sending him letters to show our appreciation for his collection of picture books." >}}
 
 But very soon, it all changed.
 

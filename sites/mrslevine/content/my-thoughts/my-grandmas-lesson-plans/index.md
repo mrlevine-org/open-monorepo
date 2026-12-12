@@ -9,9 +9,9 @@ medium_id: b90378604032
 draft: false
 ---
 
-![](images/my-grandmas-lesson-plans/01.jpeg)
+![A photo of a grandmother and a young boy, resting on handwritten lesson plans.](images/my-grandmas-lesson-plans/01.jpeg)
 
-{{< figure src="images/my-grandmas-lesson-plans/02.jpeg" caption="This is my grandma. In the first photo, she is with my 6-year-old son, and in the second photo, she is with my newborn daughter. These are her handwritten kindergarten lesson plans from 1955, kept in a binder." >}}
+{{< figure src="images/my-grandmas-lesson-plans/02.jpeg" alt="A woman holds a newborn in a blue and red outfit on a bed." caption="This is my grandma. In the first photo, she is with my 6-year-old son, and in the second photo, she is with my newborn daughter. These are her handwritten kindergarten lesson plans from 1955, kept in a binder." >}}
 
 ---
 
@@ -27,7 +27,7 @@ When my grandma passed away, in December of 2012, there were just three things t
 
 #### Her Scrabble set. Her glasses. And her lesson plan binder.
 
-{{< figure src="images/my-grandmas-lesson-plans/03.jpeg" caption="For many years, I kept her glasses on my dresser, to talk to her. I now keep them in a drawer. Sometimes, the pain of seeing them every day was too much. But playing Scrabble still makes me smile. It was her favorite game and it is my favorite game too." >}}
+{{< figure src="images/my-grandmas-lesson-plans/03.jpeg" alt="A Scrabble board with glasses on it and tiles spelling 'I love you grandma'." caption="For many years, I kept her glasses on my dresser, to talk to her. I now keep them in a drawer. Sometimes, the pain of seeing them every day was too much. But playing Scrabble still makes me smile. It was her favorite game and it is my favorite game too." >}}
 
 I have been thinking a lot about my grandma lately. Maybe it is because a week and a day ago, her eldest great grandchild became a dad.
 
@@ -103,9 +103,9 @@ She wrote in cursive, a blue pen for her lessons and a red pen for her logs. Her
 
 ---
 
-![](images/my-grandmas-lesson-plans/04.jpeg)
+![A woman wearing a striped shirt and a necklace.](images/my-grandmas-lesson-plans/04.jpeg)
 
-{{< figure src="images/my-grandmas-lesson-plans/05.jpeg" caption="My grandma as I remember her. My grandma’s college graduation picture. Rose Schwartzberg. Part of the first graduating class of Brooklyn College. February 1, 1933. She was nineteen years old. She majored in math, minored in physics, and wanted to be a teacher. Instead of becoming a high school math teacher, she decided that she really wanted to teach kindergarten. The first time she took the exam to teach kindergarten, she failed, because there was a sewing requirement and she couldn’t thread the needle because of her poor vision. She practiced, passed the second time, and that began her long career as a kindergarten teacher for the New York Public School System." >}}
+{{< figure src="images/my-grandmas-lesson-plans/05.jpeg" alt="A vintage sepia-toned portrait of a young woman smiling." caption="My grandma as I remember her. My grandma’s college graduation picture. Rose Schwartzberg. Part of the first graduating class of Brooklyn College. February 1, 1933. She was nineteen years old. She majored in math, minored in physics, and wanted to be a teacher. Instead of becoming a high school math teacher, she decided that she really wanted to teach kindergarten. The first time she took the exam to teach kindergarten, she failed, because there was a sewing requirement and she couldn’t thread the needle because of her poor vision. She practiced, passed the second time, and that began her long career as a kindergarten teacher for the New York Public School System." >}}
 
 ---
 

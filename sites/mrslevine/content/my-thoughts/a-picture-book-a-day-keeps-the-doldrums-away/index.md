@@ -9,7 +9,7 @@ medium_id: 1ce26f7431a6
 draft: false
 ---
 
-{{< figure src="images/a-picture-book-a-day-keeps-the-doldrums-away/01.jpeg" caption="Sitting on My Classroom Carpet, Waiting to Be Read Aloud" >}}
+{{< figure src="images/a-picture-book-a-day-keeps-the-doldrums-away/01.jpeg" alt="A children's book titled 'Outside, Inside' by LeUyen Pham lies on a carpet." caption="Sitting on My Classroom Carpet, Waiting to Be Read Aloud" >}}
 
 Since reading the picture book *Outside, Inside* by LeUyen Pham, I have wanted to sing its praises to the world. Now I am thinking that a Picture Book Club for grownups might just be the answer.
 

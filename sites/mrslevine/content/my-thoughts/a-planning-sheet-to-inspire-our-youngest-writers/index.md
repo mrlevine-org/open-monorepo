@@ -9,7 +9,7 @@ medium_id: ff35d2b45d57
 draft: false
 ---
 
-{{< figure src="images/a-planning-sheet-to-inspire-our-youngest-writers/01.jpeg" caption="Ready to Write" >}}
+{{< figure src="images/a-planning-sheet-to-inspire-our-youngest-writers/01.jpeg" alt="Handwritten and illustrated papers with writing prompts and student drawings scattered on a wooden surface." caption="Ready to Write" >}}
 
 Each week, I walk to the second-grade classrooms, with a pep in my step, eager to sit in my designated chair ready to welcome any young author wanting to talk with me about their writing.
 

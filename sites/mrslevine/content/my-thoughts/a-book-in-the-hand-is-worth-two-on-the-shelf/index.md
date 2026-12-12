@@ -53,4 +53,4 @@ Who wouldn’t?
 
 ***Subscribe to*** [***Insights from Educate***](https://insightsfromeducate.substack.com/welcome) ***for a biweekly dose of professional learning and inspiration from authentic voices in education.***
 
-![](images/a-book-in-the-hand-is-worth-two-on-the-shelf/02.png)
+![The word 'Educate' with a pencil and books beside it.](images/a-book-in-the-hand-is-worth-two-on-the-shelf/02.png)

@@ -9,7 +9,7 @@ medium_id: a880790c637c
 draft: false
 ---
 
-{{< figure src="images/does-teaching-make-me-happy/01.jpeg" caption="An end of the year gift from a kindergarten class" >}}
+{{< figure src="images/does-teaching-make-me-happy/01.jpeg" alt="A white plate with 'Happy' written on it and a burlap bow." caption="An end of the year gift from a kindergarten class" >}}
 
 I have been on Spring Break; I return to work on Monday.
 
@@ -74,7 +74,7 @@ A part of me thinks I should go in — show that I am a team player. But I h
 
 By the time I head back to my portable to actually plan, my vision of what I hoped to accomplish will have dwindled. It’s inevitable. I am a morning person, my best work is definitely before noon.
 
-{{< figure src="images/does-teaching-make-me-happy/02.jpeg" caption="“They can record what they discover on the pages of their books. Someone may want to store knowledge about a particular kind of dinosaur. Someone else may want to store knowledge about horses or a famous person.” — John Spiers. On Monday, I want to make 36 more. So they will be ready to give out on Tuesday." >}}
+{{< figure src="images/does-teaching-make-me-happy/02.jpeg" alt="Several 'Secret Chick Notebook' books with blank nameplates on a wooden table." caption="“They can record what they discover on the pages of their books. Someone may want to store knowledge about a particular kind of dinosaur. Someone else may want to store knowledge about horses or a famous person.” — John Spiers. On Monday, I want to make 36 more. So they will be ready to give out on Tuesday." >}}
 
 I also have an idea for a money project. Before Spring Break, I noticed that the students who come to me for An Extra Dose of Number Sense were struggling with remembering the worth of a penny, nickel, dime and quarter. I want time to work on that.
 
@@ -86,6 +86,6 @@ But, what if it’s not?
 
 And I can just read about de-escalation. I will Google it now.
 
-{{< figure src="images/does-teaching-make-me-happy/03.jpeg" caption="I just downloaded and printed (double-sided)." >}}
+{{< figure src="images/does-teaching-make-me-happy/03.jpeg" alt="Two papers on a wooden surface, one titled 'De-Escalation Tips'." caption="I just downloaded and printed (double-sided)." >}}
 
 ### I think I will take a personal day on Monday.

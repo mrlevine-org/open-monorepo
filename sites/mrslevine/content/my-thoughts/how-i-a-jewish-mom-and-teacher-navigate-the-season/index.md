@@ -9,7 +9,7 @@ medium_id: b8d8e26eb666
 draft: false
 ---
 
-{{< figure src="images/how-i-a-jewish-mom-and-teacher-navigate-the-season/01.jpeg" caption="My friend Anne made me Hanukkah Harry when we taught together in the 1990s." >}}
+{{< figure src="images/how-i-a-jewish-mom-and-teacher-navigate-the-season/01.jpeg" alt="A fabric doll wears a blue robe with menorahs and stars." caption="My friend Anne made me Hanukkah Harry when we taught together in the 1990s." >}}
 
 I woke up this morning to find a text from Hannah. A TikTok of a current trend. A girl her age lip-synching to, “I know something you don’t. I know something you will never know.”
 
@@ -29,7 +29,7 @@ The first Saturday idea was ingenious, don’t you think? Since Hanukkah often f
 
 I am Jewish. My husband is Jewish, and we do not celebrate Christmas. We celebrate Hanukkah, and when my kids were little, Hanukkah was a big deal.
 
-{{< figure src="images/how-i-a-jewish-mom-and-teacher-navigate-the-season/02.jpeg" caption="Years ago, before Etsy, a friend gave me the number of a woman who made Christmas stockings. I will never forget how excited she was to make these for me." >}}
+{{< figure src="images/how-i-a-jewish-mom-and-teacher-navigate-the-season/02.jpeg" alt="Two blue and white patterned Christmas stockings with names hang from hooks." caption="Years ago, before Etsy, a friend gave me the number of a woman who made Christmas stockings. I will never forget how excited she was to make these for me." >}}
 
 [“Since Christmas is generally accepted as an important and universal experience in American childhood, kids of other faiths often feel left out of the celebrations.”](https://www.cnn.com/2019/12/22/us/hanukkah-questions-answered-trnd/index.html)
 
@@ -41,7 +41,7 @@ However, many people may not know that in the 1800s, [“rabbis concerned about 
 
 #### So that is what I chose to do.
 
-{{< figure src="images/how-i-a-jewish-mom-and-teacher-navigate-the-season/03.jpeg" caption="A Hanukkah Version of Peanut Butter Blossoms. Instead of Kisses, I used chocolate Gelt." >}}
+{{< figure src="images/how-i-a-jewish-mom-and-teacher-navigate-the-season/03.jpeg" alt="Rows of cookies with chocolate menorahs on top." caption="A Hanukkah Version of Peanut Butter Blossoms. Instead of Kisses, I used chocolate Gelt." >}}
 
 As a mom, I have chosen to celebrate holidays with Charlie and Hannah, a personal choice — my choice.
 
@@ -79,7 +79,7 @@ Children want to make connections. They want to see themselves in the books and 
 
 [Thank you to Rabbi Sari Laufer, for writing the article: *Why Is It Still So Freakin’ Hard to Be a Jewish Kid at Christmas?*](https://www.kveller.com/why-is-it-still-so-freakin-hard-to-be-a-jewish-kid-at-christmas/) because it is not just children who want to feel connected. I like to feel connected too.
 
-{{< figure src="images/how-i-a-jewish-mom-and-teacher-navigate-the-season/04.jpeg" caption="Thank you to my dear friend Michelle, who I met at Miramar Elementary in the 1990s. For as long as I can remember, she has sent me a beautiful, hand-picked Hanukkah card. It always means so much to me because I know she has to go out of her way to get it. I know that she is sending out Christmas cards to everyone else. This is the front of my card from Hanukkah 2021." >}}
+{{< figure src="images/how-i-a-jewish-mom-and-teacher-navigate-the-season/04.jpeg" alt="A dreidel with swirling lines and the words 'Sing a song, light a light, spin a dreidel every night'." caption="Thank you to my dear friend Michelle, who I met at Miramar Elementary in the 1990s. For as long as I can remember, she has sent me a beautiful, hand-picked Hanukkah card. It always means so much to me because I know she has to go out of her way to get it. I know that she is sending out Christmas cards to everyone else. This is the front of my card from Hanukkah 2021." >}}
 
 I was just about to submit my story when Hannah came out from an online interview for a summer internship. She was very excited and felt such a connection to the man who interviewed her.
 
@@ -93,4 +93,4 @@ No different than when she was a little girl.
 
 ***Subscribe to*** [***Insights from Educate***](https://insightsfromeducate.substack.com/welcome) ***for a biweekly dose of professional learning and inspiration from authentic voices in education.***
 
-![](images/how-i-a-jewish-mom-and-teacher-navigate-the-season/05.png)
+![The word 'Educate' in stylized text, with an illustration of books and a pencil.](images/how-i-a-jewish-mom-and-teacher-navigate-the-season/05.png)
