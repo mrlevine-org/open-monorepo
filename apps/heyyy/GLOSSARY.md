@@ -11,6 +11,8 @@ heyyy's nouns. Use them the same way in code, the database and chat.
 | **Preview** | A change waiting for its owner, at `<name>.heyyy.website`, with Make it live, Try again and Get help under it. With nothing waiting, that address shows the live site. Not "draft" or "staging". |
 | **Cap** | The most requests an owner can make in a day: 5. Every request counts, except one that failed because heyyy itself broke. |
 | **AI budget** | The most heyyy spends on AI in a month. When it is used up, heyyy pauses AI for everyone until the 1st. |
+| **Photo** | A picture on a site's page, sent by its owner with a request (ADR 0023). Waits privately until its change goes live. Not "image". |
+| **Alt text** | A photo's description for people who can't see it. Every photo has one, drafted by a vision model and checked by people. |
 | **Brief** | What a site is for, who visits, what they should do, how it sounds, and the owner's rules (what they said always, never or from now on). It lives in the site's `AGENTS.md`; the AI keeps it, and owners never see it in heyyy. Not "profile" or "plan". |
 | **Change** | One pull request that answers a request, merged into a site when its owner taps Make it live. Undo is a revert. |
 | **Boilerplate** | The shared, versioned starting point a site is made from: settings that import the theme, plus starter content. Each site pins one version. |
