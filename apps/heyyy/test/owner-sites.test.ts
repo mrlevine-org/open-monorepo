@@ -1080,14 +1080,20 @@ test("the waiting page says which part is running", async () => {
   assert.equal(json.step, "changing");
 });
 
-// A fake GitHub App: it files issues numbered from 500, or refuses.
-function fakeIssues(refuse = false) {
+// A fake GitHub App: it files issues numbered from 500, or refuses; `labeled` keeps the labels it was asked to add.
+const labeled: string[] = [];
+function fakeIssues(refuse = false, refuseLabel = false) {
   const filed: NewIssue[] = [];
+  labeled.length = 0;
   const filer: IssueFiler = {
     async file(issue) {
       if (refuse) throw new GitHubError("GitHub issue failed: 403 Resource not accessible", false);
       filed.push(issue);
       return { number: 499 + filed.length, url: `https://github.com/mrlevine-org/monorepo/issues/${499 + filed.length}` };
+    },
+    async label(issue, name) {
+      if (refuseLabel) throw new GitHubError("GitHub label failed: 502", true);
+      labeled.push(`#${issue} ${name}`);
     },
   };
   issues.filer = () => filer;
@@ -1125,14 +1131,14 @@ test("the Action's notes show on the waiting page, then the preview, with a link
   owner.env.PROGRESS_TOKEN = "secret";
   const waiting = (await owner.ask("potato", "Add PBS Kids")).headers.get("location")!;
   assert.equal((await report(owner.env, { issue: 500, note: "Reading your Favorite Websites page" })).status, 204);
-  const working = (await (await owner.get(`${waiting}.json`)).json()) as { finished: boolean; note: string };
-  assert.equal(working.finished, false);
+  const working = (await (await owner.get(`${waiting}.json`)).json()) as { state: string; note: string };
+  assert.equal(working.state, "working");
   assert.equal(working.note, "Reading your Favorite Websites page");
   assert.match(await (await owner.get(waiting)).text(), /Reading your Favorite Websites page…/);
   // One request at a time, even while it waits for the owner.
   assert.equal((await report(owner.env, { issue: 500, ready: { pr: 501 } })).status, 204);
-  const ready = (await (await owner.get(`${waiting}.json`)).json()) as { finished: boolean };
-  assert.equal(ready.finished, true);
+  const ready = (await (await owner.get(`${waiting}.json`)).json()) as { state: string };
+  assert.equal(ready.state, "ready");
   const page = await (await owner.get(waiting)).text();
   assert.match(page, /<h1>Your change is ready<\/h1>/);
   assert.match(page, /href="https:\/\/potato\.heyyy\.website\/" target="_blank"[^>]*>See it/);
@@ -1140,6 +1146,63 @@ test("the Action's notes show on the waiting page, then the preview, with a link
   assert.equal(second.headers.get("location"), waiting, "a waiting change holds the site to one request");
   // The notes stop once it's ready: a late one changes nothing.
   assert.equal((await report(owner.env, { issue: 500, note: "late" })).status, 404);
+});
+
+// Files a request for potato and has the Action report its preview ready; returns its waiting page's address.
+async function readyRequest(owner: Awaited<ReturnType<typeof signedIn>>) {
+  owner.env.PROGRESS_TOKEN = "secret";
+  const waiting = (await owner.ask("potato", "Add PBS Kids")).headers.get("location")!;
+  await report(owner.env, { issue: 500, ready: { pr: 501 } });
+  return waiting;
+}
+
+test("Make it live approves the waiting change once, and the page says so until it's live", async () => {
+  fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const waiting = await readyRequest(owner);
+  assert.match(await (await owner.get(waiting)).text(), /<form method="post" action="\/sites\/potato\/requests\/[0-9a-f-]{36}\/live"><button type="submit">Make it live<\/button><\/form>/);
+  const tap = await owner.post(`${waiting}/live`, {}, owner.cookie);
+  assert.equal(tap.headers.get("location"), waiting);
+  await owner.post(`${waiting}/live`, {}, owner.cookie);
+  assert.deepEqual(labeled, ["#500 approved"], "a double tap labels it once");
+  const page = await (await owner.get(waiting)).text();
+  assert.match(page, /<h1>Putting it live<\/h1>/);
+  assert.doesNotMatch(page, /Make it live<\/button>/);
+  assert.equal(((await (await owner.get(`${waiting}.json`)).json()) as { state: string }).state, "approved");
+  // The live workflow reports back; the owner lands on their site page with the news.
+  assert.equal((await report(owner.env, { issue: 500, live: true })).status, 204);
+  const done = await (await owner.follow(await owner.get(waiting))).text();
+  assert.match(done, /<strong>Done!<\/strong> Your change is live\./);
+  // The site takes requests again.
+  assert.doesNotMatch(done, /heyyy is working on/);
+});
+
+test("if GitHub won't take the approval, the owner can tap Make it live again", async () => {
+  fakeIssues(false, true);
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const waiting = await readyRequest(owner);
+  const page = await (await owner.follow(await owner.post(`${waiting}/live`, {}, owner.cookie))).text();
+  assert.match(page, /heyyy couldn(&#39;|')t put that live just now/);
+  assert.match(await (await owner.get(waiting)).text(), /Make it live<\/button>/);
+});
+
+test("only the owner can make a change live, and only a waiting one", async () => {
+  fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  owner.env.PROGRESS_TOKEN = "secret";
+  const waiting = (await owner.ask("potato", "Add PBS Kids")).headers.get("location")!;
+  // Still working: nothing to approve.
+  await owner.post(`${waiting}/live`, {}, owner.cookie);
+  assert.deepEqual(labeled, []);
+  // Signed out: back to the home page.
+  await report(owner.env, { issue: 500, ready: { pr: 501 } });
+  assert.equal((await owner.post(`${waiting}/live`, {})).headers.get("location"), "/");
+  assert.deepEqual(labeled, []);
+  // A live report for a request that isn't waiting or running changes nothing.
+  assert.equal((await report(owner.env, { issue: 999, live: true })).status, 404);
 });
 
 test("when the Action can't make the change, the owner is told why on their site page", async () => {

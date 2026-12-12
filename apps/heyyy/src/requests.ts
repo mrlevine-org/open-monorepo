@@ -64,19 +64,47 @@ const MAX_NOTE = 120;
 export type Progress =
   | { note: string }
   | { ready: { pr: number } }
+  | { live: true }
   | { end: { outcome: "miss" | "error"; message: string } };
+
+// The note a waiting change gets when its owner taps Make it live (#374), until the live workflow reports back.
+export const APPROVED_NOTE = "Putting it live";
+
+// Marks a waiting change as approved. False if it isn't waiting, or was approved already (a double tap).
+export async function approveRequest(db: Database, id: string): Promise<boolean> {
+  const updated = await db.prepare("UPDATE requests SET note = ? WHERE id = ? AND outcome = 'ready' AND note IS NULL").bind(APPROVED_NOTE, id).run();
+  return updated.meta.changes === 1;
+}
+
+// Where a request filed as an issue is, for its waiting page.
+export type FiledState = "working" | "ready" | "approved" | "finished";
+
+export function filedState(row: RequestRow, now = Date.now()): FiledState {
+  if (row.outcome === "ready") return row.note === APPROVED_NOTE ? "approved" : "ready";
+  return result(row, now) ? "finished" : "working";
+}
 
 // Returns false when no running request has that issue.
 export async function reportProgress(db: Database, issue: number, progress: Progress, now = Date.now()): Promise<boolean> {
-  const row = await db.prepare("SELECT id FROM requests WHERE issue_number = ? AND outcome IS NULL").bind(issue).first<{ id: string }>();
+  // Notes and a preview come while the agent works; going live, or failing to, also after the owner approved.
+  const working = "note" in progress || "ready" in progress;
+  const row = await db
+    .prepare(`SELECT id FROM requests WHERE issue_number = ? AND ${working ? "outcome IS NULL" : "(outcome IS NULL OR outcome = 'ready')"}`)
+    .bind(issue)
+    .first<{ id: string }>();
   if (!row) return false;
   if ("note" in progress) {
     await db.prepare("UPDATE requests SET note = ? WHERE id = ? AND outcome IS NULL").bind(progress.note.replace(/\s+/g, " ").trim().slice(0, MAX_NOTE), row.id).run();
   } else if ("ready" in progress) {
     await db.prepare("UPDATE requests SET step = 'finished', outcome = 'ready', note = NULL, preview_pr = ? WHERE id = ? AND outcome IS NULL").bind(progress.ready.pr, row.id).run();
+  } else if ("live" in progress) {
+    await db
+      .prepare("UPDATE requests SET step = 'finished', outcome = 'done', message = 'Your change is live. It can take a minute to show everywhere.', note = NULL, finished_at = ? WHERE id = ?")
+      .bind(now, row.id)
+      .run();
   } else {
     await db
-      .prepare("UPDATE requests SET step = 'finished', outcome = ?, message = ?, note = NULL, finished_at = ? WHERE id = ? AND outcome IS NULL")
+      .prepare("UPDATE requests SET step = 'finished', outcome = ?, message = ?, note = NULL, finished_at = ? WHERE id = ?")
       .bind(progress.end.outcome, progress.end.message.replace(/\s+/g, " ").trim().slice(0, 300), now, row.id)
       .run();
   }

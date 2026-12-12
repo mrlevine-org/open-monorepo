@@ -4,7 +4,7 @@ import { cookie } from "./auth.ts";
 import { MAX_REQUEST } from "./change.ts";
 import { ago, changeLine, type ChangeRecord } from "./history.ts";
 import { MAX_SITES, type Site } from "./owner-sites.ts";
-import { partLabel, STEP_LABELS, type RequestRow, type Step } from "./requests.ts";
+import { filedState, partLabel, STEP_LABELS, type RequestRow, type Step } from "./requests.ts";
 import { escape } from "./page.ts";
 
 // How the last request went, shown once on the site page after a redirect.
@@ -206,36 +206,48 @@ ${after}
 </script>`;
 }
 
-// The waiting page of a request filed as an issue (#376, ADR 0022): what the agent is doing now, in its own words,
-// then the owner's preview. Nothing is kept of the agent's work: the note is replaced each time. The Make it live,
-// Try again and Get help buttons come with their own slices.
+// The waiting page of a request filed as an issue (#376, ADR 0022): what the agent is doing now, in its own words;
+// then the owner's preview with Make it live (#374); then "Putting it live" until it is. Nothing is kept of the
+// agent's work: the note is replaced each time. Try again and Get help come with their own slices.
 export function filedBody(row: RequestRow, next: string): string {
-  const json = `/sites/${escape(row.site_name)}/requests/${escape(row.id)}.json`;
+  const state = filedState(row);
+  const site = escape(row.site_name);
   const issue = row.issue_number === null ? "" : ` <a href="${ISSUES_URL}/${row.issue_number}" target="_blank" rel="noopener">Request #${row.issue_number}<span class="visually-hidden"> (opens in a new tab)</span></a>`;
   const asked = `<p class="muted">You asked: “${escape(row.request)}”${issue}</p>`;
-  if (row.outcome === "ready") {
+  const back = `<p><a href="${escape(next)}">Back to your site</a></p>`;
+  const seeIt = `<a href="https://${site}.heyyy.website/" target="_blank" rel="noopener">See it<span class="visually-hidden"> (opens in a new tab)</span></a>`;
+  if (state === "ready") {
     return `<h1>Your change is ready</h1>
 ${asked}
-<p><a class="button" href="https://${escape(row.site_name)}.heyyy.website/" target="_blank" rel="noopener">See it<span class="visually-hidden"> (opens in a new tab)</span></a></p>
-<p>This is a preview: nobody else sees it yet.</p>
-<p><a href="${escape(next)}">Back to your site</a></p>`;
+<p><a class="button" href="https://${site}.heyyy.website/" target="_blank" rel="noopener">See it<span class="visually-hidden"> (opens in a new tab)</span></a></p>
+<p>This is a preview: nobody else sees it until you make it live.</p>
+<form method="post" action="/sites/${site}/requests/${escape(row.id)}/live"><button type="submit">Make it live</button></form>
+${back}`;
   }
-  return `<h1>Working on it</h1>
+  const heading = state === "approved" ? "Putting it live" : "Working on it";
+  const said = state === "approved" ? `Putting your change on your site. ${seeIt} while you wait.` : `${escape(row.note ?? "Sent to heyyy")}…`;
+  const after =
+    state === "approved"
+      ? `<p>This takes a minute or two.</p>`
+      : `<p>This takes a minute or two. You can close this page; heyyy keeps going, and we'll email you when your change is ready.</p>`;
+  const json = `/sites/${site}/requests/${escape(row.id)}.json`;
+  return `<h1>${heading}</h1>
 ${asked}
-<p class="note" id="note" role="status" aria-live="polite">${escape(row.note ?? "Sent to heyyy")}…</p>
-<p>This takes a minute or two. You can close this page; heyyy keeps going, and we'll email you when your change is ready.</p>
-<p><a href="${escape(next)}">Back to your site</a></p>
+<p class="note" id="note" role="status" aria-live="polite">${said}</p>
+${after}
+${back}
 <noscript><meta http-equiv="refresh" content="5"></noscript>
 <script>
 (async () => {
+  const shown = ${JSON.stringify(state)};
   const note = document.getElementById("note");
   for (;;) {
     await new Promise((wait) => setTimeout(wait, 3000));
     try {
       const now = await (await fetch(${JSON.stringify(json)}, { cache: "no-store" })).json();
-      if (now.finished) return location.reload();
+      if (now.state !== shown) return location.reload();
       // Announced once per change, not on every check.
-      if (now.note && note.textContent !== now.note + "…") note.textContent = now.note + "…";
+      if (shown === "working" && now.note && note.textContent !== now.note + "…") note.textContent = now.note + "…";
     } catch {
       // A dropped connection: try again on the next tick.
     }

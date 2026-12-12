@@ -35,7 +35,7 @@ import { nextUpNext, saveUpNext, upNextFor, withUpNext } from "./up-next.ts";
 import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
-import { filedRequest, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
+import { approveRequest, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
 import { backToSite, busyBlock, clearFlash, filedBody, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
@@ -90,6 +90,7 @@ const SITE_PATH = /^\/sites\/([a-z0-9-]+)$/;
 const CHANGE_PATH = /^\/sites\/([a-z0-9-]+)\/change$/;
 const PUBLISH_PATH = /^\/sites\/([a-z0-9-]+)\/publish$/;
 const UNDO_PATH = /^\/sites\/([a-z0-9-]+)\/changes\/(\d+)\/undo$/;
+const LIVE_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/live$/;
 const REQUEST_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})(\.json)?$/;
 
 export default {
@@ -111,6 +112,8 @@ export default {
       if (change) return changeSite(request, env, change[1]);
       const publish = PUBLISH_PATH.exec(url.pathname);
       if (publish) return republish(request, env, publish[1]);
+      const live = LIVE_PATH.exec(url.pathname);
+      if (live) return makeItLive(request, env, live[1], live[2]);
       const undo = UNDO_PATH.exec(url.pathname);
       if (undo) return undoSite(request, env, undo[1], Number(undo[2]));
       switch (url.pathname) {
@@ -300,6 +303,27 @@ async function changeSite(request: Request, env: Env, name: string): Promise<Res
   return startInBackground(env, name, owner.id, asked);
 }
 
+// Make it live (#374, ADR 0022): the owner approves the change waiting as their preview. heyyy labels its issue
+// `approved` with its Issues-only key; the live workflow checks and merges the pull request, then reports back.
+async function makeItLive(request: Request, env: Env, name: string, id: string): Promise<Response> {
+  const owner = await ownerFor(env.DB, request);
+  if (!owner) return toHome();
+  const row = await getRequest(env.DB, id);
+  if (!row || row.site_name !== name || row.owner_id !== owner.id || row.issue_number === null) return notFound();
+  const back = new Response(null, { status: 303, headers: { location: `/sites/${name}/requests/${id}` } });
+  const filer = issues.filer(env);
+  if (!filer || !(await approveRequest(env.DB, id))) return back;
+  try {
+    await filer.label(row.issue_number, "approved");
+  } catch (error) {
+    console.error("Couldn't approve a request", name, error instanceof GitHubError ? error.message : "unexpected error");
+    // Back to waiting for the owner, so they can tap it again.
+    await env.DB.prepare("UPDATE requests SET note = NULL WHERE id = ? AND outcome = 'ready'").bind(id).run();
+    return backToSite(name, { kind: "error", text: "heyyy couldn't put that live just now. Please try again in a minute." });
+  }
+  return back;
+}
+
 // The request Action's reports (#376): { issue, note } while it works, then { issue, ready: { pr } } or
 // { issue, end: { outcome, message } }. Only with the shared token; nothing else here reads a session.
 async function progress(request: Request, env: Env): Promise<Response> {
@@ -312,6 +336,7 @@ async function progress(request: Request, env: Env): Promise<Response> {
   let report: Progress;
   if (typeof body.note === "string") report = { note: body.note };
   else if (body.ready && Number.isInteger(body.ready.pr)) report = { ready: { pr: body.ready.pr as number } };
+  else if ((body as { live?: unknown }).live === true) report = { live: true };
   else if (body.end && (body.end.outcome === "miss" || body.end.outcome === "error") && typeof body.end.message === "string") report = { end: { outcome: body.end.outcome, message: body.end.message } };
   else return text("Bad report", 400);
   return (await reportProgress(env.DB, issue, report)) ? new Response(null, { status: 204 }) : text("Not found", 404);
@@ -463,7 +488,7 @@ async function waitingPage(request: Request, env: Env, name: string, id: string,
   const next = `/sites/${name}?request=${id}`;
   // A request filed as an issue is answered by an Action: it reports a note while it works, then a preview or why not.
   if (row.issue_number !== null) {
-    if (json) return Response.json({ finished: row.outcome !== null || done !== null, note: row.note, next }, { headers: { "cache-control": "no-store" } });
+    if (json) return Response.json({ state: filedState(row), note: row.note, next }, { headers: { "cache-control": "no-store" } });
     if (done) return new Response(null, { status: 303, headers: { location: next } });
     return html("Working on it", filedBody(row, next), 200, { signedIn: true });
   }

@@ -28,6 +28,8 @@ export interface FiledIssue {
 
 export interface IssueFiler {
   file(issue: NewIssue): Promise<FiledIssue>;
+  // Adds one label to an issue: `approved` asks the live workflow to merge its request's change (#374, ADR 0022).
+  label(issue: number, name: string): Promise<void>;
 }
 
 /** `retryable` is true when trying again later might work: a network error, a 403 rate limit, a 429 or a 5xx. */
@@ -72,6 +74,13 @@ export function createIssueFiler(config: GitHubAppConfig): IssueFiler {
       });
       const { number, html_url } = (await response.json()) as { number: number; html_url: string };
       return { number, url: html_url };
+    },
+    async label(issue, name) {
+      await github("label", doFetch, `${API}/repos/${config.repo}/issues/${issue}/labels`, {
+        method: "POST",
+        headers: { ...HEADERS, Authorization: `Bearer ${await installationToken()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ labels: [name] }),
+      });
     },
   };
 }

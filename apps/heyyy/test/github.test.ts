@@ -94,3 +94,17 @@ test("a failed token request is a GitHubError, and the next issue tries again", 
   await assert.rejects(filer.file({ title: "t", body: "b" }), GitHubError);
   assert.equal(bad.calls.tokens.length, 2);
 });
+
+test("the App labels an issue with its installation token", async () => {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fetch = (async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    if (url.endsWith("/access_tokens")) return Response.json({ token: "ghs_x", expires_at: new Date(Date.now() + 3600_000).toISOString() });
+    return Response.json([{ name: "approved" }]);
+  }) as typeof globalThis.fetch;
+  await createIssueFiler({ ...base, fetch }).label(500, "approved");
+  const labelCall = calls.at(-1)!;
+  assert.equal(labelCall.url, "https://api.github.com/repos/mrlevine-org/monorepo/issues/500/labels");
+  assert.equal(labelCall.init.body, JSON.stringify({ labels: ["approved"] }));
+  assert.equal((labelCall.init.headers as Record<string, string>).Authorization, "Bearer ghs_x");
+});
