@@ -88,6 +88,21 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node main/apps/heyyy/scripts/publish-folder.ts "$SITE" "$RUNNER_TEMP/built" "$SHA" preview
+      # A push of Mr. Levine's (the App's own pushes are the agent's) to a change its owner asked him to help with
+      # (heyyy ADR 0022, #375): its new preview is up, so the owner goes back to Make it live. heyyy ignores this for a
+      # change nobody asked him about.
+      - name: Tell heyyy the fix is up
+        if: github.event.action == 'synchronize' && github.event.sender.login != 'heyyy-requests[bot]'
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR: ${{ github.event.pull_request.number }}
+          PROGRESS_TOKEN: ${{ secrets.PROGRESS_TOKEN }}
+        run: |
+          issue="${HEAD_REF#request/}"
+          if ! [[ "$issue" =~ ^[0-9]+$ ]] || [ -z "$PROGRESS_TOKEN" ]; then exit 0; fi
+          body=$(jq -nc --argjson issue "$issue" --argjson pr "$PR" '{issue: $issue, fixed: {pr: $pr}}')
+          curl -sS --max-time 20 -X POST https://heyyy.website/api/progress \
+            -H "authorization: Bearer $PROGRESS_TOKEN" -H "content-type: application/json" -d "$body" -o /dev/null -w 'heyyy answered %{http_code}\n' || true
       - name: Take the preview away
         if: github.event.action == 'closed' && github.event.pull_request.merged == false
         env:
