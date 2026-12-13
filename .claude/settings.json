@@ -6,5 +6,9 @@
   },
   "enabledPlugins": {
     "mattpocock-skills@claude-plugins-official": true
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "node \"${CLAUDE_PROJECT_DIR:-.}/.claude/statusline.mjs\""
   }
 }
