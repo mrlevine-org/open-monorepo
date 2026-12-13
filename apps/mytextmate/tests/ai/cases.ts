@@ -86,6 +86,9 @@ export const cases: Case[] = [
   { text: `do i have anything on ${shortDate(date(10)).split(", ")[1].toLowerCase()}`, expect: [{ type: "readEvents", date: date(10) }] },
   { text: "what do i have tomorrow?", expect: [{ type: "readEvents", date: date(1) }] },
   { text: "anything going on saturday", expect: [{ type: "readEvents", date: nextWeekday("Saturday") }] },
+  // A named month or a stretch between two dates shows only those days (#531)
+  { text: "whats in february", expect: [{ type: "readEvents", from: (from: unknown) => typeof from === "string" && from.slice(5) === "02-01", through: (to: unknown) => typeof to === "string" && /^\d{4}-02-(28|29)$/.test(to) }] },
+  { text: "anything between now and march", expect: [{ type: "readEvents", from: date(0), through: (to: unknown) => typeof to === "string" && /^\d{4}-03-31$/.test(to) }] },
 
   // updateEvent
   { text: "finished the essay", expect: [{ type: "updateEvent", eventId: "essay", done: true }] },

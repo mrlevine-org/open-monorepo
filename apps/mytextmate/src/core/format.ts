@@ -214,6 +214,26 @@ export function dayText(events: StoredEvent[], day: Date, timeZone: string): str
   return [`${name}:`, ...events.map((event) => itemLine(event, timeZone))].join("\n");
 }
 
+// The reply to a question about a stretch ("what's in January"), from the local day `from` to `through` ("YYYY-MM-DD"):
+//
+//   Jan 1, 2027 to Jan 31, 2027:
+//
+//   Fri, Jan 8, 3:00 PM
+//   Dentist
+//
+// or "Nothing from Jan 1, 2027 to Jan 31, 2027." Items are laid out as in any list reply (#531).
+export function spanText(events: StoredEvent[], from: string, through: string, timeZone: string, now: Date): string {
+  const name = (date: string) => formatDayForUser(localToUtc(`${date}T12:00`, timeZone), timeZone, true).replace(/^\w{3}, /, "");
+  const label = `${name(from)} to ${name(through)}`;
+  if (!events.length) return `Nothing from ${label}.`;
+  const items = events.map((event) => {
+    const date = new Date(event.dateTime!);
+    const when = event.allDay ? formatDayForUser(date, timeZone, laterYear(date, now, timeZone)) : formatForUser(date, timeZone, laterYear(date, now, timeZone));
+    return `${dayTag(date, now, timeZone)}${when}\n${named(event, true)}${event.done ? " (done)" : ""}`;
+  });
+  return `${label}:\n\n${items.join("\n\n")}`;
+}
+
 // The event IDs a list shows, item 1 first, as digestText numbers them: dated items, then to-dos, up to `maxItems`.
 export function listedIds(upcoming: StoredEvent[], todos: StoredEvent[], maxItems: number | null = null): string[] {
   const shown = maxItems === null ? [...upcoming, ...todos] : [...upcoming, ...todos].slice(0, maxItems);

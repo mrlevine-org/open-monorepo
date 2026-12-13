@@ -15,7 +15,9 @@ export type Action =
   // days: a range they asked for ("next 30 days"), or "all" for everything; otherwise their lookAheadDays.
   // date: "YYYY-MM-DD" in the user's time zone, when they ask about one day ("anything on nov 4?"): only that day shows.
   // hidden: they ask what they've hidden ("what's hidden?").
-  | { type: "readEvents"; days?: number | "all"; date?: string; hidden?: true }
+  // from, through: a stretch they asked about ("what's in January", "anything between now and March"), "YYYY-MM-DD" in
+  // the user's time zone, both ends included: only those days show, with no to-dos (#531).
+  | { type: "readEvents"; days?: number | "all"; date?: string; hidden?: true; from?: string; through?: string }
   | { type: "updateEvent"; eventId: string; title?: string; localDateTime?: string; done?: boolean; remind?: Remind; allDay?: boolean }
   // One time of a weekly or monthly repeat is off ("no book club march 12"): that local day, "YYYY-MM-DD", is skipped
   // and the rest of the repeat stays (Mr. Levine, 2026-11-23).

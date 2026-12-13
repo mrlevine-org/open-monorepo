@@ -520,7 +520,7 @@ async function apply(
       // Nothing saved and no working Canvas: say how to fill the list, not "All clear" (reflect 2026-11-16).
       if (await store.hasNothingToList(db, user.id)) return EMPTY_LIST_TEXT;
       // The list's numbering is saved, so "done 3" means its third item (see numbers.ts).
-      const digest = await buildDigest(db, user, now, { days: action.days, date: action.date });
+      const digest = await buildDigest(db, user, now, { days: action.days, date: action.date, from: action.from, through: action.through });
       await store.setListIds(db, user.id, digest.listIds);
       return digest.body; // how to get more each day now ends a MORE reply instead (2026-11-20)
     }

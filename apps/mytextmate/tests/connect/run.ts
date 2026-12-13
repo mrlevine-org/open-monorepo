@@ -1757,6 +1757,22 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    name: "\"what's in a month\" shows only that stretch, with no to-dos, and says so when it's empty (#531)",
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + 30 * 60_000));
+      const user = (await store.findUser(fake.db, "student"))!;
+      await store.createEvent(fake.db, user.id, { title: "Dentist", dateTime: new Date("2027-01-12T15:00:00Z"), remindAt: null, repeat: null, input: "test" });
+      await store.createEvent(fake.db, user.id, { title: "Prom", dateTime: new Date("2027-03-05T23:00:00Z"), remindAt: null, repeat: null, input: "test" });
+      await store.createEvent(fake.db, user.id, { title: "Buy stamps", dateTime: null, remindAt: null, repeat: null, input: "test" });
+      const jan = await textActions(fake, "what's in january", [{ type: "readEvents", from: "2027-01-01", through: "2027-01-31" }]);
+      const feb = await textActions(fake, "what's in february", [{ type: "readEvents", from: "2027-02-01", through: "2027-02-28" }]);
+      const ok = jan.startsWith("Jan 1, 2027 to Jan 31, 2027:") && jan.includes("Dentist") && !jan.includes("Prom") && !jan.includes("stamps") &&
+        feb === "Nothing from Feb 1, 2027 to Feb 28, 2027.";
+      return ok ? undefined : `${JSON.stringify(jan)} / ${JSON.stringify(feb)}`;
+    },
+  },
+  {
     // A stray tick in Canvas's planner never hides a deadline (decided 2026-10-29); graded is done, like legacy
     // (2026-11-01). A teacher's redo request reopens an item, even one the student texted done.
     name: "submitted, excused or graded is done; a tick isn't; a redo request reopens even a texted done",

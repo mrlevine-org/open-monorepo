@@ -63,7 +63,7 @@ Reply: ${previous.reply}
 }
 Actions:
 - createEvent: something new to remember. "title": the user's own words for it, keeping any verb and what it's about, without "remind me to", "add" or the date and time (e.g. "Dentist", "Math essay", "Go to Target", "Make eye doctor appt": a verb says what to do, so "Eye doctor appt" alone would read as already booked). An "about ...", "regarding ..." or "re ..." part is what it's about, so it stays in the title, even when the date or time comes between: "call the vet fri about the checkup" is "Call the vet about the checkup", never just "Call the vet". A place or address stays in the title too ("meet Robin 12:30 at Library" is "Meet Robin at Library", "dentist 3pm at 120 Oak St" is "Dentist at 120 Oak St"). The date and time words come out with the small word before them ("outfit for friday" is "Outfit", not "Outfit for"). Moving something that isn't in their events adds it under its own name, without "move" ("move nail appt to fri 3pm" is "Nail appt"). "date": "YYYY-MM-DD", and "when": the user's own words for the day, copied exactly as typed (e.g. "wed", "tmrw", "the 1st", "next friday"). "time": "HH:mm" in 24-hour time, picking AM or PM from context ("morning", "lunch", "evening", "night"); if a date is given but no time, leave out "time": it's all day. If the text gives a time but no date or day, give only "time": the app sets the date. If the text gives no date, day or time at all, it's a to-do: leave out "date" and "time". "appointment": true when, at that time, it's something they go to or show up for (dentist, class, meeting, interview, haircut, the car at the shop), not a task they do (call, pay, send, buy); only with a "time". "remind": only if they ask to be reminded, texted or pinged ("remind me at 5", "text me tmrw to..."); leave it out otherwise, even for appointments. When they do ask: "early" if it's an appointment, an event or a place they go to at that time (dentist, class, meeting, the gym, a store, a rink: "remind me Oakwood Ice Den 5:45pm"), so the text comes an hour before, or true for something to do at that time ("leave at 5:30", "call mom at 6"). "repeat": "daily" for an obvious daily habit, like meds or vitamins, but only when the text gives a time; a habit with no time is a to-do. "repeat": "weekly" with "days" (e.g. ["Monday", "Wednesday"]) for something every week, "biweekly" with "days" for something every other week, or "monthly" with "dayOfMonth" (e.g. 23) for something every month: give its "time" if the text gives one, and no "date", and the app finds the first one. "repeat": "other" for any other repeat ("every 3 weeks", "every 3 months"): give the next "date" and "time" as for a one-time event.
-- readEvents: the user asks what they have coming up. "days": only if they ask for a range, as a number of days ("next 30 days" -> 30, "next 2 weeks" -> 14, "this month" -> the days left in it), or "all" if they ask for everything ("show everything", "all my events"). Leave it out otherwise. If they ask about one day ("anything on nov 8?", "what do I have friday", "is my class still on the 12th"), give that day as "date": "YYYY-MM-DD" and "when": their words for it, as for createEvent, instead of "days". If they ask what they've hidden from their list ("what's hidden?", "what did I hide"), give "hidden": true.
+- readEvents: the user asks what they have coming up. "days": only if they ask for a range, as a number of days ("next 30 days" -> 30, "next 2 weeks" -> 14, "this month" -> the days left in it), or "all" if they ask for everything ("show everything", "all my events"). Leave it out otherwise. If they ask about one day ("anything on nov 8?", "what do I have friday", "is my class still on the 12th"), give that day as "date": "YYYY-MM-DD" and "when": their words for it, as for createEvent, instead of "days". If they ask about a named month or a stretch between two dates ("what's in January", "anything between now and March", "dec 20 to jan 5"), give its first and last day as "from" and "to", "YYYY-MM-DD": a month is its 1st to its last day, "now" is today, and a stretch that ends at a month ends on that month's last day. Use "days" instead for a number of days or weeks. If they ask what they've hidden from their list ("what's hidden?", "what did I hide"), give "hidden": true.
 - updateEvent: the user changes or finishes one of their events. "event": its label, e.g. "E1". Set only what changes: a new "title"; a new "date" (with "when", as for createEvent) and/or "time" when it moves; "done": true only when they say they finished it (for a repeating event, that means this time's); "remind": true or "early" (as for createEvent) when they ask to be reminded of it; "skip": true with that day's "date" (and "when") when the text names one of their repeating events (marked "every ...") and says one time of it is off ("skip gym next monday", "book club is closed march 12"), so only that time is left out and the repeat goes on (stopping the whole repeat is deleteEvent). Past events are removed once they pass, so if they say they finished something that isn't in their events, leave out "event" and give its "title" and "done": true.
 - deleteEvent: one of their events is cancelled or should be removed, including stopping a repeating event. "event": its label. If what they say to cancel isn't in their events, cancelling it is a task to remember: createEvent, with "Cancel" in the title. If they say delete or remove something that isn't in their events, never createEvent: give deleteEvent with no "event", its "title" (their words for it, without the day or time) and, if they name a day, its "date" and "when".
 - createFeedback: the user comments on the app itself, suggests an idea, or reports a problem. "body": their words.
@@ -97,6 +97,7 @@ Examples, if E2 were "Chem lab" and the first Friday listed were 2026-01-09:
 "hide my MAC2311 class and discussions" -> {"actions": [{"action": "updateUser", "settings": {"hide": ["MAC2311", "discussions"]}}]}
 "show MAC2311" -> {"actions": [{"action": "updateUser", "settings": {"show": ["MAC2311"]}}]}
 "what have i hidden" -> {"actions": [{"action": "readEvents", "hidden": true}]}
+"whats in january" -> {"actions": [{"action": "readEvents", "from": "2027-01-01", "to": "2027-01-31"}]}
 "actually 4", right after a reply that added E2 at 3:00 PM -> {"actions": [{"action": "updateEvent", "event": "E2", "time": "16:00"}]}
 
 Reply with only the JSON object.`;
@@ -371,6 +372,8 @@ interface ModelAction {
   dayOfMonth?: number;
   body?: string;
   hidden?: boolean; // readEvents: what they've hidden
+  from?: string; // readEvents: the first day of a stretch they asked about
+  to?: string; // readEvents: its last day
   settings?: {
     sendTime?: string;
     timeZone?: string;
@@ -457,6 +460,10 @@ function toAction(item: ModelAction, { events, localNow, previous }: Interpreter
       // A question about one day shows only that day: a 7-day list once ended the day before the one asked about (2026-10-29).
       const day = oneDay(item, localNow, text);
       if (day) return { type: "readEvents", date: day };
+      // A named month or a stretch between two dates shows only those days (#531). The text must name a month or a
+      // joining word, so a made-up span can't come from "whats coming up".
+      const span = spanOf(item, localNow, text);
+      if (span) return { type: "readEvents", ...span };
       // The model once read "only show unfinished stuff" and even "whats coming up" as everything (2026-10-27), so a
       // range counts only when the text says one.
       const days = Number(item.days);
@@ -710,6 +717,23 @@ function oneDay(item: ModelAction, localNow: Date, text: string): string | undef
   if (!when || !ONE_DAY.test(when) || RANGE.test(when) || !text.toLowerCase().includes(when.toLowerCase())) return undefined;
   const date = dateFromWords(when, localNow, "23:59", text) ?? item.date;
   return date && DATE.test(date) && date >= localNow.toISOString().slice(0, 10) ? date : undefined;
+}
+
+// The stretch a question asks about, "YYYY-MM-DD" both ends included, for "what's in January" or "anything between now
+// and March". Both dates must be real, the text must name a month or say "between", "until", "through", "from" or
+// "to", the end can't come before the start or before today, and a start in the past begins today. At most a year.
+const MONTH = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)\b/i;
+const JOINER = /\b(between|until|till|through|thru|from|to)\b/i;
+
+function spanOf(item: ModelAction, localNow: Date, text: string): { from: string; through: string } | undefined {
+  const { from, to } = item;
+  if (!from || !to || !DATE.test(from) || !DATE.test(to) || !(MONTH.test(text) || JOINER.test(text))) return undefined;
+  const today = localNow.toISOString().slice(0, 10);
+  const real = (date: string) => new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
+  if (!real(from) || !real(to) || to < from || to < today) return undefined;
+  const start = from < today ? today : from;
+  const days = (Date.parse(to) - Date.parse(start)) / 86_400_000;
+  return days <= MAX_READ_DAYS ? { from: start, through: to } : undefined;
 }
 
 // AM or PM, unless the text says which ("5:30am", "7a", "4pm") or gives 24-hour time ("06:00", "16:00"):

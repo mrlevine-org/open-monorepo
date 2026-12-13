@@ -218,6 +218,37 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
       ],
     },
   },
+  // #531: a named month or a stretch between two dates shows only those days.
+  {
+    name: "a named month reads as that stretch",
+    run: () => interpret("whats in january", { actions: [{ action: "readEvents", from: "2027-01-01", to: "2027-01-31" }] }),
+    expect: { actions: [{ type: "readEvents", from: "2027-01-01", through: "2027-01-31" }] },
+  },
+  {
+    name: "\"between now and march\" runs from today through March 31",
+    run: () => interpret("anything between now and march", { actions: [{ action: "readEvents", from: "2026-11-17", to: "2027-03-31" }] }),
+    expect: { actions: [{ type: "readEvents", from: "2026-11-17", through: "2027-03-31" }] },
+  },
+  {
+    name: "a stretch that began in the past starts today",
+    run: () => interpret("what's in november", { actions: [{ action: "readEvents", from: "2026-11-01", to: "2026-11-30" }] }),
+    expect: { actions: [{ type: "readEvents", from: "2026-11-17", through: "2026-11-30" }] },
+  },
+  {
+    name: "a stretch the text doesn't name is the plain list",
+    run: () => interpret("whats coming up", { actions: [{ action: "readEvents", from: "2026-11-17", to: "2027-03-31" }] }),
+    expect: { actions: [{ type: "readEvents" }] },
+  },
+  {
+    name: "a stretch that ends before it starts, or before today, is dropped",
+    run: () => interpret("whats in march", { actions: [{ action: "readEvents", from: "2027-03-31", to: "2027-03-01" }] }),
+    expect: { actions: [{ type: "readEvents" }] },
+  },
+  {
+    name: "a stretch over a year long is dropped",
+    run: () => interpret("anything until march", { actions: [{ action: "readEvents", from: "2026-11-17", to: "2028-03-31" }] }),
+    expect: { actions: [{ type: "readEvents" }] },
+  },
 ];
 
 let failed = 0;

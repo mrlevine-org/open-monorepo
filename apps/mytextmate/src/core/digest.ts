@@ -1,5 +1,5 @@
 import { DEFAULT_MAX_ITEMS, DEFAULT_SHOW_CLASS } from "./defaults";
-import { dayText, digestText, listedIds, moreText, opener, pullFailedText, quietText } from "./format";
+import { dayText, digestText, spanText, listedIds, moreText, opener, pullFailedText, quietText } from "./format";
 import { once, sendText } from "./send";
 import type { Output } from "./output";
 import { EXAM_DAYS, examHeadsUp } from "./exams";
@@ -15,6 +15,7 @@ const DAY = 86_400_000;
 // `withTip` adds a tip for a feature the user hasn't used yet (the daily digest only) and says which.
 // `days` is a range the user asked for ("next 30 days"), or "all" for everything; otherwise their lookAheadDays.
 // `date` ("YYYY-MM-DD", local) is one day they asked about ("anything on nov 4?"): only that day shows, with no to-dos.
+// `from` and `through` ("YYYY-MM-DD", local, both included) are a stretch they asked about ("what's in January"), shown the same way.
 // With nothing in the look-ahead, it's a quiet list, and `quiet` says what it said (see migrations/0028_quiet_list.sql).
 // `failed` names inputs whose pull failed (see PullFailed), so the list ends with a note to check them.
 // `listIds` is the list's numbering, item 1 first, for the caller to save once it's sent (see numbers.ts).
@@ -27,10 +28,16 @@ export async function buildDigest(
     withTip = false,
     days = user.lookAheadDays as number | "all",
     date,
+    from,
+    through,
     failed = [],
     preview = false,
-  }: { withTip?: boolean; days?: number | "all"; date?: string; failed?: string[]; preview?: boolean } = {},
+  }: { withTip?: boolean; days?: number | "all"; date?: string; from?: string; through?: string; failed?: string[]; preview?: boolean } = {},
 ): Promise<Digest> {
+  if (from && through) {
+    const inSpan = await eventsInSpan(db, user, now, from, through);
+    return { body: spanText(inSpan, from, through, user.timeZone, now), listIds: inSpan.map((event) => event.id) };
+  }
   if (date) {
     const onDay = await eventsOnDay(db, user, now, date);
     return { body: dayText(onDay, localToUtc(`${date}T00:00`, user.timeZone), user.timeZone), listIds: onDay.map((event) => event.id) };
@@ -128,6 +135,16 @@ export async function moreDigest(db: D1Database, user: store.User, now: Date): P
 export async function eventsOnDay(db: D1Database, user: store.User, now: Date, date: string): Promise<store.StoredEvent[]> {
   const end = localToUtc(`${new Date(Date.parse(date) + DAY).toISOString().slice(0, 10)}T00:00`, user.timeZone);
   return (await upcomingEvents(db, user, now, end, end)).filter((event) => localDate(new Date(event.dateTime!), user.timeZone) === date);
+}
+
+// What's on the local days `from` to `through` ("YYYY-MM-DD", both included) from now on, in order, repeats included,
+// habits and done items left out (#531).
+export async function eventsInSpan(db: D1Database, user: store.User, now: Date, from: string, through: string): Promise<store.StoredEvent[]> {
+  const end = localToUtc(`${new Date(Date.parse(through) + DAY).toISOString().slice(0, 10)}T00:00`, user.timeZone);
+  return (await upcomingEvents(db, user, now, end, end)).filter((event) => {
+    const day = localDate(new Date(event.dateTime!), user.timeZone);
+    return day >= from && day <= through;
+  });
 }
 
 export interface Digest {
