@@ -1,0 +1,86 @@
+# The monthly external vulnerability scan (MyTextMate's Security and Privacy Program, section 7; security follow-up 2, decided
+# 2026-11-05; moved here from the old repo, #547): two open-source scanners run from GitHub's computers on the 1st of each month, against the live service.
+#   - OWASP ZAP, full (active) scan of each Worker page: injection, cross-site scripting, CSRF, headers. Every page it can
+#     reach either refuses a request without the callback login or shows a dead one-time link, so it can't text anyone
+#     or change data.
+#   - Nuclei: known vulnerabilities, misconfigurations and exposed files, on every web address we serve.
+#   - npm audit: known vulnerabilities in the Worker's dependencies.
+# Reports are kept as the run's artifacts (90 days). /reflect or the monthly review reads them (`gh run download`);
+# findings are fixed by severity. Run by hand any time: Actions > Security scan > Run workflow, or
+# `gh workflow run security-scan.yml`.
+
+name: Security scan
+
+on:
+  schedule:
+    - cron: "0 15 1 * *" # the 1st of each month, about 10 or 11 AM Eastern
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    name: ZAP (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: web
+            target: https://beta.mytextmate.com/text-only
+          - name: canvas-link
+            target: https://beta.mytextmate.com/canvas/AAAAAAAAAAAAAAAAAAAAAA # a token that never existed
+          - name: inbound
+            target: https://beta.mytextmate.com/bandwidth/inbound
+    steps:
+      - uses: zaproxy/action-full-scan@v0.12.0
+        with:
+          target: ${{ matrix.target }}
+          allow_issue_writing: false # reports stay private in the run, not in public issues
+          fail_action: false
+          artifact_name: zap-${{ matrix.name }}
+
+  nuclei:
+    name: Nuclei
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install Nuclei
+        run: go install -v github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest
+      - name: Scan
+        run: |
+          printf '%s\n' \
+            https://beta.mytextmate.com \
+            https://app.mytextmate.com \
+            https://mytextmate.com \
+            https://www.mytextmate.com > targets.txt
+          mkdir -p nuclei
+          nuclei -l targets.txt -severity info,low,medium,high,critical -jsonl -o nuclei/findings.jsonl -me nuclei/report -silent -no-color || true
+          echo "Findings by severity:" && (jq -r '.info.severity' nuclei/findings.jsonl 2>/dev/null | sort | uniq -c || echo "none")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuclei
+          path: nuclei
+
+  dependencies:
+    name: npm audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Audit
+        run: |
+          mkdir -p audit
+          npm audit --workspace apps/mytextmate --json > audit/npm-audit.json || true
+          npm audit --workspace apps/mytextmate || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit
+          path: audit
