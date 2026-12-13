@@ -218,10 +218,14 @@ export function dayText(events: StoredEvent[], day: Date, timeZone: string): str
 //
 //   Jan 1, 2027 to Jan 31, 2027:
 //
+//   Mon, Jan 4, 6:00 AM
+//   Gym (every Monday)
+//
 //   Fri, Jan 8, 3:00 PM
 //   Dentist
 //
-// or "Nothing from Jan 1, 2027 to Jan 31, 2027." Items are laid out as in any list reply (#531).
+// or "Nothing from Jan 1, 2027 to Jan 31, 2027." Items are laid out as in any list reply (#531). A repeat may show only
+// once (see eventsInSpan), so its line says how it repeats (Mr. Levine, 2026-12-13, #587).
 export function spanText(events: StoredEvent[], from: string, through: string, timeZone: string, now: Date): string {
   const name = (date: string) => formatDayForUser(localToUtc(`${date}T12:00`, timeZone), timeZone, true).replace(/^\w{3}, /, "");
   const label = `${name(from)} to ${name(through)}`;
@@ -229,7 +233,8 @@ export function spanText(events: StoredEvent[], from: string, through: string, t
   const items = events.map((event) => {
     const date = new Date(event.dateTime!);
     const when = event.allDay ? formatDayForUser(date, timeZone, laterYear(date, now, timeZone)) : formatForUser(date, timeZone, laterYear(date, now, timeZone));
-    return `${dayTag(date, now, timeZone)}${when}\n${named(event, true)}${event.done ? " (done)" : ""}`;
+    const repeats = event.repeat ? ` (${repeatWords(event.repeat)})` : "";
+    return `${dayTag(date, now, timeZone)}${when}\n${named(event, true)}${repeats}${event.done ? " (done)" : ""}`;
   });
   return `${label}:\n\n${items.join("\n\n")}`;
 }

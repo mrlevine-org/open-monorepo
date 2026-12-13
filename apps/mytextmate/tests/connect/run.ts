@@ -1762,14 +1762,44 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const fake = fakeD1();
       await connected(fake, new Date(NOW.getTime() + 30 * 60_000));
       const user = (await store.findUser(fake.db, "student"))!;
-      await store.createEvent(fake.db, user.id, { title: "Dentist", dateTime: new Date("2027-01-12T15:00:00Z"), remindAt: null, repeat: null, input: "test" });
-      await store.createEvent(fake.db, user.id, { title: "Prom", dateTime: new Date("2027-03-05T23:00:00Z"), remindAt: null, repeat: null, input: "test" });
+      // The month after next, and the one after that, from the 1st to the last day (local dates).
+      const month = (ahead: number) => {
+        const first = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + ahead, 1));
+        const last = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + ahead + 1, 0));
+        return { from: first.toISOString().slice(0, 10), through: last.toISOString().slice(0, 10) };
+      };
+      const [full, empty] = [month(2), month(3)];
+      const at = (date: string, time: string) => new Date(`${date}T${time}:00Z`);
+      await store.createEvent(fake.db, user.id, { title: "Dentist", dateTime: at(`${full.from.slice(0, 8)}12`, "15:00"), remindAt: null, repeat: null, input: "test" });
       await store.createEvent(fake.db, user.id, { title: "Buy stamps", dateTime: null, remindAt: null, repeat: null, input: "test" });
-      const jan = await textActions(fake, "what's in january", [{ type: "readEvents", from: "2027-01-01", through: "2027-01-31" }]);
-      const feb = await textActions(fake, "what's in february", [{ type: "readEvents", from: "2027-02-01", through: "2027-02-28" }]);
-      const ok = jan.startsWith("Jan 1, 2027 to Jan 31, 2027:") && jan.includes("Dentist") && !jan.includes("Prom") && !jan.includes("stamps") &&
-        feb === "Nothing from Feb 1, 2027 to Feb 28, 2027.";
-      return ok ? undefined : `${JSON.stringify(jan)} / ${JSON.stringify(feb)}`;
+      const name = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+      const shown = await textActions(fake, "what's in that month", [{ type: "readEvents", ...full }]);
+      const none = await textActions(fake, "what's in the next one", [{ type: "readEvents", ...empty }]);
+      const ok = shown.startsWith(`${name(full.from)} to ${name(full.through)}:`) && shown.includes("Dentist") && !shown.includes("stamps") &&
+        none === `Nothing from ${name(empty.from)} to ${name(empty.through)}.`;
+      return ok ? undefined : `${JSON.stringify(shown)} / ${JSON.stringify(none)}`;
+    },
+  },
+  {
+    name: "a span shows a repeat each time within the look-ahead, then once, saying how it repeats (#587)",
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + 30 * 60_000));
+      const user = (await store.findUser(fake.db, "student"))!;
+      const next = new Date(NOW.getTime() + 2 * 86_400_000);
+      next.setUTCHours(15, 0, 0, 0);
+      const weekday = toLocal(next, user.timeZone).getUTCDay();
+      const dayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][weekday];
+      await store.createEvent(fake.db, user.id, { title: "Gym", dateTime: next, remindAt: null, repeat: `weekly:${weekday}`, input: "test" });
+      const today = toLocal(NOW, user.timeZone).toISOString().slice(0, 10);
+      const later = new Date(NOW.getTime() + 90 * 86_400_000).toISOString().slice(0, 10);
+      const farFrom = new Date(NOW.getTime() + 40 * 86_400_000).toISOString().slice(0, 10);
+      const toLater = await textActions(fake, "anything between now and then", [{ type: "readEvents", from: today, through: later }]);
+      const far = await textActions(fake, "what's in that stretch", [{ type: "readEvents", from: farFrom, through: later }]);
+      const count = (text: string) => text.split("\nGym").length - 1;
+      const label = `Gym (every ${dayName})`;
+      const ok = count(toLater) === Math.ceil((user.lookAheadDays - 2) / 7) && toLater.includes(label) && count(far) === 1 && far.includes(label);
+      return ok ? undefined : `${user.lookAheadDays} days / ${JSON.stringify(toLater)} / ${JSON.stringify(far)}`;
     },
   },
   {

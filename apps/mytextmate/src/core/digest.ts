@@ -137,13 +137,20 @@ export async function eventsOnDay(db: D1Database, user: store.User, now: Date, d
   return (await upcomingEvents(db, user, now, end, end)).filter((event) => localDate(new Date(event.dateTime!), user.timeZone) === date);
 }
 
-// What's on the local days `from` to `through` ("YYYY-MM-DD", both included) from now on, in order, repeats included,
-// habits and done items left out (#531).
+// What's on the local days `from` to `through` ("YYYY-MM-DD", both included) from now on, in order, habits and done
+// items left out (#531). A repeat shows each time within the look-ahead, as the daily list shows it, and past it only
+// its first time in the span, so a weekly class doesn't fill a stretch to March (Mr. Levine, 2026-12-13, #587).
 export async function eventsInSpan(db: D1Database, user: store.User, now: Date, from: string, through: string): Promise<store.StoredEvent[]> {
   const end = localToUtc(`${new Date(Date.parse(through) + DAY).toISOString().slice(0, 10)}T00:00`, user.timeZone);
+  const lookAhead = now.getTime() + user.lookAheadDays * DAY;
+  const shown = new Set<string>();
   return (await upcomingEvents(db, user, now, end, end)).filter((event) => {
     const day = localDate(new Date(event.dateTime!), user.timeZone);
-    return day >= from && day <= through;
+    if (day < from || day > through) return false;
+    if (!event.repeat) return true;
+    const first = !shown.has(event.id);
+    shown.add(event.id);
+    return first || Date.parse(event.dateTime!) < lookAhead;
   });
 }
 
