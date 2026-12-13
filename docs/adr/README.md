@@ -19,6 +19,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0013](0013-heyyy-sites-in-the-monorepo.md) | heyyy's sites live in the monorepo, and library and courses are heyyy sites (replaces 0004 and parts of 0010 and 0012) | 2026-12-09 |
 | [0014](0014-big-media-in-one-r2-bucket.md) | Big media lives in one R2 bucket at media.mrlevine.com | 2026-12-09 |
 | [0015](0015-port-mrlevine-as-one-site.md) | www.mrlevine.com is ported as one site, close to what it was (replaces 0012 and parts of 0013) | 2026-12-10 |
+| [0016](0016-private-admin-data-in-the-park-database.md) | Private admin data lives in the park's own database | 2026-12-12 |
 
 Recorded in closed issues instead, all 2026-11-30:
 
