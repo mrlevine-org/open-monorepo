@@ -1,0 +1,231 @@
+// The code rules around the AI, checked against answers the model really gave (made-up texts of the same shape), so a
+// fix in code is tested without the AI, on any day. The AI itself is tested by tests/ai.
+//   npm run test:interpreter
+
+import type { KnownEvent } from "../../src/core/interpreter.ts";
+import { workersAiInterpreter } from "../../src/integrations/workers-ai/interpreter.ts";
+
+// Local wall-clock time, as the interpreter reads it (see time.ts): Tuesday, Nov 17, 2026, 11:12 AM.
+const TUESDAY = new Date("2026-11-17T11:12:00Z");
+const FRIDAY = new Date("2026-11-20T11:12:00Z");
+
+async function interpret(text: string, answer: unknown, events: KnownEvent[] = [], localNow = TUESDAY) {
+  const ai = { run: async () => ({ response: answer }) } as unknown as Ai;
+  const { aiResponse: _, ...result } = await workersAiInterpreter(ai).interpret(text, { localNow, events });
+  return result;
+}
+
+const quiz: KnownEvent = { id: "quiz", title: "Module prep quiz", localDateTime: "2026-11-17T13:30", done: false };
+const dentist: KnownEvent = { id: "dentist", title: "Dentist", localDateTime: "2026-11-19T15:00", done: false };
+const inn: KnownEvent = { id: "inn", title: "Book bayfront inn st augustine", localDateTime: null, done: false };
+const stamps: KnownEvent = { id: "stamps", title: "Buy stamps", localDateTime: null, done: false };
+const labToday: KnownEvent = { id: "lab", title: "Lab writeup", localDateTime: "2026-11-17T23:59", done: false, allDay: true };
+const gameNight: KnownEvent = { id: "game", title: "Game night", localDateTime: "2026-11-19T14:00", done: false, repeat: "weekly:4" };
+const day = (when: string, date: string, n: number) => ({ action: "createEvent", title: `Redo lab ${n}`, date, when });
+
+const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = [
+  // Reflect 2026-11-17: weekdays listed in week order stay in order.
+  {
+    name: "a list of weekdays in week order lands in order (Tue, Wed, Thu after Sun, Mon)",
+    run: () =>
+      interpret("Redo labs over the break so lab 1 Sunday lab 2 Monday lab 3 Tuesday lab 4 Wednesday lab 5 Thursday", {
+        actions: [day("Sunday", "2026-11-22", 1), day("Monday", "2026-11-23", 2), day("Tuesday", "2026-11-17", 3), day("Wednesday", "2026-11-18", 4), day("Thursday", "2026-11-19", 5)],
+      }),
+    expect: { actions: ["2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26"].map((date, i) => ({ type: "createEvent", title: `Redo lab ${i + 1}`, localDateTime: `${date}T23:59`, allDay: true })) },
+  },
+  {
+    name: "a week read from Monday keeps Sunday last",
+    run: () =>
+      interpret("bio quiz wed, chem quiz thu, study group sun", {
+        actions: [
+          { action: "createEvent", title: "Bio quiz", date: "2026-11-25", when: "wed" },
+          { action: "createEvent", title: "Chem quiz", date: "2026-11-26", when: "thu" },
+          { action: "createEvent", title: "Study group", date: "2026-11-22", when: "sun" },
+        ],
+      }, [], FRIDAY),
+    expect: { actions: [["Bio quiz", "2026-11-25"], ["Chem quiz", "2026-11-26"], ["Study group", "2026-11-29"]].map(([title, date]) => ({ type: "createEvent", title, localDateTime: `${date}T23:59`, allDay: true })) },
+  },
+  {
+    name: "two weekdays out of week order keep the first of each",
+    run: () =>
+      interpret("Dentist thu 3pm, bio quiz mon", {
+        actions: [
+          { action: "createEvent", title: "Dentist", date: "2026-11-26", when: "thu", time: "15:00" },
+          { action: "createEvent", title: "Bio quiz", date: "2026-11-23", when: "mon" },
+        ],
+      }, [], FRIDAY),
+    expect: { actions: [{ type: "createEvent", title: "Dentist", localDateTime: "2026-11-26T15:00", appointment: true }, { type: "createEvent", title: "Bio quiz", localDateTime: "2026-11-23T23:59", allDay: true }] },
+  },
+  // Reflect 2026-11-17: "remind me ... at 11:30" about a saved event texts at 11:30.
+  {
+    name: "a reminder time they name wins over an hour early",
+    run: () => interpret("Remind me to do the module prep quiz today at 11:30", { actions: [{ action: "updateEvent", event: "E1", remind: "early", when: "today" }] }, [quiz]),
+    expect: { actions: [{ type: "updateEvent", eventId: "quiz", remind: { at: "2026-11-17T11:30" } }] },
+  },
+  {
+    name: "a reminder time they name never moves the event",
+    run: () => interpret("Remind me to do the module prep quiz today at 11:30", { actions: [{ action: "updateEvent", event: "E1", remind: true, time: "11:30" }] }, [quiz]),
+    expect: { actions: [{ type: "updateEvent", eventId: "quiz", remind: { at: "2026-11-17T11:30" } }] },
+  },
+  {
+    name: "the event's own time still means an hour early for an appointment",
+    run: () => interpret("remind me about the dentist at 3pm", { actions: [{ action: "updateEvent", event: "E1", remind: "early" }] }, [dentist]),
+    expect: { actions: [{ type: "updateEvent", eventId: "dentist", remind: "early" }] },
+  },
+  {
+    name: "a moved event still moves",
+    run: () => interpret("remind me the dentist moved to 4pm", { actions: [{ action: "updateEvent", event: "E1", time: "16:00", remind: "early" }] }, [dentist]),
+    expect: { actions: [{ type: "updateEvent", eventId: "dentist", localDateTime: "2026-11-19T16:00", remind: "early" }] },
+  },
+  // Reflect 2026-11-17: a past-tense verb matching a saved to-do's marks it done.
+  {
+    name: "\"ok i booked bayfront inn\" finishes the saved to-do, not a new one",
+    run: () => interpret("ok i booked bayfront inn", { actions: [{ action: "createEvent", title: "Booked bayfront inn" }] }, [inn]),
+    expect: { actions: [{ type: "updateEvent", eventId: "inn", done: true }] },
+  },
+  {
+    name: "it does even when the model calls it chit-chat",
+    run: () => interpret("ok i booked the bayfront inn", { actions: [], chitChat: true }, [inn]),
+    expect: { actions: [{ type: "updateEvent", eventId: "inn", done: true }] },
+  },
+  {
+    name: "a done for something not saved, named in the past tense, finishes the saved one",
+    run: () => interpret("submitted and booked bayfront inn", { actions: [{ action: "updateEvent", title: "Booked bayfront inn", done: true }] }, [inn]),
+    expect: { actions: [{ type: "updateEvent", eventId: "inn", done: true }] },
+  },
+  {
+    name: "not when the text says it isn't done",
+    run: () => interpret("haven't booked bayfront inn yet", { actions: [], chitChat: true }, [inn]),
+    expect: { actions: [], chitChat: true },
+  },
+  {
+    name: "not for a word the to-do doesn't share",
+    run: () => interpret("booked my flight", { actions: [{ action: "createEvent", title: "Booked my flight" }] }, [inn]),
+    expect: { actions: [{ type: "createEvent", title: "Booked my flight" }] },
+  },
+  // HELP's tip 2 suggests "bought stamps" for a "buy stamps" to-do (reflect Nov 19 slice 8): every phrase a tip
+  // suggests is a case, whatever the model makes of it.
+  {
+    name: "HELP's \"bought stamps\" finishes a saved \"Buy stamps\"",
+    run: () => interpret("bought stamps", { actions: [{ action: "createEvent", title: "Bought stamps" }] }, [stamps]),
+    expect: { actions: [{ type: "updateEvent", eventId: "stamps", done: true }] },
+  },
+  {
+    name: "and when the model calls it chit-chat",
+    run: () => interpret("bought stamps", { actions: [], chitChat: true }, [stamps]),
+    expect: { actions: [{ type: "updateEvent", eventId: "stamps", done: true }] },
+  },
+  // Reflect 2026-11-23: midnight is the end of the day, as the model's real answer gave 00:00 of that morning.
+  {
+    name: "\"11/19 midnight\" is 11:59 PM on the 19th, not 12:00 AM",
+    run: () => interpret("11/19 midnight HIS week 12 discussion post", { actions: [{ action: "createEvent", title: "HIS week 12 discussion post", date: "2026-11-19", when: "11/19", time: "00:00" }] }),
+    expect: { actions: [{ type: "createEvent", title: "HIS week 12 discussion post", localDateTime: "2026-11-19T23:59" }] },
+  },
+  {
+    name: "a plain 12:00 AM stays 12:00 AM",
+    run: () => interpret("flight thu 12am", { actions: [{ action: "createEvent", title: "Flight", date: "2026-11-19", when: "thu", time: "00:00" }] }),
+    expect: { actions: [{ type: "createEvent", title: "Flight", localDateTime: "2026-11-19T00:00", appointment: true }] },
+  },
+  // Reflect 2026-11-23: before 4 AM, "tomorrow" is the day they wake up.
+  {
+    name: "\"tomorrow\" at 3:28 AM is the same day",
+    run: () => interpret("plan for tomorrow finish lab report", { actions: [{ action: "createEvent", title: "Finish lab report", date: "2026-11-18", when: "tomorrow" }] }, [], new Date("2026-11-17T03:28:00Z")),
+    expect: { actions: [{ type: "createEvent", title: "Finish lab report", localDateTime: "2026-11-17T23:59", allDay: true }] },
+  },
+  {
+    name: "\"tomorrow\" at 4:30 AM is the next day",
+    run: () => interpret("plan for tomorrow finish lab report", { actions: [{ action: "createEvent", title: "Finish lab report", date: "2026-11-18", when: "tomorrow" }] }, [], new Date("2026-11-17T04:30:00Z")),
+    expect: { actions: [{ type: "createEvent", title: "Finish lab report", localDateTime: "2026-11-18T23:59", allDay: true }] },
+  },
+  // Reflect 2026-11-19: "remind me later tonight" about something due today texts at 8 PM.
+  {
+    name: "\"remind me later tonight\" about an item due today is a reminder at 8 PM",
+    run: () => interpret("remind me later tonight to do the lab writeup", { actions: [{ action: "updateEvent", event: "E1", remind: true }] }, [labToday]),
+    expect: { actions: [{ type: "updateEvent", eventId: "lab", remind: { at: "2026-11-17T20:00" } }] },
+  },
+  {
+    name: "not once it's past 8 PM",
+    run: () => interpret("remind me later tonight to do the lab writeup", { actions: [{ action: "updateEvent", event: "E1", remind: true }] }, [labToday], new Date("2026-11-17T20:30:00Z")),
+    expect: { actions: [{ type: "updateEvent", eventId: "lab", remind: true }] },
+  },
+  // Reflect 2026-11-19: a phone number is never a time ("(844) 625-5299" was saved at 8:44 AM).
+  {
+    name: "a phone number in a to-do is never a time",
+    run: () => interpret("call the billing office (844) 625-5299", { actions: [{ action: "createEvent", title: "Call the billing office (844) 625-5299", time: "08:44" }] }),
+    expect: { actions: [{ type: "createEvent", title: "Call the billing office (844) 625-5299" }] },
+  },
+  {
+    name: "a time written without a colon beside a phone number still counts",
+    run: () => interpret("call the billing office 844-625-5299 at 230", { actions: [{ action: "createEvent", title: "Call the billing office 844-625-5299", time: "14:30" }] }),
+    expect: { actions: [{ type: "createEvent", title: "Call the billing office 844-625-5299", localDateTime: "2026-11-17T14:30" }] },
+  },
+  // Reflect 2026-11-19: "Wednesday 18th" sent on Thursday the 19th was added; it's left off like a past month and day.
+  {
+    name: "a weekday and day of the month that passed this month is left off",
+    run: () => interpret("lab report wednesday 18th", { actions: [{ action: "createEvent", title: "Lab report", date: "2026-12-18", when: "wednesday 18th" }] }, [], new Date("2026-11-19T10:00:00Z")),
+    expect: { actions: [], passed: ["2026-11-18"] },
+  },
+  {
+    name: "one still ahead is added",
+    run: () => interpret("lab report friday 20th", { actions: [{ action: "createEvent", title: "Lab report", date: "2026-11-20", when: "friday 20th" }] }, [], new Date("2026-11-19T10:00:00Z")),
+    expect: { actions: [{ type: "createEvent", title: "Lab report", localDateTime: "2026-11-20T23:59", allDay: true }] },
+  },
+  // Mr. Levine, 2026-11-23: one time of a repeat off is skipped, not a to-do; only on a day the repeat falls on.
+  {
+    name: "\"no game night dec 3\" skips that Thursday of a weekly repeat",
+    run: () => interpret("no game night dec 3, it's closed", { actions: [{ action: "updateEvent", event: "E1", skip: true, date: "2026-12-03", when: "dec 3" }] }, [gameNight]),
+    expect: { actions: [{ type: "updateEvent", eventId: "game", skip: "2026-12-03" }] },
+  },
+  {
+    name: "a skip on a day the repeat doesn't fall on does nothing",
+    run: () => interpret("no game night dec 4", { actions: [{ action: "updateEvent", event: "E1", skip: true, date: "2026-12-04", when: "dec 4" }] }, [gameNight]),
+    expect: { actions: [] },
+  },
+  // Reflect 2026-11-23: in a text where each date comes before its items, each item goes on the date before it.
+  {
+    name: "a date-first list puts each item on the date written before it",
+    run: () =>
+      interpret("Thursday, November 19 haircut 9 AM vet 3 o'clock November 21 coffee Dana noon Saturday, November 28 10 AM book club maybe", {
+        actions: [
+          { action: "createEvent", title: "Haircut", date: "2026-11-19", when: "Thursday, November 19", time: "09:00" },
+          { action: "createEvent", title: "Vet", date: "2026-11-21", when: "November 21", time: "15:00" },
+          { action: "createEvent", title: "Coffee Dana", date: "2026-11-17", time: "12:00" },
+          { action: "createEvent", title: "Book club", date: "2026-11-28", when: "Saturday, November 28", time: "10:00" },
+        ],
+      }),
+    expect: {
+      actions: [
+        { type: "createEvent", title: "Haircut", localDateTime: "2026-11-19T09:00", appointment: true },
+        { type: "createEvent", title: "Vet", localDateTime: "2026-11-19T15:00", appointment: true },
+        { type: "createEvent", title: "Coffee Dana", localDateTime: "2026-11-21T12:00" },
+        { type: "createEvent", title: "Book club", localDateTime: "2026-11-28T10:00" },
+      ],
+    },
+  },
+  {
+    name: "a date after its item keeps that date (\"essay due 11/30\")",
+    run: () =>
+      interpret("11/24 quiz, essay due 11/30", {
+        actions: [
+          { action: "createEvent", title: "Quiz", date: "2026-11-24", when: "11/24" },
+          { action: "createEvent", title: "Essay", date: "2026-11-30", when: "11/30" },
+        ],
+      }),
+    expect: {
+      actions: [
+        { type: "createEvent", title: "Quiz", localDateTime: "2026-11-24T23:59", allDay: true },
+        { type: "createEvent", title: "Essay", localDateTime: "2026-11-30T23:59", allDay: true },
+      ],
+    },
+  },
+];
+
+let failed = 0;
+for (const testCase of cases) {
+  const actual = JSON.stringify(await testCase.run());
+  const ok = actual === JSON.stringify(testCase.expect);
+  if (!ok) failed++;
+  console.log(`${ok ? "pass" : "FAIL"}  ${testCase.name}${ok ? "" : `: got ${actual}`}`);
+}
+console.log(`\n${cases.length - failed}/${cases.length} passed`);
+process.exit(failed ? 1 : 0);

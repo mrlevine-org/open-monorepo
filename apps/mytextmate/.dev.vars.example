@@ -1,0 +1,18 @@
+# Copy to .dev.vars (never committed) and fill in.
+BANDWIDTH_ACCOUNT_ID=
+BANDWIDTH_CLIENT_ID=
+BANDWIDTH_CLIENT_SECRET=
+BANDWIDTH_APPLICATION_ID=
+# E.164 format, e.g. +18885551234
+BANDWIDTH_FROM_NUMBER=
+# The login on /bandwidth/inbound. Any values work locally; production's are Worker secrets.
+BANDWIDTH_CALLBACK_USERNAME=
+BANDWIDTH_CALLBACK_PASSWORD=
+# Local test only: your own cell, E.164 format
+TEST_TO_NUMBER=
+ALLOW_TEST_SEND=true
+# Canvas: the inherited developer key's secret (~/secrets/canvas-legacy.env), and the key that encrypts saved
+# Canvas tokens: 32 random bytes, base64 (node -e "console.log(crypto.randomBytes(32).toString('base64'))").
+# Production's are Worker secrets; losing CONNECTIONS_KEY means every student reconnects.
+CANVAS_CLIENT_SECRET=
+CONNECTIONS_KEY=

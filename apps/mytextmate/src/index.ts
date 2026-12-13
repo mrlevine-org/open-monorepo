@@ -1,0 +1,335 @@
+import { type DueDigest, queueDueDigests, sendQueuedDigest } from "./core/digest";
+import { AiDown, handleIncoming } from "./core/handleIncoming";
+import { sweepPendingTexts } from "./core/pending";
+import type { IncomingMessage } from "./core/input";
+import { sendQueued } from "./core/send";
+import { rollPastRepeats, sendDueReminders } from "./core/reminders";
+import { clearOldWording, deleteInactiveUsers, deleteOldLinks, deleteOldSendLocks, deletePastEvents, listPendingTexts, recordDelivery } from "./core/store";
+import { toLocal } from "./core/time";
+import { bandwidthConfig } from "./integrations/bandwidth/client";
+import { canvasConnect, canvasPage } from "./integrations/canvas/connect";
+import { queueCanvasNudges } from "./integrations/canvas/nudge";
+import { canvasPull } from "./integrations/canvas/pull";
+import { isFromBandwidth, parseBandwidthCallbacks, parseBandwidthDeliveries } from "./integrations/bandwidth/input";
+import { bandwidthOutput } from "./integrations/bandwidth/output";
+import { testOutputs } from "./integrations/test/output";
+import { workersAiInterpreter } from "./integrations/workers-ai/interpreter";
+import { textOnlyPage } from "./textOnly";
+import { ICON_256, ICON_32 } from "./icons";
+import { newSettingsLink, settingsPage, settingsUrl } from "./settings";
+
+const DAY = 86_400_000;
+// The DIGESTS queue's max_retries (wrangler.jsonc): a message's attempt after that many retries is its last.
+const DIGEST_RETRIES = 3;
+// A digest whose pull failed is held and tried again: 3 retries, about 10 minutes (decided 2026-10-30).
+const PULL_RETRY_SECONDS = 200;
+
+export default {
+  async fetch(request, env, ctx): Promise<Response> {
+    // Plain http goes to https (from the first monthly scan, 2026-11-05). In the Worker, not the zone's "Always Use
+    // HTTPS", which would also change the Webflow site. Not locally: wrangler dev serves every request as http to beta,
+    // and the AI suite's requests would bounce (ALLOW_TEST_SEND is set only in .dev.vars).
+    const url = new URL(request.url);
+    if (url.protocol === "http:" && url.hostname.endsWith("mytextmate.com") && env.ALLOW_TEST_SEND !== "true") {
+      url.protocol = "https:";
+      return withSecurityHeaders(Response.redirect(url.toString(), 301));
+    }
+    return withSecurityHeaders(await route(request, env, ctx));
+  },
+
+  // Runs every minute (see "triggers" in wrangler.jsonc).
+  async scheduled(controller, env, ctx) {
+    const due = { db: env.DB, outputs: outputsOf(env), now: new Date(controller.scheduledTime) };
+    // Digests go through the DIGESTS queue, 100 per call (the most sendBatch takes), so any number can share a minute.
+    const queue = async (digests: DueDigest[]) => {
+      for (let i = 0; i < digests.length; i += 100) await env.DIGESTS.sendBatch(digests.slice(i, i + 100).map((body) => ({ body })));
+    };
+    // Past events are deleted (repeats move on) after reminders run, so a reminder due right at its event's time still goes out.
+    const jobs = [
+      queueDueDigests({ db: env.DB, queue, now: due.now }),
+      sendDueReminders(due)
+        .then(() => rollPastRepeats(due.db, due.now))
+        .then(() => deletePastEvents(due.db, due.now)),
+      // The Canvas follow-ups are queued first, so this minute's send takes them: one a minute, not one every 2
+      // (2026-11-04). A failed one never holds up the retries of everyone else's texts.
+      queueCanvasNudges(due.db, due.now)
+        .catch((error) => console.error(`Canvas follow-up failed: ${error instanceof Error ? error.message : String(error)}`))
+        .then(() => sendQueued(due)),
+      // Texts in not handled yet (the AI was slow or down) are tried again, and the person told once (see pending.ts).
+      sweepPendingTexts({ ...due, retry: (ids) => env.TEXTS.sendBatch(ids.map((retry) => ({ body: { retry } }))).then(() => undefined) }).catch((error) =>
+        console.error(`Pending texts failed: ${error instanceof Error ? error.message : String(error)}`),
+      ),
+    ];
+    // Once an hour: wording older than 30 days is cleared, and digest locks older than a week and links expired over a
+    // day ago are deleted.
+    if (due.now.getUTCMinutes() === 0) {
+      jobs.push(clearOldWording(due.db, new Date(due.now.getTime() - 30 * DAY)));
+      jobs.push(deleteOldSendLocks(due.db, new Date(due.now.getTime() - 7 * DAY).toISOString().slice(0, 10)));
+      jobs.push(deleteOldLinks(due.db, new Date(due.now.getTime() - 30 * DAY)));
+      // Once a day, at 8:00 UTC (3 or 4 AM Eastern, before any list): accounts unused for 2 years are deleted.
+      if (due.now.getUTCHours() === 8) {
+        jobs.push(
+          deleteInactiveUsers(due.db, new Date(due.now.getTime() - 730 * DAY)).then((count) => {
+            if (count) console.log(`Deleted ${count} accounts unused for 2 years`);
+          }),
+        );
+      }
+    }
+    ctx.waitUntil(Promise.all(jobs));
+  },
+
+  // The TEXTS queue hands over texts in, each handled at once, side by side, with the queue's 15 minutes instead of
+  // the 30 seconds after a response (2026-11-13). The queue itself never retries: a text not handled stays pending,
+  // and the every-minute job hands it back here as a retry (see pending.ts).
+  // The DIGESTS queue hands over batches of due digests (see "queues" in wrangler.jsonc). One at a time, so a batch
+  // never presses Bandwidth harder than one send after another. A digest that throws is retried by the queue.
+  async queue(batch, env) {
+    if (batch.queue === TEXTS_QUEUE) {
+      await Promise.all(
+        batch.messages.map(async (message) => {
+          const queued = message.body as QueuedText;
+          if ("retry" in queued) await retryText(queued.retry, env);
+          else await handleText({ ...queued.text, receivedAt: queued.text.receivedAt ? new Date(queued.text.receivedAt) : undefined }, env);
+          message.ack();
+        }),
+      );
+      return;
+    }
+    const outputs = outputsOf(env);
+    for (const message of batch.messages as Message<DueDigest>[]) {
+      try {
+        const lastTry = message.attempts > DIGEST_RETRIES;
+        const result = await sendQueuedDigest({ db: env.DB, outputs, digest: message.body, now: new Date(), pulls: pullsOf(env), lastTry });
+        if (result === "retry") message.retry({ delaySeconds: PULL_RETRY_SECONDS });
+        else message.ack();
+      } catch (error) {
+        console.error(`Digest for ${message.body.userId} failed, retrying: ${error instanceof Error ? error.message : String(error)}`);
+        message.retry();
+      }
+    }
+  },
+} satisfies ExportedHandler<Env, DueDigest | QueuedText>;
+
+const TEXTS_QUEUE = "mytextmate-texts";
+// A text in, as the TEXTS queue carries it: new from the input, or the ID of a pending one to try again.
+type QueuedText = { text: IncomingMessage } | { retry: string };
+
+// A text in, handled: the AI, any changes, and the reply. Never throws: a text not handled stays pending.
+async function handleText(message: IncomingMessage, env: Env, retry?: { textId: string; at: Date; isNew: boolean }): Promise<void> {
+  const output = outputsOf(env)[message.input as "Bandwidth"];
+  try {
+    await handleIncoming(message, {
+      db: env.DB,
+      interpreter: workersAiInterpreter(env.AI),
+      output,
+      connects: [canvasConnect],
+      pulls: pullsOf(env),
+      settingsUrl,
+      retry,
+    });
+  } catch (error) {
+    console.error(`Text in not handled${retry ? " again" : ""}, staying pending${error instanceof AiDown ? " (the AI didn't answer)" : ""}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+// A pending text, tried again, unless it was handled meanwhile.
+async function retryText(textId: string, env: Env): Promise<void> {
+  const [text] = await listPendingTexts(env.DB, textId);
+  if (!text || text.applying) return;
+  await handleText({ input: text.input, from: text.address, body: text.body }, env, { textId, at: text.createdAt, isNew: text.isNew });
+}
+
+// Inputs that bring a user's events up to date before each digest.
+function pullsOf(env: Env) {
+  return [canvasPull({ clientSecret: env.CANVAS_CLIENT_SECRET, connectionsKey: env.CONNECTIONS_KEY }, outputsOf(env))];
+}
+
+// Every output the Worker can send through, by name. The test outputs exist only in local runs.
+function outputsOf(env: Env) {
+  return { Bandwidth: bandwidthOutput(bandwidthConfig(env)), ...(env.ALLOW_TEST_SEND === "true" && testOutputs) };
+}
+
+// Every web request: incoming texts, the website, and the app's pages.
+async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const interpreter = workersAiInterpreter(env.AI);
+
+  // Incoming texts, forwarded by the Lazy Texts Firebase function while the number is shared.
+  // Only requests with the callback login get in, or anyone could make us text any number.
+  if (url.pathname === "/bandwidth/inbound" && request.method === "POST") {
+    const config = bandwidthConfig(env);
+    if (!(await isFromBandwidth(request, config))) {
+      // Bandwidth sends each callback without a login first, and only retries with it after a 401 with this challenge.
+      console.warn("Refused /bandwidth/inbound: wrong or missing login");
+      return new Response("Unauthorized\n", {
+        status: 401,
+        headers: { "WWW-Authenticate": 'Basic realm="mytextmate"' },
+      });
+    }
+    const payload = await request.json();
+    const messages = parseBandwidthCallbacks(payload);
+    const deliveries = parseBandwidthDeliveries(payload);
+
+    // Texts go on the TEXTS queue, where a slow AI is never cut off (see queue below), and Bandwidth hears OK only
+    // once they're safely on it. Should the queue refuse, they're handled after responding, as before.
+    if (messages.length) {
+      await env.TEXTS.sendBatch(messages.map((text) => ({ body: { text } }))).catch((error) => {
+        console.error(`Texts queue refused, handling directly: ${error instanceof Error ? error.message : String(error)}`);
+        ctx.waitUntil(Promise.all(messages.map((message) => handleText(message, env))));
+      });
+    }
+    ctx.waitUntil(Promise.all(deliveries.map((report) => recordDelivery(env.DB, report))));
+    return new Response("OK\n");
+  }
+
+  // Local-only test routes. ALLOW_TEST_SEND is set only in .dev.vars, never in production.
+  if (env.ALLOW_TEST_SEND === "true") {
+    // Sends one text to TEST_TO_NUMBER.
+    if (url.pathname === "/test-send") {
+      const { id } = await bandwidthOutput(bandwidthConfig(env)).send(
+        env.TEST_TO_NUMBER,
+        "Hi from MyTextMate. Bandwidth is connected.",
+      );
+      return new Response(`Sent. Check your phone. Message ID: ${id}\n`);
+    }
+
+    // Shows what the AI makes of a text, without saving or sending anything. e.g. /test-interpret?text=dentist+tues+3pm
+    // Uses six sample events (IDs "dentist", "essay", "soccer", the daily habit "meds", "coffee", whose title holds a
+    // person's name, and the to-do "hotel", reflect 2026-11-17) so updates and deletes can be tried too.
+    // tests/ai/cases.ts depends on these exact events.
+    if (url.pathname === "/test-interpret") {
+      const localNow = toLocal(new Date(), "America/New_York");
+      const inDays = (days: number, time: string) =>
+        `${new Date(localNow.getTime() + days * 86_400_000).toISOString().slice(0, 10)}T${time}`;
+      const previousText = url.searchParams.get("previousText");
+      const { actions, chitChat, howTo, alreadySaved, passed } = await interpreter.interpret(url.searchParams.get("text") ?? "", {
+        localNow,
+        previous: previousText ? { text: previousText, reply: url.searchParams.get("previousReply") ?? "" } : undefined,
+        events: [
+          { id: "dentist", title: "Dentist", localDateTime: inDays(2, "15:00"), done: false },
+          { id: "essay", title: "Essay", localDateTime: inDays(5, "09:00"), done: false },
+          { id: "soccer", title: "Soccer Practice", localDateTime: inDays(6, "17:30"), done: false },
+          { id: "meds", title: "Meds", localDateTime: inDays(0, "23:59"), done: false, repeat: "daily" },
+          { id: "coffee", title: "Coffee with Jon", localDateTime: inDays(9, "10:00"), done: false },
+          { id: "hotel", title: "Book hotel in Tampa", localDateTime: null, done: false },
+          // A weekly repeat, 4 days out, so one time can be skipped (Mr. Levine, 2026-11-23).
+          { id: "choir", title: "Choir", localDateTime: inDays(4, "19:00"), done: false, repeat: `weekly:${new Date(localNow.getTime() + 4 * 86_400_000).getUTCDay()}` },
+        ],
+      });
+      // Chit-chat shows as "chit-chat", since it gets no reply where an empty list gets "Sorry, I didn't get that".
+      // A text that repeats saved events shows them too: { actions, alreadySaved }.
+      // A question about using MyTextMate shows as "how-to". Dates left off because they passed show too: { actions, passed }.
+      if (chitChat || howTo) return Response.json(chitChat ? "chit-chat" : "how-to");
+      return Response.json(alreadySaved || passed ? { actions, ...(alreadySaved && { alreadySaved }), ...(passed && { passed }) } : actions);
+    }
+  }
+
+  // The website, copied from Webflow into public/ (website slices, 2026-11-05): www.mytextmate.com, and
+  // next.mytextmate.com, where it was built. The root redirects to www in a Cloudflare Redirect Rule, path kept.
+  if (url.hostname === "www.mytextmate.com" || url.hostname === "next.mytextmate.com") {
+    return sitePage(await withRanges(request, await env.ASSETS.fetch(request)));
+  }
+
+  // app.mytextmate.com, MyTextMate's web home since legacy retired (2026-11-12): the Canvas pages and the Canvas login's
+  // return address, and the settings pages. beta, their home until then, answers the same, so links texted
+  // before still work. After the test routes, since wrangler dev sends every local request as a visit to beta.
+  if (url.hostname === "app.mytextmate.com" || url.hostname === "beta.mytextmate.com") {
+    if (url.pathname === "/text-only") return textOnlyPage(env.BANDWIDTH_FROM_NUMBER);
+    // The website's icon, for every page here (see icons.ts); /favicon.ico for browsers that ask for it anyway.
+    if (url.pathname === ICON_32 || url.pathname === ICON_256) return env.ASSETS.fetch(request);
+    if (url.pathname === "/favicon.ico") return env.ASSETS.fetch(new Request(new URL(ICON_32, url)));
+    // The Canvas link's preview card (see canvas/connect.ts), from the website's files.
+    if (url.pathname === "/site/img/og-canvas.png") return env.ASSETS.fetch(request);
+    const settings = await settingsPage(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0] });
+    if (settings) return settings;
+    const page = await canvasPage(request, {
+      db: env.DB,
+      now: new Date(),
+      clientSecret: env.CANVAS_CLIENT_SECRET,
+      connectionsKey: env.CONNECTIONS_KEY,
+      outputs: outputsOf(env),
+      pull: pullsOf(env)[0],
+      settingsLink: (userId) => newSettingsLink(env.DB, userId),
+    });
+    if (page) return page;
+    // A plain visit to the home page is most likely a student whose Canvas login didn't come back (2026-11-03), so say
+    // what happened there.
+    if (url.pathname === "/" && !url.search) return textOnlyPage(env.BANDWIDTH_FROM_NUMBER, { connecting: true });
+    // Anything else is an address of legacy's web app (gone with the apps), so it leads to texting, as app's move-day
+    // redirect did.
+    return textOnlyPage(env.BANDWIDTH_FROM_NUMBER);
+  }
+
+  return new Response("MyTextMate is running.\n");
+}
+// Standard security headers on every response (from the first monthly scan, 2026-11-05). A page that sets its own
+// Content-Security-Policy or Referrer-Policy (the Canvas pages) keeps it; everything else may load nothing and be framed
+// by no one.
+const SECURITY_HEADERS: Record<string, string> = {
+  "Strict-Transport-Security": "max-age=31536000",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+  "X-Permitted-Cross-Domain-Policies": "none",
+  "Content-Security-Policy": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+};
+
+function withSecurityHeaders(response: Response): Response {
+  const secured = new Response(response.body, response); // a redirect's headers can't be changed in place
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) if (!secured.headers.has(name)) secured.headers.set(name, value);
+  return secured;
+}
+
+// The website's own policy: its scripts, styles, images, fonts and video come only from us. Webflow's pages set inline
+// styles, so styles may be inline; scripts may not. The site needs no cross-origin isolation, so it opts out of the
+// default's.
+const SITE_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "frame-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+function sitePage(response: Response): Response {
+  // Static assets redirect "/about/" and "/about.html" with a 307; Webflow's were 301s, which search engines treat as
+  // the page's real address, so they stay 301s.
+  const page =
+    response.status === 307
+      ? new Response(response.body, { status: 301, headers: response.headers })
+      : new Response(response.body, response);
+  page.headers.set("Content-Security-Policy", SITE_POLICY);
+  page.headers.set("Cross-Origin-Embedder-Policy", "unsafe-none");
+  return page;
+}
+
+// A video is served in pieces when the browser asks for a range: iPhone Safari won't play one otherwise, and skipping
+// ahead asks for one. Static assets always answer with the whole file, so the piece is cut here.
+async function withRanges(request: Request, response: Response): Promise<Response> {
+  if (response.status !== 200 || !response.headers.get("Content-Type")?.startsWith("video/")) return response;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") ?? "");
+  // A HEAD request has no body to cut, so it gets the whole file's headers.
+  if (!range || (!range[1] && !range[2]) || request.method !== "GET") {
+    const whole = new Response(response.body, response);
+    whole.headers.set("Accept-Ranges", "bytes");
+    return whole;
+  }
+  const body = await response.arrayBuffer();
+  const size = body.byteLength;
+  const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+  if (start >= size || start > end) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
+  const piece = new Response(body.slice(start, end + 1), { status: 206, headers: response.headers });
+  piece.headers.set("Content-Range", `bytes ${start}-${end}/${size}`);
+  piece.headers.set("Content-Length", String(end - start + 1));
+  piece.headers.set("Accept-Ranges", "bytes");
+  return piece;
+}

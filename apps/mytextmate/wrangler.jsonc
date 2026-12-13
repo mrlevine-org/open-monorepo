@@ -1,22 +1,51 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // The new MyTextMate Worker (#19). It runs next to the old one until cutover and never sends: it has no texting
-  // credentials, and nothing of the old Worker's (database, queues) is bound here.
-  "name": "mytextmate-next",
-  "main": "src/worker.ts",
-  "compatibility_date": "2026-12-01",
+  "name": "mytextmate",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
   "observability": { "enabled": true },
+  // Off since 2026-11-05: workers.dev accepts TLS 1.0 and can't be raised, and Bandwidth now calls beta.mytextmate.com.
+  // A switch-back to legacy's forward needs it on again (see docs/operations.md).
   "workers_dev": false,
   "preview_urls": false,
-  // No address: the list run and its queue need none, and cutover moves the old Worker's addresses (#317).
-  // Its own new database, filled from the old one by scripts/fill.ts.
-  "d1_databases": [{ "binding": "DB", "database_name": "mytextmate-next", "database_id": "cd72aed2-50c5-45b9-89f9-f4fd6dde7f55", "migrations_dir": "migrations" }],
-  // The list run (src/morning.ts): every minute, whoever's list is due then (src/schedule.ts), like the old Worker.
+  "routes": [
+    // MyTextMate's web home (Canvas pages and return address, settings) since legacy retired (2026-11-12).
+    // A route on app's existing proxied record, like www, so undoing it is removing the route.
+    { "pattern": "app.mytextmate.com/*", "zone_name": "mytextmate.com" },
+    // The web home until legacy retired, still answering links texted before (see src/index.ts).
+    { "pattern": "beta.mytextmate.com", "custom_domain": true },
+    // The website, where it was built (website slices).
+    { "pattern": "next.mytextmate.com", "custom_domain": true },
+    // The website. A route, not a custom domain, so the switch from Webflow (2026-11-09) only turned on the proxy for
+    // www's existing record: no record or certificate change, and turning the proxy off goes back to Webflow.
+    { "pattern": "www.mytextmate.com/*", "zone_name": "mytextmate.com" }
+  ],
+  // The website, copied from Webflow (website slices). The Worker runs first and hands only next.mytextmate.com to ASSETS.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "404-page" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mytextmate",
+      "database_id": "5d64c73b-dade-4bc5-a68c-f9156d78718b"
+    }
+  ],
+  "ai": { "binding": "AI" },
+  // Every minute: send digests whose nextSendAt has passed (see src/core/digest.ts).
   "triggers": { "crons": ["* * * * *"] },
-  // One message is 50 people (about 550 queries with the send rules, under D1's ~1,000 per run). A failed batch is tried 3 more times;
-  // working out a list only reads, so a retry is harmless.
+  // Due digests, queued by the every-minute job so any number can share a minute (step 6, slice 2b).
+  // 50 per batch stays under D1's 1,000 queries per invocation (about 7 per digest); 5 batches at once keeps
+  // Bandwidth from seeing a burst. A digest still failing after 3 retries is dropped, and the every-minute job
+  // queues it again after 30 minutes.
   "queues": {
-    "producers": [{ "binding": "LISTS", "queue": "mytextmate-next-lists" }],
-    "consumers": [{ "queue": "mytextmate-next-lists", "max_batch_size": 1, "max_retries": 3, "max_concurrency": 5 }]
+    "producers": [
+      { "binding": "DIGESTS", "queue": "mytextmate-digests" },
+      { "binding": "TEXTS", "queue": "mytextmate-texts" }
+    ],
+    "consumers": [
+      { "queue": "mytextmate-digests", "max_batch_size": 50, "max_batch_timeout": 1, "max_retries": 3, "max_concurrency": 5 },
+      // Texts in, handled here rather than after answering Bandwidth, where Cloudflare cuts work off at 30 seconds and the
+      // AI alone can take 28 (4 texts lost Nov 10 to 13). Never retried: a text half handled must not be acted on twice.
+      { "queue": "mytextmate-texts", "max_batch_size": 10, "max_batch_timeout": 0, "max_retries": 0 }
+    ]
   }
 }

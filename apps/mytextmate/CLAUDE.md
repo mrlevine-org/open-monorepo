@@ -1,17 +1,20 @@
 # MyTextMate
 
-One text a day with what's coming up, for people who would otherwise forget. It's moving in from its old private repo as it is (#19, [ADR 0004](docs/adr/0004-move-the-old-worker-as-is.md)); until then, the code here is the retired new Worker. The monorepo's root `CLAUDE.md` rules apply; this file only adds MyTextMate's.
+One text a day with what's coming up, for people who would otherwise forget. The monorepo's root `CLAUDE.md` rules apply; this file only adds MyTextMate's.
 
 ## How it works
 
-- **The tables are named after the nouns** in [GLOSSARY.md](GLOSSARY.md) ([ADR 0001](docs/adr/0001-five-nouns-winter-break-cutover.md)): `people`, `items`, `texts`, `sources`, plus `links`. Schema in `migrations/`.
-- **`src/list.ts` works out a person's daily list:** which items, in order, and its text (read-only). `wording.ts`, `tips.ts`, `exams.ts`, `blocked.ts`, `time.ts` and `repeats.ts` are copied from the old app. Sending, and the replies, are not here yet.
-- **`src/worker.ts` is the new Worker** (`mytextmate-next`, with no address): every minute it queues the people whose list is due (`src/schedule.ts`), 50 to a batch, and `src/morning.ts` works out their lists, and how many `src/send.ts`'s rules would send, and logs counts. `src/reminders.ts` works out the reminder and habit texts due that minute and the run counts them. Once the Worker has its Canvas secrets (at cutover), each list first pulls the person's Canvas (`src/pull.ts`). It has no texting credentials, so it can't send.
-- **`src/fill.ts` copies the old database into the new tables;** `scripts/fill.ts` runs it on an export. Tests in `test/` run with `npm test` and use made-up rows only.
+- **The old Worker, moved in as it is** ([ADR 0004](docs/adr/0004-move-the-old-worker-as-is.md), #19): Worker `mytextmate`, D1 database `mytextmate`, Bandwidth for texts, Workers AI for reading them. `src/index.ts` routes the website (www), the Canvas and settings pages (app), and Bandwidth's callbacks; a cron runs every minute.
+- **`src/core/`** is the service: `handleIncoming.ts` handles a text in (keywords first, then the AI in `integrations/workers-ai/interpreter.ts`, then the actions in `actions.ts`), `digest.ts` builds and queues each person's daily list, `reminders.ts` the reminders and habits, `send.ts` sends and retries, and `store.ts` holds every query.
+- **`src/integrations/`**: Bandwidth (texts in and out), Canvas (connect, and the pull before each list), Workers AI, and a test output.
+- **`public/`** is the website, copied from Webflow, plus the legal pages.
+- **Tests:** `npm test` (type check, then the digest, connect, interpreter and copies suites, on a fake D1). `npm run test:ai` runs the AI cases in `tests/ai/cases.ts` against a local `wrangler dev`; its cases are made up, never a person's own words.
+- **Migrations** in `migrations/` are the live database's full list; a new one takes the next number.
+- **Scripts** for the Reflect read production: `deliveries.mjs` and `costs.mjs` (Bandwidth), `threads.mjs`; `text-user.mjs` sends one approved text.
 
 ## Rules
 
-- **Until cutover, the live app is the old repo at `../mytextmate`, and Claude works on it from here:** Mr. Levine never opens a session there. Its Reflect is `../mytextmate/.claude/skills/reflect/SKILL.md`, its commands run in that folder, and its fixes are committed there.
-- **People's data never enters this repo.** Exports of the old database go in `~/secrets/`. Contract details stay private.
-- **Only one Worker ever calls Canvas** ([ADR 0003](docs/adr/0003-canvas-pull-off-until-cutover.md)): a token refresh cancels the other Worker's token. The new Worker gets its Canvas secrets only at cutover, after the old one stops.
-- **Only one Worker ever sends texts.** The new one works out each day's texts without sending until cutover, with Mr. Levine's OK, over students' winter break.
+- **Until the first deploy from here (#19, slice 5), the live app deploys from the old repo at `../mytextmate`:** its fixes are committed there, and its Reflect is `../mytextmate/.claude/skills/reflect/SKILL.md`. `deploy.yml` has no MyTextMate job until then.
+- **Only one place ever deploys this Worker,** so the old repo stops deploying once the monorepo does.
+- **People's data never enters this repo.** Exports go in `~/secrets/`. Contract details stay private. The website's footer contacts are MyTextMate's public business contacts (#19).
+- **Texting anyone, by hand or in bulk, needs Mr. Levine's OK for the exact words.**

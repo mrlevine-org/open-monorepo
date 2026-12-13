@@ -5,12 +5,18 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
-    "test": "npm run check && node --test \"test/*.test.ts\""
+    "types": "wrangler types --env-file .dev.vars.example",
+    "check": "tsc --noEmit",
+    "test:ai": "node tests/ai/run.ts",
+    "test:digest": "node --import ./tests/register.mjs tests/digest/run.ts",
+    "test:connect": "node --import ./tests/register.mjs tests/connect/run.ts",
+    "test:interpreter": "node --import ./tests/register.mjs tests/interpreter/run.ts",
+    "test:copies": "node --import ./tests/register.mjs tests/copies/run.ts",
+    "threads": "node scripts/threads.mjs",
+    "text": "node scripts/text-user.mjs",
+    "test": "npm run check && npm run test:digest && npm run test:connect && npm run test:interpreter && npm run test:copies"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261129.1",
-    "@types/node": "^24.19.4",
     "typescript": "^7.0.2",
     "wrangler": "^4.170.0"
   }
