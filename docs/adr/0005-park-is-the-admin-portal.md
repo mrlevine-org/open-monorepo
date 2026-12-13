@@ -1,5 +1,7 @@
 # 0005. The park becomes the admin portal for every app
 
+Name and folder replaced by [0017](0017-a-daily-watcher-in-admin.md) on 2026-12-13: it is `apps/admin`, with the park as one feature.
+
 Date: 2026-11-30. Decided by Mr. Levine.
 
 ## Decision
