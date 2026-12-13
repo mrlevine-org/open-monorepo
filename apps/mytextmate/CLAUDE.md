@@ -14,6 +14,7 @@ One text a day with what's coming up, for people who would otherwise forget. The
 
 ## Rules
 
-- **It deploys only from here,** through `deploy.yml` on a merge to `main` (#540): migrations first, then the Worker. The old repo at `../mytextmate` no longer deploys; its Reflect, `../mytextmate/.claude/skills/reflect/SKILL.md`, moves here in #19 slice 6.
+- **It deploys only from here,** through `deploy.yml` on a merge to `main` (#540): migrations first, then the Worker. The old repo at `../mytextmate` no longer deploys.
+- **Reflect is `/reflect` here** (`.claude/skills/reflect/`). It reads production, grades the last bets and proposes changes to Define, which is this file, `GLOSSARY.md`, `docs/adr/` and `docs/operations.md` (its "Watching" list holds the open bets). The security and privacy papers, HECVAT and VPAT are in `docs/`.
 - **People's data never enters this repo.** Exports go in `~/secrets/`. Contract details stay private. The website's footer contacts are MyTextMate's public business contacts (#19).
 - **Texting anyone, by hand or in bulk, needs Mr. Levine's OK for the exact words.**
