@@ -14,13 +14,11 @@
     { "pattern": "app.mytextmate.com/*", "zone_name": "mytextmate.com" },
     // The web home until legacy retired, still answering links texted before (see src/index.ts).
     { "pattern": "beta.mytextmate.com", "custom_domain": true },
-    // The website, where it was built (website slices).
-    { "pattern": "next.mytextmate.com", "custom_domain": true },
     // The website. A route, not a custom domain, so the switch from Webflow (2026-11-09) only turned on the proxy for
     // www's existing record: no record or certificate change, and turning the proxy off goes back to Webflow.
     { "pattern": "www.mytextmate.com/*", "zone_name": "mytextmate.com" }
   ],
-  // The website, copied from Webflow (website slices). The Worker runs first and hands only next.mytextmate.com to ASSETS.
+  // The website, copied from Webflow (website slices). The Worker runs first and hands only www.mytextmate.com to ASSETS.
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "404-page" },
   "d1_databases": [
     {

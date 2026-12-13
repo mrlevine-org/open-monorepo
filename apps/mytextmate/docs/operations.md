@@ -41,7 +41,7 @@ No secrets, phone numbers or users' texts here: this repo will be open source.
 - **Website** (since 2026-11-09; Webflow before): `www.mytextmate.com` is a Worker route serving `public/`, on
   `www`'s old Webflow CNAME, now proxied, so the Worker answers and Webflow is never reached. The root's two Webflow A
   records are proxied too, and the Redirect Rule "Root to www" sends it to `www` with path and query (301); the
-  catch-all rule skips `www`. `next.mytextmate.com` serves the same site. To go back to Webflow (only while its plan
+  catch-all rule skips `www`. To go back to Webflow (only while its plan
   lasts): turn the proxy off on those three records.
 - **Canvas connections**: texting "canvas" gets a 20-hour link (`links` table, token hashed) to the school picker at
   `app.mytextmate.com/canvas/<token>` (`beta` before 2026-11-12). Canvas sends the student back to the address the

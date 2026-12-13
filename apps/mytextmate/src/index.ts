@@ -263,9 +263,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     }
   }
 
-  // The website, copied from Webflow into public/ (website slices, 2026-11-05): www.mytextmate.com, and
-  // next.mytextmate.com, where it was built. The root redirects to www in a Cloudflare Redirect Rule, path kept.
-  if (url.hostname === "www.mytextmate.com" || url.hostname === "next.mytextmate.com") {
+  // The website, copied from Webflow into public/ (website slices, 2026-11-05): www.mytextmate.com
+  // (next.mytextmate.com, where it was built, was removed in #318). The root redirects to www in a Cloudflare Redirect Rule, path kept.
+  if (url.hostname === "www.mytextmate.com") {
     // An invite link, mytextmate.com/i/<code> (referral slice 1), in the site's own design.
     const invite = await invitePage(request, {
       db: env.DB,
