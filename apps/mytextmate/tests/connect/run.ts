@@ -2251,7 +2251,8 @@ It changes with your list's time, like "Good evening" at night.` &&
     // deletes, and reflect 2026-11-15's past dates and bare times.
     name: "the interpreter fixes titles, never adds on a delete, leaves off passed dates and reads bare times",
     async run() {
-      const localNow = toLocal(NOW, "America/New_York");
+      // Noon, whatever time the test runs: between midnight and 4 AM "tomorrow" means today (the late-night rule).
+      const localNow = new Date(`${toLocal(NOW, "America/New_York").toISOString().slice(0, 10)}T12:00:00Z`);
       const today = localNow.toISOString().slice(0, 10);
       const plus = (days: number) => new Date(localNow.getTime() + days * 86_400_000).toISOString().slice(0, 10);
       const long = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" });
