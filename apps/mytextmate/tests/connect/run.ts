@@ -11,6 +11,8 @@ import { decrypt, encrypt } from "../../src/core/crypto.ts";
 import { buildDigest, type Pull } from "../../src/core/digest.ts";
 import { matchHidden } from "../../src/core/hiding.ts";
 import { isBlockedCode } from "../../src/core/blocked.ts";
+import { parkPage } from "../../src/park.ts";
+import { reportDue } from "../../src/parkData.ts";
 import { FEATURES, INVITE_TIP } from "../../src/core/tips.ts";
 import { localDate } from "../../src/core/schedule.ts";
 import { localToUtc, toLocal } from "../../src/core/time.ts";
@@ -20,8 +22,10 @@ import { digestText, EMPTY_LIST_TEXT, howToText, openerChangeText, quietText } f
 import { canvasConnect, canvasPage } from "../../src/integrations/canvas/connect.ts";
 import { canvasPull } from "../../src/integrations/canvas/pull.ts";
 import { textOnlyPage } from "../../src/textOnly.ts";
+import { invitePage, inviteTexts, joinWord } from "../../src/invite.ts";
 import { classTitle, newSettingsLink, settingsPage, settingsUrl } from "../../src/settings.ts";
 import { fakeD1 } from "../digest/fakeD1.ts";
+import { scoop } from "../../src/scoop.ts";
 import { NUDGE, queueCanvasNudges } from "../../src/integrations/canvas/nudge.ts";
 import { workersAiInterpreter } from "../../src/integrations/workers-ai/interpreter.ts";
 import { colonTimes, formatDayForUser, formatForUser } from "../../src/core/time.ts";
@@ -36,7 +40,7 @@ async function text(fake: ReturnType<typeof fakeD1>, body: string): Promise<stri
   const sent: string[] = [];
   const output: Output = { name: "Test", send: async (_address, reply) => (sent.push(reply), { id: "test" }) };
   const interpreter: Interpreter = { name: "none", interpret: async () => ({ actions: [], chitChat: false, aiResponse: "AI was asked" }) };
-  await handleIncoming({ input: "Test", from: "+15550000000", body }, { db: fake.db, interpreter, output, connects: [canvasConnect], settingsUrl });
+  await handleIncoming({ input: "Test", from: "+15550000000", body }, { db: fake.db, interpreter, output, connects: [canvasConnect], settingsUrl, invite: (userId) => inviteTexts(fake.db, userId), joinWord: (code) => joinWord(fake.db, code) });
   return sent.join("\n");
 }
 
@@ -45,7 +49,7 @@ async function textActions(fake: ReturnType<typeof fakeD1>, body: string, action
   const sent: string[] = [];
   const output: Output = { name: "Test", send: async (_address, reply) => (sent.push(reply), { id: "test" }) };
   const interpreter: Interpreter = { name: "scripted", interpret: async () => ({ actions }) };
-  await handleIncoming({ input: "Test", from: "+15550000001", body }, { db: fake.db, interpreter, output, connects: [canvasConnect], pulls, settingsUrl });
+  await handleIncoming({ input: "Test", from: "+15550000001", body }, { db: fake.db, interpreter, output, connects: [canvasConnect], pulls, settingsUrl, invite: (userId) => inviteTexts(fake.db, userId), joinWord: (code) => joinWord(fake.db, code) });
   return sent.join("\n");
 }
 
@@ -54,7 +58,7 @@ async function chat(fake: ReturnType<typeof fakeD1>, body: string, from = "+1555
   const sent: string[] = [];
   const output: Output = { name: "Test", send: async (_address, reply) => (sent.push(reply), { id: "test" }) };
   const interpreter: Interpreter = { name: "chit-chat", interpret: async () => ({ actions: [], chitChat: true }) };
-  await handleIncoming({ input: "Test", from, body }, { db: fake.db, interpreter, output, connects: [canvasConnect], settingsUrl });
+  await handleIncoming({ input: "Test", from, body }, { db: fake.db, interpreter, output, connects: [canvasConnect], settingsUrl, invite: (userId) => inviteTexts(fake.db, userId), joinWord: (code) => joinWord(fake.db, code) });
   return sent.join("\n");
 }
 
@@ -194,6 +198,42 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       await queueCanvasNudges(fake.db, at);
       const nudged = (fake.sqlite.prepare("SELECT userId FROM messages WHERE kind = 'nudge' AND body = ? ORDER BY userId").all(NUDGE) as { userId: string }[]).map((row) => row.userId);
       return JSON.stringify(nudged) === JSON.stringify(["keyOn"]) ? undefined : JSON.stringify({ nudged });
+    },
+  },
+  {
+    // Re-engagement slice 2 (2026-11-14): an old-app sign-up comes in as a new user with the approved welcome for their
+    // Canvas login; a number already here, or one that opted out, is left alone.
+    name: "the scoop brings in an old-app sign-up with the welcome for their Canvas login, and leaves known and opted-out numbers alone",
+    async run() {
+      const fake = fakeD1();
+      const secrets = { connectionsKey: KEY, canvasClientSecret: "secret" };
+      const signUp = (phone: string, extra: Record<string, unknown> = {}) => ({ id: phone, createTime: "2026-11-15T00:00:00Z", phone, ...extra });
+      fake.sqlite.exec("INSERT INTO users (id) VALUES ('here'); INSERT INTO contacts (userId, output, address) VALUES ('here', 'Bandwidth', '+15550000009')");
+      const plain = await scoop(fake.db, secrets, signUp("+15550000001", { runTime: 7 }), NOW);
+      fakeCanvas(() => Response.json(TOKENS));
+      const working = await scoop(fake.db, secrets, signUp("+15550000002", { canvasDomain: "https://fau.instructure.com", canvasRefreshToken: "r", canvasToken: "a" }), NOW);
+      fakeCanvas(() => Response.json({ error: "invalid_grant" }, { status: 400 }));
+      const dead = await scoop(fake.db, secrets, signUp("+15550000003", { canvasDomain: "https://ucf.instructure.com", canvasRefreshToken: "r", canvasToken: "a" }), NOW);
+      const known = await scoop(fake.db, secrets, signUp("+15550000009"), NOW);
+      const stopped = await scoop(fake.db, secrets, signUp("+15550000004", { textsPaused: true }), NOW);
+      const again = await scoop(fake.db, secrets, signUp("+15550000001"), NOW);
+      // Re-engagement slice 5 (2026-11-16): a Firebase sign-in with no Firestore account gets the welcome that asks for CANVAS.
+      const signIn = await scoop(fake.db, secrets, signUp("+15550000005", { signInOnly: true }), NOW);
+      const quiet = (address: string) => (fake.sqlite.prepare("SELECT u.quietKey FROM users AS u JOIN contacts AS c ON c.userId = u.id WHERE c.address = ?").get(address) as { quietKey: string | null }).quietKey;
+      const welcome = (address: string) =>
+        (fake.sqlite.prepare("SELECT m.body FROM messages AS m JOIN contacts AS c ON c.userId = m.userId WHERE c.address = ? AND m.kind = 'welcome' AND m.status = 'queued'").get(address) as { body: string } | undefined)?.body ?? "";
+      const connection = (address: string) =>
+        fake.sqlite.prepare("SELECT k.domain, k.brokenAt IS NOT NULL AS broken, u.quietKey FROM connections AS k JOIN contacts AS c ON c.userId = k.userId JOIN users AS u ON u.id = k.userId WHERE c.address = ?").get(address) as { domain: string; broken: number; quietKey: string | null };
+      const users = (fake.sqlite.prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number }).n;
+      const ok =
+        plain && working && dead && !known && !stopped && !again && signIn && users === 5 &&
+        // Mr. Levine's welcome for everyone (2026-11-19): a link, or "because your Canvas is connected" when it works.
+        welcome("+15550000005").startsWith("Welcome to MyTextMate! I will automatically text you") && welcome("+15550000005").includes("/canvas/") && quiet("+15550000005") === "clear" &&
+        welcome("+15550000001").includes("(yours is 7am)") && welcome("+15550000001").includes("/canvas/") &&
+        welcome("+15550000002").includes("because your Canvas is already connected.") && !welcome("+15550000002").includes("/canvas/") && connection("+15550000002").broken === 0 && connection("+15550000002").domain === "fau.instructure.com" &&
+        welcome("+15550000003").includes("/canvas/") && connection("+15550000003").broken === 1 && connection("+15550000003").quietKey === "clear" &&
+        welcome("+15550000003").endsWith("Msg & data rates may apply. Reply STOP to opt out.");
+      return ok ? undefined : JSON.stringify({ plain, working, dead, known, stopped, again, users, w1: welcome("+15550000001"), w2: welcome("+15550000002"), w3: welcome("+15550000003"), w5: welcome("+15550000005") });
     },
   },
   {
@@ -971,6 +1011,42 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    // Referral slice 3: asked once, after a week of lists. Moved students get it too; someone who invited never does.
+    name: "the invite tip shows on a 7th list in 4 weeks, to new and moved students alike, never after texting invite",
+    async run() {
+      const results: string[] = [];
+      for (const [label, moved, invited, canvas] of [["new", false, false, false], ["moved with Canvas", true, false, true], ["invited", false, true, false]] as const) {
+        const fake = fakeD1();
+        fake.sqlite.exec(`
+          INSERT INTO users (id, maxItems, tipsHeld, featuresUsed, tipsShown) VALUES ('u', 0, ${moved ? 1 : 0}, '${invited ? '["invite"]' : "[]"}', '${moved ? '["name"]' : "[]"}');
+          INSERT INTO events (id, userId, title, dateTime, input) VALUES ('b', 'u', 'Essay', '${inDays(2)}', 'Bandwidth');
+          ${canvas ? "INSERT INTO connections (userId, input, domain, accessToken) VALUES ('u', 'canvas', 'school.instructure.com', 'x');" : ""}
+        `);
+        const user = (await store.findUser(fake.db, "u"))!;
+        const sent = (days: number) => {
+          for (let ago = 1; ago <= days; ago++) {
+            fake.sqlite
+              .prepare("INSERT OR IGNORE INTO messages (id, userId, direction, kind, channel, body, status, createdAt) VALUES (?, 'u', 'out', 'digest', 'Test', 'Hi', 'sent', ?)")
+              .run(`d${ago}`, new Date(NOW.getTime() - ago * 86_400_000).toISOString());
+          }
+        };
+        sent(5);
+        const early = (await buildDigest(fake.db, user, NOW, { withTip: true })).tip ?? "none";
+        sent(6);
+        const digest = await buildDigest(fake.db, user, NOW, { withTip: true });
+        const ok = early === "none" && (invited ? !digest.tip : digest.tip === "invite" && digest.body.endsWith(`\n\n${INVITE_TIP[canvas ? "canvas" : "other"]}`));
+        if (!ok) results.push(`${label}: early ${early}, ${JSON.stringify(digest.body.slice(-120))}`);
+      }
+      // Texting "invite" marks it used.
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + HOUR));
+      await textActions(fake, "invite", []);
+      const used = (fake.sqlite.prepare("SELECT featuresUsed FROM users WHERE id = 'student'").get() as { featuresUsed: string }).featuresUsed;
+      if (!JSON.parse(used).includes("invite")) results.push(`featuresUsed ${used}`);
+      return results.length ? results.join("; ") : undefined;
+    },
+  },
+  {
     // 2026-11-10: a tester with one to-do got "Nothing coming up." and never heard about a seminar 7 days out.
     name: "a list with to-dos but nothing dated in range still names what's next",
     async run() {
@@ -1009,12 +1085,88 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    // Referral slice 1 (wording approved by Mr. Levine, 2026-11-10).
+    name: '"invite" gets a note and a text to forward with the user\'s own code, the same code each time; SCHOOL and everyone else',
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + HOUR)); // a partner-school student
+      const school = await textActions(fake, "Invite!", []);
+      const again = await textActions(fake, "invite", []);
+      const other = await text(fake, "INVITE"); // a new user with no Canvas
+      fake.sqlite.exec("UPDATE users SET sendTime = '19:00' WHERE id = 'student'");
+      const evening = await textActions(fake, "invite", []);
+      const code = (fake.sqlite.prepare("SELECT inviteCode FROM users WHERE id = 'student'").get() as { inviteCode: string }).inviteCode;
+      const row = fake.sqlite.prepare("SELECT actions, aiResponse FROM messages WHERE direction = 'in' LIMIT 1").get() as { actions: string; aiResponse: string | null };
+      const ok =
+        /^[A-HJ-NP-Z2-9]{4}$/.test(code) &&
+        school === `Forward the next text to a friend who'd like their deadlines texted too.\nI get my Canvas deadlines texted to me every morning. Try it free: mytextmate.com/i/${code}` &&
+        again === school &&
+        evening.includes("I get my Canvas deadlines texted to me every evening.") &&
+        /Forward the next text to a friend who'd like a daily list of what's coming up\.\nI use MyTextMate: it texts me what's coming up every morning\. Try it free: mytextmate\.com\/i\/[A-Z2-9]{4}$/.test(other) &&
+        other.startsWith("Welcome to MyTextMate!") &&
+        row.actions === "invite" &&
+        !row.aiResponse;
+      return ok ? undefined : JSON.stringify({ code, school, again, other, row });
+    },
+  },
+  {
     // Mr. Levine, 2026-11-10: a code is our own text, forwarded to a friend, so it never reads as anything rude.
     name: "invite codes never read as anything rude, even with digits for letters",
     async run() {
       const rude = ["FUCK", "FUKK", "CUNT", "FAGS", "KKKK", "SEXY", "R4PE", "ASS5", "DAMN", "TWAT", "SLUT"].filter((code) => !isBlockedCode(code));
       const fine = ["K7Q2", "MZK2", "UDPB", "KGKK"].filter((code) => isBlockedCode(code));
       return rude.length || fine.length ? `missed ${rude.join()}; blocked ${fine.join()}` : undefined;
+    },
+  },
+  {
+    name: 'a friend\'s "SCHOOL K7Q2" gets the SCHOOL link and remembers who invited them; "START K7Q2" gets the welcome; their own code doesn\'t count',
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + HOUR));
+      await textActions(fake, "invite", []);
+      const code = (fake.sqlite.prepare("SELECT inviteCode FROM users WHERE id = 'student'").get() as { inviteCode: string }).inviteCode;
+      const reply = await text(fake, `SCHOOL ${code.toLowerCase()}`);
+      const friend = fake.sqlite.prepare("SELECT u.invitedBy FROM users u JOIN contacts c ON c.userId = u.id WHERE c.address = '+15550000000'").get() as { invitedBy: string | null };
+      const link = fake.sqlite.prepare("SELECT domain FROM links WHERE purpose = 'canvas'").get() as { domain: string };
+      const start = await chat(fake, `START ${code}`, "+15550000002");
+      const second = fake.sqlite.prepare("SELECT u.invitedBy, u.optedOut FROM users u JOIN contacts c ON c.userId = u.id WHERE c.address = '+15550000002'").get() as { invitedBy: string | null; optedOut: number };
+      await textActions(fake, `SCHOOL ${code}`, []); // the inviter, with their own code
+      const self = fake.sqlite.prepare("SELECT invitedBy FROM users WHERE id = 'student'").get() as { invitedBy: string | null };
+      const ok =
+        reply.startsWith("Welcome to MyTextMate! A friend invited you. I will automatically text you") &&
+        reply.includes("Canvas account: https://app.mytextmate.com/canvas/") &&
+        friend.invitedBy === "student" &&
+        link.domain === "school.instructure.com" &&
+        start.startsWith("Welcome to MyTextMate! A friend invited you.") &&
+        second.invitedBy === "student" &&
+        second.optedOut === 0 &&
+        self.invitedBy === null;
+      return ok ? undefined : JSON.stringify({ reply, friend, link, start, second, self });
+    },
+  },
+  {
+    // Mr. Levine, 2026-11-10: the friend texts just the code.
+    name: "a new number's first text of just a code does the inviter's word; an existing user's code-shaped word and HELP are untouched",
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + HOUR)); // a partner-school inviter
+      await textActions(fake, "invite", []);
+      const code = (fake.sqlite.prepare("SELECT inviteCode FROM users WHERE id = 'student'").get() as { inviteCode: string }).inviteCode;
+      const friend = await text(fake, ` ${code.toLowerCase()}! `);
+      const invitedBy = (fake.sqlite.prepare("SELECT u.invitedBy FROM users u JOIN contacts c ON c.userId = u.id WHERE c.address = '+15550000000'").get() as { invitedBy: string | null }).invitedBy;
+      // A second text of the same code from the same (no longer new) number goes to the AI as an ordinary text.
+      const again = await chat(fake, code);
+      const help = await chat(fake, "HELP", "+15550000003");
+      const unknown = await chat(fake, "ZZZZ", "+15550000004");
+      const ok =
+        friend.startsWith("Welcome to MyTextMate! A friend invited you.") &&
+        friend.includes("Canvas account: https://app.mytextmate.com/canvas/") &&
+        invitedBy === "student" &&
+        again === "" &&
+        help.startsWith("MyTextMate:") &&
+        unknown.startsWith("Welcome to MyTextMate! I will automatically text you") &&
+        unknown.includes("/canvas/");
+      return ok ? undefined : JSON.stringify({ friend, invitedBy, again, help, unknown });
     },
   },
   {
@@ -1037,6 +1189,87 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
         stranger.endsWith("Text our help line at (954) 603-4733. A human answers, so response times may vary. Msg & data rates may apply. Reply STOP to opt out.") &&
         !stranger.includes("/canvas/");
       return ok ? undefined : JSON.stringify({ mine, broken, stranger });
+    },
+  },
+  {
+    // Referral slice 2: a friend of an inviter with no partner-school Canvas is told a friend invited them, never who.
+    name: 'a non-SCHOOL inviter\'s friend gets "A friend invited you." in the welcome',
+    async run() {
+      const fake = fakeD1();
+      fake.sqlite.exec("INSERT INTO users (id) VALUES ('student'); INSERT INTO contacts (userId, output, address) VALUES ('student', 'Test', '+15550000001');");
+      await textActions(fake, "invite", []);
+      const code = (fake.sqlite.prepare("SELECT inviteCode FROM users WHERE id = 'student'").get() as { inviteCode: string }).inviteCode;
+      const friend = await text(fake, code);
+      const ok = friend.startsWith("Welcome to MyTextMate! A friend invited you. I will automatically text you") && friend.includes("Msg & data rates may apply") && friend.includes("/canvas/");
+      return ok ? undefined : friend;
+    },
+  },
+  {
+    name: "the invite page names the right word and counts visits, never the inviter; a code nobody owns still works",
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + HOUR));
+      fake.sqlite.exec("UPDATE users SET name = 'Sam'");
+      await textActions(fake, "invite", []);
+      await text(fake, "invite"); // someone with no Canvas
+      const [schoolCode, otherCode] = (fake.sqlite.prepare("SELECT inviteCode FROM users ORDER BY id = 'student' DESC").all() as { inviteCode: string }[]).map((row) => row.inviteCode);
+      const template = async () => '<html><head><title>How MyTextMate Uses AI | MyTextMate</title><link href="/legal/ai" rel="canonical"/></head><body><h1 class="blog-post-title">AI</h1><div class="w-richtext"><p>old</p></div></div><footer>f</footer></body></html>';
+      const visit = async (path: string) => {
+        const response = await invitePage(new Request(`https://www.mytextmate.com${path}`), { db: fake.db, now: NOW, number: "+18445550123", template });
+        return response && (await response.text());
+      };
+      const school = (await visit(`/i/${schoolCode.toLowerCase()}`))!;
+      await visit(`/i/${schoolCode}`);
+      const other = (await visit(`/i/${otherCode}`))!;
+      const unknown = (await visit("/i/ZZZZ"))!;
+      const visits = (fake.sqlite.prepare("SELECT SUM(visits) AS n FROM inviteVisits WHERE code = ?").get(schoolCode) as { n: number }).n;
+      const ok =
+        school.includes("<title>Get your Canvas deadlines by text | MyTextMate</title>") &&
+        school.includes("A friend invited you. Every morning, one text with what's due. Free for SCHOOL students.") &&
+        school.includes(`href="sms:+18445550123?&body=${schoolCode}"`) &&
+        school.includes(">Start by text</a>") &&
+        school.includes(`By texting ${schoolCode}, you agree`) &&
+        school.includes(`On a computer? Text ${schoolCode} to (844) 555-0123.`) &&
+        !school.includes("Sam") &&
+        !school.includes("old") &&
+        school.includes("<footer>f</footer>") &&
+        other.includes("Never forget what's coming up") &&
+        other.includes(`body=${otherCode}"`) &&
+        unknown.includes("body=START\"") &&
+        visits === 2 &&
+        (await visit("/legal/ai")) === null;
+      return ok ? undefined : JSON.stringify({ visits, school: school.slice(0, 900) });
+    },
+  },
+  {
+    // Mr. Levine, 2026-11-10: inviters who actually get Canvas deadlines, at any school, are one group; everyone else
+    // (a broken partner-school login included) the other.
+    name: "an inviter with working Canvas at any school sends the Canvas invite with their school picked; a broken login sends the general one",
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + HOUR));
+      fake.sqlite.exec("UPDATE connections SET domain = 'fau.instructure.com'");
+      const fau = (await textActions(fake, "invite", [])).split("\n")[1];
+      const code = (fake.sqlite.prepare("SELECT inviteCode FROM users WHERE id = 'student'").get() as { inviteCode: string }).inviteCode;
+      const friend = await text(fake, code);
+      const link = fake.sqlite.prepare("SELECT domain FROM links WHERE purpose = 'canvas'").get() as { domain: string } | undefined;
+      const template = async () => '<html><head><title>How MyTextMate Uses AI | MyTextMate</title><link href="/legal/ai" rel="canonical"/></head><body><h1 class="blog-post-title">AI</h1><div class="w-richtext"><p>old</p></div></div></body></html>';
+      const page = await (await invitePage(new Request(`https://www.mytextmate.com/i/${code}`), { db: fake.db, now: NOW, number: "+18445550123", template }))!.text();
+      const picker = (await (await visit(fake, `/canvas/${tokenOf(friend)}`))?.text()) ?? "";
+      fake.sqlite.exec("UPDATE connections SET domain = 'school.instructure.com', brokenAt = '2026-11-01T00:00:00.000Z'");
+      const broken = (await textActions(fake, "invite", [])).split("\n")[1];
+      const second = await chat(fake, code, "+15550000002");
+      const ok =
+        fau.startsWith("I get my Canvas deadlines texted to me") &&
+        friend.startsWith("Welcome to MyTextMate! A friend invited you.") &&
+        friend.includes("log into your school's Canvas account") &&
+        link?.domain === "fau.instructure.com" &&
+        picker.includes(">Continue with Florida Atlantic University</a>") &&
+        page.includes("one text with what's due. Free while in beta.") &&
+        broken.startsWith("I use MyTextMate: it texts me what's coming up") &&
+        second.startsWith("Welcome to MyTextMate! A friend invited you.") &&
+        second.includes("/canvas/");
+      return ok ? undefined : JSON.stringify({ fau, friend, link, broken, second, page: page.slice(0, 600) });
     },
   },
   {
@@ -1658,6 +1891,68 @@ It changes with your list's time, like "Good evening" at night.` &&
     },
   },
   {
+    // Mr. Levine's admin park (2026-11-10): only a genuine Cloudflare Access sign-in for this app opens it.
+    name: "the park opens only with a genuine, current Access token for its own app, and shows counts only",
+    async run() {
+      const fake = fakeD1();
+      fake.sqlite.exec(`
+        INSERT INTO users (id, name) VALUES ('old', 'Secret Name');
+        INSERT INTO users (id, createdAt) VALUES ('new', '${new Date(NOW.getTime() - HOUR).toISOString()}');
+        INSERT INTO messages (id, userId, direction, kind, channel, body, status, createdAt) VALUES
+          ('d1', 'old', 'out', 'digest', 'Test', 'Essay due', 'sent', '${new Date(NOW.getTime() - HOUR).toISOString()}'),
+          ('t1', 'new', 'in', 'text', 'Test', 'dentist tues', 'received', '${new Date(NOW.getTime() - HOUR).toISOString()}');
+        INSERT INTO reportLog (school, date, messageId) VALUES ('school.instructure.com', '${reportDue(NOW)}', 'sent');
+      `);
+      // A Canvas item done before its time passed is a deadline met (the Help floor); one not done isn't.
+      fake.sqlite.exec(`INSERT INTO events (id, userId, title, dateTime, input, done, externalId) VALUES
+        ('e1', 'old', 'Quiz', '${new Date(NOW.getTime() - HOUR).toISOString()}', 'canvas', 1, 'quiz:1'),
+        ('e2', 'old', 'Essay', '${new Date(NOW.getTime() - HOUR).toISOString()}', 'canvas', 0, 'assignment:2');`);
+      await store.deletePastEvents(fake.db, NOW);
+      const teamDomain = "team.cloudflareaccess.com";
+      const aud = "park-aud";
+      const pair = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+      const other = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+      const jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "k1" };
+      globalThis.fetch = (async (url: string) => (url === `https://${teamDomain}/cdn-cgi/access/certs` ? Response.json({ keys: [jwk] }) : new Response("no", { status: 404 }))) as typeof fetch;
+      const b64 = (data: string | ArrayBuffer) => Buffer.from(typeof data === "string" ? data : new Uint8Array(data)).toString("base64url");
+      const sign = async (claims: object, key = pair.privateKey) => {
+        const unsigned = `${b64(JSON.stringify({ alg: "RS256", kid: "k1" }))}.${b64(JSON.stringify(claims))}`;
+        return `${unsigned}.${b64(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned)))}`;
+      };
+      const exp = Math.floor(Date.now() / 1000) + 600;
+      const good = { aud: [aud], iss: `https://${teamDomain}`, exp, email: "admin@example.com" };
+      const visit = async (token?: string, local = false) => {
+        const request = new Request("https://app.mytextmate.com/park", { headers: token ? { "Cf-Access-Jwt-Assertion": token } : {} });
+        const response = await parkPage(request, { db: fake.db, now: NOW, access: { teamDomain, aud, local } });
+        return { status: response?.status, body: (await response?.text()) ?? "" };
+      };
+      const none = await visit();
+      const forged = await visit(await sign(good, other.privateKey));
+      const otherApp = await visit(await sign({ ...good, aud: ["another-app"] }));
+      const expired = await visit(await sign({ ...good, exp: Math.floor(Date.now() / 1000) - 10 }));
+      const open = await visit(await sign(good));
+      const unset = await parkPage(new Request("https://app.mytextmate.com/park", { headers: { "Cf-Access-Jwt-Assertion": await sign(good) } }), { db: fake.db, now: NOW, access: {} });
+      const local = await visit(undefined, true);
+      const data = JSON.parse(open.body.match(/const DATA = (\{.*?\});\n/)?.[1] ?? "{}");
+      const news = await parkPage(new Request(`https://app.mytextmate.com/park/data?since=${new Date(NOW.getTime() - 2 * HOUR).toISOString()}`), { db: fake.db, now: NOW, access: { local: true } });
+      const newsData = (await news?.json()) as { live?: { reach: number }; full?: unknown } | undefined;
+      const counts = {
+        reach: data.live?.reach,
+        deadlinesMet: data.full?.deadlinesMet,
+        stalled: (data.live?.jobs ?? []).filter((job: { stalled: boolean }) => job.stalled).length,
+      };
+      const ok =
+        [none, forged, otherApp, expired].every((visit) => visit.status === 404) &&
+        unset?.status === 404 &&
+        open.status === 200 && local.status === 200 &&
+        counts.reach === 1 && counts.deadlinesMet === 1 && counts.stalled === 0 &&
+        newsData?.live?.reach === 1 && newsData.full === undefined &&
+        !open.body.includes("Secret Name") && !open.body.includes("Essay due") && !open.body.includes("dentist") &&
+        (await parkPage(new Request("https://app.mytextmate.com/other"), { db: fake.db, now: NOW, access: { local: true } })) === null;
+      return ok ? undefined : JSON.stringify({ none: none.status, forged: forged.status, otherApp: otherApp.status, expired: expired.status, open: open.status, unset: unset?.status, local: local.status, counts });
+    },
+  },
+  {
     // Mr. Levine, 2026-11-14: a text is never lost and never needs resending. With the AI down it stays pending, is
     // tried again each minute, gets one "running slow" note after 2 minutes, and is then handled as of when it was sent.
     name: "a text the AI couldn't read stays pending, gets one note, and is handled later as of when it was sent",
@@ -1996,6 +2291,116 @@ It changes with your list's time, like "Good evening" at night.` &&
         if (!ok(result)) wrong.push(`${text} -> ${JSON.stringify(result)}`);
       }
       return wrong.length ? wrong.join("; ") : undefined;
+    },
+  },
+  {
+    // Park charts slice 1 (Mr. Levine, 2026-11-17): one source for each starter, and everyone counts, testers too.
+    name: "the park files each new user under the last touch before they first became active, and counts testers",
+    async run() {
+      const fake = fakeD1();
+      await text(fake, "SCHOOL"); // a new number's first text is the partner-school keyword
+      const at = new Date(Date.now() - 60_000).toISOString();
+      fake.sqlite.exec(`
+        INSERT INTO users (id, invitedBy) VALUES ('friend', 'K7Q2');
+        INSERT INTO users (id, importedAt) VALUES ('app', '2026-11-14T16:09:00Z');
+        INSERT INTO users (id, source) VALUES ('scooped', 'app');
+        INSERT INTO users (id, tipsHeld) VALUES ('winback', 1), ('back', 1);
+        INSERT INTO users (id, createdAt) VALUES ('tester', '2026-10-20T12:00:00Z'), ('stopper', '2026-11-16T12:00:00Z');
+        INSERT INTO messages (id, userId, direction, kind, channel, body, status, createdAt) VALUES ('inv', 'winback', 'out', 'invite', 'Test', 'x', 'sent', '2026-11-05T12:00:00Z');
+      `);
+      for (const id of ["friend", "app", "scooped", "winback", "back", "tester", "stopper"]) {
+        fake.sqlite.prepare("INSERT INTO messages (id, userId, direction, kind, channel, body, status, actions, createdAt) VALUES (?, ?, 'in', 'text', 'Test', 'hi', 'done', ?, ?)").run(`in-${id}`, id, id === "stopper" ? "stop" : "createEvent", at);
+      }
+      // New Users counts starters who are active by the War Room's measure (2026-11-18): the partner-school one adds something too.
+      fake.sqlite.exec("INSERT INTO messages (id, userId, direction, kind, channel, body, status, actions, createdAt) SELECT 'in-school2', userId, 'in', 'text', 'Test', 'x', 'done', 'createEvent', createdAt FROM messages WHERE direction = 'in' AND body = 'SCHOOL' AND userId != 'stray' LIMIT 1");
+      // A confirmed partner-school student whose first activation came before the keyword (a stray text first) is still the school's.
+      fake.sqlite.exec(`INSERT INTO users (id) VALUES ('stray');
+        INSERT INTO messages (id, userId, direction, kind, channel, body, status, actions, createdAt) VALUES
+          ('st1', 'stray', 'in', 'text', 'Test', '844) 625-5299', 'done', 'createEvent', '${at}'),
+          ('st2', 'stray', 'in', 'text', 'Test', 'SCHOOL', 'done', 'connect:canvas', '${new Date(Date.parse(at) + 17_000).toISOString()}');
+        INSERT INTO connections (userId, input, domain, accessToken) VALUES ('stray', 'canvas', 'school.instructure.com', 'x');`);
+      const { full } = await import("../../src/parkData.ts");
+      const joined = (await full(fake.db, new Date())).days.at(-1)!.joined;
+      const want = { friend: 1, school: 2, winback: 1, app: 3, website: 0, other: 1 }; // the tester is other; a first STOP isn't a start
+      return JSON.stringify(joined) === JSON.stringify(want) ? undefined : JSON.stringify(joined);
+    },
+  },
+  {
+    // Park charts slice 2 (2026-11-17): Stops counts leavers apart. Active right now (Mr. Levine, 2026-11-20): the war room
+    // counts people whose latest sign of use came after any empty list or STOP, and the Mushroom Shed's pool is who's
+    // reachable and isn't, in 5 layers by the milestone that says what would bring them back (2026-11-20).
+    name: "the park counts a STOP after lists as a leaver, people active right now, and a pool of reachable people who aren't active",
+    async run() {
+      const fake = fakeD1();
+      const now = new Date();
+      const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+      fake.sqlite.exec("INSERT INTO users (id, createdAt) VALUES ('leaver', '2026-01-01T00:00:00Z'), ('replier', '2026-01-01T00:00:00Z'), ('old', '2026-01-01T00:00:00Z')");
+      fake.sqlite.prepare("INSERT INTO users (id, createdAt) VALUES ('fresh', ?)").run(ago(3)); // made 3 days ago, never active
+      const add = fake.sqlite.prepare("INSERT INTO messages (id, userId, direction, kind, channel, body, status, actions, createdAt) VALUES (?, ?, ?, ?, 'Test', 'x', ?, ?, ?)");
+      add.run("d1", "leaver", "out", "digest", "sent", "items", ago(5)); // getting lists, then STOP
+      add.run("s1", "leaver", "in", "text", "done", "stop", ago(0.001));
+      add.run("i1", "replier", "out", "invite", "sent", null, ago(5)); // a STOP answering an invite
+      add.run("s2", "replier", "in", "text", "done", "stop", ago(0.001));
+      add.run("o1", "old", "in", "text", "done", null, ago(22)); // started 22 days ago, never set up, a list 13 days ago
+      add.run("o2", "old", "out", "digest", "sent", null, ago(13));
+      fake.sqlite.exec("UPDATE users SET optedOut = 1 WHERE id IN ('leaver', 'replier')"); // as STOP does
+      // Legacy accounts that never texted: one signed up 5 years ago, a moved partner-school student cut off by the key rotation
+      // on May 1, 2026, and one who went quiet in legacy just before it, at the end of the semester.
+      fake.sqlite.exec(`INSERT INTO users (id, createdAt, signedUpAt, tipsHeld, inactiveSince) VALUES
+        ('grad', '2026-11-14T00:00:00Z', '2021-07-01T12:00:00Z', 0, NULL),
+        ('lost', '2026-11-02T00:00:00Z', '2024-08-20T12:00:00Z', 1, '2026-05-01T10:00:00Z'),
+        ('term', '2026-11-02T00:00:00Z', '2024-08-20T12:00:00Z', 1, '2026-04-28T10:00:00Z')`);
+      fake.sqlite.exec("INSERT INTO users (id, createdAt) VALUES ('reader', '2026-01-01T00:00:00Z'), ('cleared', '2026-01-01T00:00:00Z')");
+      add.run("r1", "reader", "out", "digest", "sent", "items", ago(2)); // getting lists: active
+      add.run("c1", "cleared", "out", "digest", "sent", "items", ago(6)); // a list, then "All clear" yesterday: in the pool since
+      add.run("c2", "cleared", "out", "digest", "sent", "empty", ago(1));
+      // Getting lists until their phone refused 3 in a row: can't reach, its own layer (Mr. Levine, 2026-11-22).
+      fake.sqlite.exec("INSERT INTO users (id, createdAt) VALUES ('blocked', '2026-01-01T00:00:00Z')");
+      fake.sqlite.prepare("INSERT INTO contacts (userId, output, address, stoppedAt) VALUES ('blocked', 'Test', '+15550000009', ?)").run(ago(1));
+      add.run("b1", "blocked", "out", "digest", "sent", "items", ago(4));
+      const { full } = await import("../../src/parkData.ts");
+      const data = await full(fake.db, now);
+      const today = data.days.at(-1)!;
+      const wrong: string[] = [];
+      if (today.stops !== 2 || today.leavers !== 1) wrong.push(`stops ${today.stops}, leavers ${today.leavers}`);
+      if (data.war.all.at(-1)!.n !== 2) wrong.push(`today's peak ${data.war.all.at(-1)!.n}, not 2 (the reader, and the leaver until their STOP today)`);
+      // 'old' texted and never got set up; 'cleared' was active, then got "All clear"; 'fresh' (made 3 days ago, never
+      // texted) and 'term' (quiet in legacy before the rotation) are probably students; 'lost', the breach; 'grad', 5 years.
+      const { total, layers } = data.pool.all;
+      if (total !== 7) wrong.push(`pool ${total}, not 7`);
+      // Campaign layers smallest first (ties as stored), then years quiet in order: 'fresh' and 'term' under a year, 'grad'
+      // 5 years since its 2021 sign-up (Mr. Levine, 2026-11-22).
+      const grad = `y${Math.floor((now.getTime() - Date.parse("2021-07-01T12:00:00Z")) / (365.25 * 86_400_000))}`;
+      const want = [{ key: "breach", n: 1 }, { key: "quiet", n: 1 }, { key: "started", n: 1 }, { key: "unreachable", n: 1 }, { key: "y0", n: 2 }, { key: grad, n: 1 }];
+      if (JSON.stringify(layers) !== JSON.stringify(want)) wrong.push(`layers ${JSON.stringify(layers)}`);
+      return wrong.length ? wrong.join("; ") : undefined;
+    },
+  },
+  {
+    // Walkers are only active users (Mr. Levine, 2026-11-20): of the people who texted in within the last 6 hours, only
+    // those active right now walk the park.
+    name: "the park's walkers are only active users who texted in within the last 6 hours",
+    async run() {
+      const fake = fakeD1();
+      const now = new Date();
+      const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+      fake.sqlite.exec("INSERT INTO users (id) VALUES ('adder'), ('hi'), ('reader'), ('stopper'), ('earlier')");
+      const add = fake.sqlite.prepare("INSERT INTO messages (id, userId, direction, kind, channel, body, status, actions, createdAt) VALUES (?, ?, ?, ?, 'Test', 'x', ?, ?, ?)");
+      add.run("a1", "adder", "in", "text", "done", "createEvent", ago(1)); // added something: active
+      add.run("h1", "hi", "in", "text", "done", null, ago(1)); // a lone "hi": not active
+      add.run("r0", "reader", "out", "digest", "sent", "items", ago(30)); // getting lists, texted a question: active
+      add.run("r1", "reader", "in", "text", "done", null, ago(2));
+      add.run("s0", "stopper", "in", "text", "done", "createEvent", ago(3)); // active, then STOP
+      add.run("s1", "stopper", "in", "text", "done", "stop", ago(2));
+      add.run("e1", "earlier", "in", "text", "done", "createEvent", ago(7)); // active, but texted 7 hours ago
+      const { activeWalkers, news } = await import("../../src/parkData.ts");
+      const marks = new Set(await activeWalkers(fake.db, now));
+      const hour = await news(fake.db, now, null, 6);
+      const whoOf = (id: string) => hour.events.find((e) => e.id === id)?.who;
+      const want = [whoOf("a1"), whoOf("r1")];
+      if (marks.size !== 2 || !want.every((m) => m && marks.has(m))) return `walkers ${[...marks].join(", ")}, not the adder and the reader`;
+      if (JSON.stringify(hour.active?.slice().sort()) !== JSON.stringify([...marks].sort())) return "the page's walkers differ";
+      return undefined;
     },
   },
 ];

@@ -16,3 +16,10 @@ ALLOW_TEST_SEND=true
 # Production's are Worker secrets; losing CONNECTIONS_KEY means every student reconnects.
 CANVAS_CLIENT_SECRET=
 CONNECTIONS_KEY=
+# Who signs schools' weekly usage reports (src/schoolReport.ts), as JSON, kept out of the code:
+# {"name":"","title":"","phone":"","email":"","website":"","meeting":""}. Optional: without it the email signs "MyTextMate".
+REPORT_SIGNATURE=
+# The admin park (src/park.ts) is locked behind Cloudflare Access: its team domain ("<team>.cloudflareaccess.com") and
+# the Access application's audience tag. Worker secrets in production; locally the park opens without them.
+ACCESS_TEAM_DOMAIN=
+ACCESS_AUD=

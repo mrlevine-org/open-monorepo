@@ -15,8 +15,7 @@ export type Feature = (typeof FEATURES)[number];
 export const NAME_TIP = `Tip: want your list to call you something else? Text "call me" and a name.`;
 
 // The tips with a moment, in order.
-// "invite" is left out since referrals stayed in the old repo (ADR 0004): texting "invite" no longer answers.
-const TIMED: Feature[] = ["remind", "done", "habit", "repeat", "schedule", "hide", "settings"];
+const TIMED: Feature[] = ["remind", "done", "habit", "repeat", "schedule", "hide", "settings", "invite"];
 // The settings tip's moment: this many capped lists in the last 4 weeks, today's included (Mr. Levine, 2026-11-10).
 const CAPPED_LISTS = 3;
 // The invite tip's moment: this many lists in the last 4 weeks, today's included (referral slice 3, decided 2026-11-09).

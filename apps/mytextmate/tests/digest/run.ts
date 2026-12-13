@@ -16,6 +16,8 @@ import { parseBandwidthCallbacks, parseBandwidthDeliveries } from "../../src/int
 import { bandwidthOutput } from "../../src/integrations/bandwidth/output.ts";
 import { withLabels } from "../../src/integrations/canvas/labels.ts";
 import { NUDGE, queueCanvasNudges } from "../../src/integrations/canvas/nudge.ts";
+import { THANKS, queueInviteThanks } from "../../src/thanks.ts";
+import { sendWinbackInvite } from "../../src/winback.ts";
 import { classLabel, itemEnds } from "../../src/core/format.ts";
 import { examHeadsUp, isExam } from "../../src/core/exams.ts";
 import type { StoredEvent } from "../../src/core/store.ts";
@@ -746,6 +748,52 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    // The win-back invite on its own (2026-11-03): one a minute, 10 AM to 8 PM Eastern (2026-11-04), never twice, never
+    // to someone who opted out or texted, or whose Canvas login still works (2026-11-04). It stops for good on 3 carrier
+    // blocks or over 20% of invites refused, never on STOPs (Mr. Levine, 2026-11-04).
+    name: "win-back invites go one a minute in the window, never twice or to the wrong people, and stop on carrier blocks, not STOPs",
+    async run() {
+      const fake = fakeD1();
+      const student = (id: string, extra = "") =>
+        `INSERT INTO users (id, quietKey, optedOut) VALUES ('${id}', 'clear', ${extra === "out" ? 1 : 0});
+         INSERT INTO contacts (userId, output, address) VALUES ('${id}', 'Bandwidth', '+1555000${id.padStart(4, "0")}');
+         INSERT INTO connections (userId, input, domain, accessToken, brokenAt) VALUES ('${id}', 'canvas', '${extra === "ucf" ? "webcourses.ucf.edu" : "school.instructure.com"}', 'x', ${extra === "working" ? "NULL" : "'2026-11-02T14:10:13.546Z'"});
+         ${extra === "texted" ? `INSERT INTO messages (id, userId, direction, kind, channel, body) VALUES ('t${id}', '${id}', 'in', 'text', 'Bandwidth', 'hi');` : ""}`;
+      fake.sqlite.exec(student("1") + student("2") + student("3", "out") + student("4", "texted") + student("5", "ucf") + student("6", "working"));
+      const at = (time: string) => new Date(`2026-11-04T${time}.000Z`); // EST: 15:00Z is 10 AM
+      const invited = () => (fake.sqlite.prepare("SELECT userId FROM messages WHERE kind = 'invite' ORDER BY createdAt").all() as { userId: string }[]).map((row) => row.userId).join(",");
+      const sent = () => fake.sqlite.exec("UPDATE messages SET status = 'sent' WHERE kind = 'invite'");
+      await sendWinbackInvite(fake.db, at("14:58:00")); // 9:58 AM: too early
+      const early = invited();
+      await sendWinbackInvite(fake.db, at("15:00:00"));
+      await sendWinbackInvite(fake.db, at("15:00:30")); // still queued
+      sent();
+      await sendWinbackInvite(fake.db, at("15:00:40")); // sent, but not a minute yet
+      const one = invited();
+      await sendWinbackInvite(fake.db, at("15:01:00"));
+      sent();
+      await sendWinbackInvite(fake.db, at("15:02:00")); // nobody left: 3 opted out, 4 texted, 5 isn't at our partner school, 6's login works
+      const two = invited();
+      await sendWinbackInvite(fake.db, at("01:30:00")); // 8:30 PM: too late
+      // 40 invites sent, then: 20 STOPs (keeps going), 3 spam blocks of any text (stops), or 9 refused (over 20%: stops).
+      const after = async (setUp: (i: number) => string) => {
+        const many = fakeD1();
+        many.sqlite.exec(student("9"));
+        for (let i = 0; i < 40; i++) {
+          many.sqlite.exec(`INSERT INTO users (id) VALUES ('s${i}'); INSERT INTO messages (id, userId, direction, kind, channel, body, status, createdAt) VALUES ('i${i}', 's${i}', 'out', 'invite', 'Bandwidth', 'x', 'sent', '2026-11-04T15:00:00.000Z');`);
+          many.sqlite.exec(setUp(i));
+        }
+        await sendWinbackInvite(many.db, at("17:00:00"));
+        return (many.sqlite.prepare("SELECT COUNT(*) AS n FROM messages WHERE userId = '9'").get() as { n: number }).n;
+      };
+      const stops = await after((i) => (i < 20 ? `INSERT INTO messages (id, userId, direction, kind, channel, body, actions, createdAt) VALUES ('stop${i}', 's${i}', 'in', 'text', 'Bandwidth', 'STOP', 'stop', '2026-11-04T15:30:00.000Z')` : ""));
+      const blocks = await after((i) => (i < 3 ? `INSERT INTO messages (id, userId, direction, kind, channel, body, status, deliveryError, createdAt) VALUES ('d${i}', 's${i}', 'out', 'digest', 'Bandwidth', 'x', 'sent', '4770 destination-spam-detected', '2026-11-04T10:00:00.000Z')` : ""));
+      const refused = await after((i) => (i < 9 ? `UPDATE messages SET deliveryError = '4720 invalid-destination-address' WHERE id = 'i${i}'` : ""));
+      const ok = early === "" && one === "1" && two === "1,2" && invited() === "1,2" && stops === 1 && blocks === 0 && refused === 0;
+      return ok ? undefined : JSON.stringify({ early, one, two, after: invited(), stops, blocks, refused });
+    },
+  },
+  {
     // Only quizzes are marked, as legacy marked every type, unless the title says it; Respondus's note is shortened
     // (both decided 2026-11-03).
     name: "a list marks a quiz unless its title says it, and shortens Respondus's LockDown note",
@@ -1004,6 +1052,52 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       await queueCanvasNudges(db, noon);
       const fresh = sqlite.prepare("SELECT userId FROM messages WHERE kind = 'nudge' AND status = 'queued'").all() as { userId: string }[];
       return fresh.length === 1 && fresh[0].userId === "s60" ? undefined : `queued ${JSON.stringify(fresh)}`;
+    },
+  },
+  {
+    // Referral slice 2 (decided 2026-11-09 and 2026-11-10).
+    name: "an inviter gets one thank-you when their friend connects Canvas or texts a first event: 9 AM to 9 PM their time, never twice, never when opted out",
+    async run() {
+      const { sqlite, db } = fakeD1();
+      const noon = new Date("2026-11-04T17:00:00.000Z"); // 12:00 PM in New York, 7:00 AM in Honolulu
+      // Each inviter: [id, has a partner-school Canvas, extra]; each has one friend, `${id}Friend`.
+      const inviters: [string, boolean, string?][] = [
+        ["school", true],
+        ["other", false],
+        ["notYet", true, "friend not connected"],
+        ["broken", true, "friend's connection broken"],
+        ["optedOut", true, "optedOut"],
+        ["asleep", true, "Pacific/Honolulu"],
+        ["texter", false, "friend texted"],
+        ["schoolTexter", true, "friend texted"],
+        ["chatter", false, "friend chatted"],
+      ];
+      for (const [id, school, extra] of inviters) {
+        sqlite.exec(`
+          INSERT INTO users (id, optedOut, timeZone) VALUES ('${id}', ${extra === "optedOut" ? 1 : 0}, ${extra?.includes("/") ? `'${extra}'` : "NULL"});
+          INSERT INTO contacts (userId, output, address) VALUES ('${id}', 'Bandwidth', '+1555${id}');
+          INSERT INTO users (id, invitedBy) VALUES ('${id}Friend', '${id}');
+          ${school ? `INSERT INTO connections (userId, input, domain, accessToken) VALUES ('${id}', 'canvas', 'school.instructure.com', 'x');` : ""}
+          ${extra?.startsWith("friend texted") || extra === "friend chatted" ? `INSERT INTO messages (id, userId, direction, kind, channel, status, actions) VALUES ('${id}In', '${id}Friend', 'in', 'text', 'Bandwidth', 'received', '${extra === "friend texted" ? "createEvent,updateUser" : "chitChat"}');` : ""}
+          ${extra === "friend not connected" || extra?.startsWith("friend t") || extra === "friend chatted" ? "" : `INSERT INTO connections (userId, input, domain, accessToken, brokenAt) VALUES ('${id}Friend', 'canvas', 'school.instructure.com', 'x', ${extra === "friend's connection broken" ? "'2026-11-04T16:00:00.000Z'" : "NULL"});`}
+        `);
+      }
+      // A user nobody invited, connected, gets nobody thanked.
+      sqlite.exec("INSERT INTO users (id) VALUES ('alone'); INSERT INTO connections (userId, input, domain, accessToken) VALUES ('alone', 'canvas', 'school.instructure.com', 'x');");
+      await queueInviteThanks(db, noon);
+      await queueInviteThanks(db, new Date(noon.getTime() + 60_000));
+      const thanked = sqlite.prepare("SELECT userId, body, status FROM messages WHERE kind = 'thanks' ORDER BY userId").all() as { userId: string; body: string; status: string }[];
+      const marked = (sqlite.prepare("SELECT id FROM users WHERE thankedAt IS NOT NULL ORDER BY id").all() as { id: string }[]).map((row) => row.id).join(",");
+      // The asleep inviter's thank-you waits for their morning.
+      await queueInviteThanks(db, new Date("2026-11-04T20:00:00.000Z")); // 10:00 AM in Honolulu
+      const morning = sqlite.prepare("SELECT body FROM messages WHERE kind = 'thanks' AND userId = 'asleep'").all() as { body: string }[];
+      const ok =
+        thanked.map((row) => row.userId).join(",") === "school,schoolTexter,other,texter" &&
+        thanked.every((row) => row.body === THANKS) &&
+        thanked.every((row) => row.status === "queued") &&
+        marked === "schoolFriend,schoolTexterFriend,optedOutFriend,otherFriend,texterFriend" &&
+        morning.length === 1 && morning[0].body === THANKS;
+      return ok ? undefined : JSON.stringify({ thanked, marked, morning });
     },
   },
 ];

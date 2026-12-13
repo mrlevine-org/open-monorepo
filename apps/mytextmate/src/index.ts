@@ -4,11 +4,13 @@ import { sweepPendingTexts } from "./core/pending";
 import type { IncomingMessage } from "./core/input";
 import { sendQueued } from "./core/send";
 import { rollPastRepeats, sendDueReminders } from "./core/reminders";
+import { markPraise } from "./praise";
 import { clearOldWording, deleteInactiveUsers, deleteOldLinks, deleteOldSendLocks, deletePastEvents, listPendingTexts, recordDelivery } from "./core/store";
 import { toLocal } from "./core/time";
 import { bandwidthConfig } from "./integrations/bandwidth/client";
 import { canvasConnect, canvasPage } from "./integrations/canvas/connect";
 import { queueCanvasNudges } from "./integrations/canvas/nudge";
+import { queueInviteThanks } from "./thanks";
 import { canvasPull } from "./integrations/canvas/pull";
 import { isFromBandwidth, parseBandwidthCallbacks, parseBandwidthDeliveries } from "./integrations/bandwidth/input";
 import { bandwidthOutput } from "./integrations/bandwidth/output";
@@ -16,7 +18,25 @@ import { testOutputs } from "./integrations/test/output";
 import { workersAiInterpreter } from "./integrations/workers-ai/interpreter";
 import { textOnlyPage } from "./textOnly";
 import { ICON_256, ICON_32 } from "./icons";
+import { parseSignature, sendDueReports } from "./schoolReport";
 import { newSettingsLink, settingsPage, settingsUrl } from "./settings";
+import { invitePage, inviteTexts, joinWord } from "./invite";
+import { sendWinbackInvite } from "./winback";
+import { type ScoopSecrets, scoopAppSignUps } from "./scoop";
+import { parkPage } from "./park";
+import { type BillingLogin, saveInvoices } from "./integrations/bandwidth/billing";
+
+// The billing-only Bandwidth login's secrets, set once Mr. Levine makes it (not in the generated types until then).
+function billingLogin(env: Env): BillingLogin {
+  const secrets = env as unknown as Record<string, string | undefined>;
+  return { accountId: env.BANDWIDTH_ACCOUNT_ID, clientId: secrets.BANDWIDTH_BILLING_CLIENT_ID, clientSecret: secrets.BANDWIDTH_BILLING_CLIENT_SECRET };
+}
+
+// The scoop's secrets: LEGACY_FIREBASE_KEY is set once Mr. Levine makes the read-only key (not in the generated types).
+function scoopSecrets(env: Env): ScoopSecrets {
+  const firebaseKey = (env as unknown as Record<string, string | undefined>).LEGACY_FIREBASE_KEY;
+  return { firebaseKey, connectionsKey: env.CONNECTIONS_KEY, canvasClientSecret: env.CANVAS_CLIENT_SECRET };
+}
 
 const DAY = 86_400_000;
 // The DIGESTS queue's max_retries (wrangler.jsonc): a message's attempt after that many retries is its last.
@@ -50,16 +70,33 @@ export default {
       sendDueReminders(due)
         .then(() => rollPastRepeats(due.db, due.now))
         .then(() => deletePastEvents(due.db, due.now)),
-      // The Canvas follow-ups are queued first, so this minute's send takes them: one a minute, not one every 2
+      // The invite and Canvas follow-ups are queued first, so this minute's send takes them: one a minute, not one every 2
       // (2026-11-04). A failed one never holds up the retries of everyone else's texts.
-      queueCanvasNudges(due.db, due.now)
+      sendWinbackInvite(due.db, due.now)
+        .catch((error) => console.error(`Win-back invite failed: ${error instanceof Error ? error.message : String(error)}`))
+        .then(() => queueCanvasNudges(due.db, due.now))
         .catch((error) => console.error(`Canvas follow-up failed: ${error instanceof Error ? error.message : String(error)}`))
+        .then(() => queueInviteThanks(due.db, due.now))
+        .catch((error) => console.error(`Invite thank-you failed: ${error instanceof Error ? error.message : String(error)}`))
+        // New old-app sign-ups, every 5 minutes (re-engagement slice 2): their welcome goes out in this minute's send.
+        .then(() => scoopAppSignUps(due.db, scoopSecrets(env), due.now))
+        .catch((error) => console.error(`Scoop failed: ${error instanceof Error ? error.message : String(error)}`))
         .then(() => sendQueued(due)),
       // Texts in not handled yet (the AI was slow or down) are tried again, and the person told once (see pending.ts).
       sweepPendingTexts({ ...due, retry: (ids) => env.TEXTS.sendBatch(ids.map((retry) => ({ body: { retry } }))).then(() => undefined) }).catch((error) =>
         console.error(`Pending texts failed: ${error instanceof Error ? error.message : String(error)}`),
       ),
+      // Paying schools' weekly usage reports, Fridays from 6 AM Eastern, and any asked for by hand.
+      sendDueReports(due.db, env.EMAIL, parseSignature(env.REPORT_SIGNATURE), due.now).catch((error) =>
+        console.error(`School reports failed: ${error instanceof Error ? error.message : String(error)}`),
+      ),
+      // Bandwidth's invoices for the admin park's cost: asked for once a day when one is missing, read when ready.
+      saveInvoices(due.db, billingLogin(env), due.now).catch((error) =>
+        console.error(`Bandwidth invoices failed: ${error instanceof Error ? error.message : String(error)}`),
+      ),
     ];
+    // Every 5 minutes: new feedback marked as praise or not, for the park's gazebo (2026-11-18).
+    if (due.now.getUTCMinutes() % 5 === 2) jobs.push(markPraise(due.db, env.AI).then(() => undefined).catch((error) => console.error(`Praise not marked: ${error}`)));
     // Once an hour: wording older than 30 days is cleared, and digest locks older than a week and links expired over a
     // day ago are deleted.
     if (due.now.getUTCMinutes() === 0) {
@@ -125,6 +162,8 @@ async function handleText(message: IncomingMessage, env: Env, retry?: { textId: 
       connects: [canvasConnect],
       pulls: pullsOf(env),
       settingsUrl,
+      invite: (userId) => inviteTexts(env.DB, userId),
+      joinWord: (code) => joinWord(env.DB, code),
       retry,
     });
   } catch (error) {
@@ -227,17 +266,32 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   // The website, copied from Webflow into public/ (website slices, 2026-11-05): www.mytextmate.com, and
   // next.mytextmate.com, where it was built. The root redirects to www in a Cloudflare Redirect Rule, path kept.
   if (url.hostname === "www.mytextmate.com" || url.hostname === "next.mytextmate.com") {
+    // An invite link, mytextmate.com/i/<code> (referral slice 1), in the site's own design.
+    const invite = await invitePage(request, {
+      db: env.DB,
+      now: new Date(),
+      number: env.BANDWIDTH_FROM_NUMBER,
+      template: async () => (await env.ASSETS.fetch(new Request(new URL("/legal/ai", url)))).text(),
+    });
+    if (invite) return sitePage(invite);
     return sitePage(await withRanges(request, await env.ASSETS.fetch(request)));
   }
 
   // app.mytextmate.com, MyTextMate's web home since legacy retired (2026-11-12): the Canvas pages and the Canvas login's
-  // return address, and the settings pages. beta, their home until then, answers the same, so links texted
+  // return address, the settings pages and the park. beta, their home until then, answers the same, so links texted
   // before still work. After the test routes, since wrangler dev sends every local request as a visit to beta.
   if (url.hostname === "app.mytextmate.com" || url.hostname === "beta.mytextmate.com") {
     if (url.pathname === "/text-only") return textOnlyPage(env.BANDWIDTH_FROM_NUMBER);
     // The website's icon, for every page here (see icons.ts); /favicon.ico for browsers that ask for it anyway.
     if (url.pathname === ICON_32 || url.pathname === ICON_256) return env.ASSETS.fetch(request);
     if (url.pathname === "/favicon.ico") return env.ASSETS.fetch(new Request(new URL(ICON_32, url)));
+    // Mr. Levine's admin park, locked behind Cloudflare Access (see park.ts).
+    const park = await parkPage(request, {
+      db: env.DB,
+      now: new Date(),
+      access: { teamDomain: env.ACCESS_TEAM_DOMAIN, aud: env.ACCESS_AUD, local: env.ALLOW_TEST_SEND === "true" },
+    });
+    if (park) return park;
     // The Canvas link's preview card (see canvas/connect.ts), from the website's files.
     if (url.pathname === "/site/img/og-canvas.png") return env.ASSETS.fetch(request);
     const settings = await settingsPage(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0] });

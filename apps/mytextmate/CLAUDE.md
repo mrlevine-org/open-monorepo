@@ -4,13 +4,13 @@ One text a day with what's coming up, for people who would otherwise forget. The
 
 ## How it works
 
-- **The old Worker, moved in as it is** ([ADR 0004](docs/adr/0004-move-the-old-worker-as-is.md), #19): Worker `mytextmate`, D1 database `mytextmate`, Bandwidth for texts, Workers AI for reading them. `src/index.ts` routes the website (www), the Canvas and settings pages (app), and Bandwidth's callbacks; a cron runs every minute.
+- **The old Worker, moved in as it is** ([ADR 0004](docs/adr/0004-move-the-old-worker-as-is.md), #19): Worker `mytextmate`, D1 database `mytextmate`, Bandwidth for texts, Workers AI for reading them. `src/index.ts` routes the website (www), the Canvas and settings pages and the admin park (app), and Bandwidth's callbacks; a cron runs every minute. Everything from the old repo's code came along: the park, the Friday report counts, the old-app scoop, win-back, referrals, and the sales and school scripts.
 - **`src/core/`** is the service: `handleIncoming.ts` handles a text in (keywords first, then the AI in `integrations/workers-ai/interpreter.ts`, then the actions in `actions.ts`), `digest.ts` builds and queues each person's daily list, `reminders.ts` the reminders and habits, `send.ts` sends and retries, and `store.ts` holds every query.
 - **`src/integrations/`**: Bandwidth (texts in and out), Canvas (connect, and the pull before each list), Workers AI, and a test output.
 - **`public/`** is the website, copied from Webflow, plus the legal pages.
 - **Tests:** `npm test` (type check, then the digest, connect, interpreter and copies suites, on a fake D1). `npm run test:ai` runs the AI cases in `tests/ai/cases.ts` against a local `wrangler dev`; its cases are made up, never a person's own words.
 - **Migrations** in `migrations/` are the live database's full list; a new one takes the next number.
-- **Scripts** for the Reflect read production: `deliveries.mjs` and `costs.mjs` (Bandwidth), `threads.mjs`; `text-user.mjs` sends one approved text.
+- **Scripts** for the Reflect read production: `deliveries.mjs` and `costs.mjs` (Bandwidth), `threads.mjs`; `text-user.mjs` sends one approved text. `npm run` lists the rest.
 
 ## Rules
 

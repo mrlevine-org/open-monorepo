@@ -9,7 +9,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [
-    // MyTextMate's web home (Canvas pages and return address, settings) since legacy retired (2026-11-12).
+    // MyTextMate's web home (Canvas pages and return address, settings, the park) since legacy retired (2026-11-12).
     // A route on app's existing proxied record, like www, so undoing it is removing the route.
     { "pattern": "app.mytextmate.com/*", "zone_name": "mytextmate.com" },
     // The web home until legacy retired, still answering links texted before (see src/index.ts).
@@ -30,6 +30,11 @@
     }
   ],
   "ai": { "binding": "AI" },
+  // Cloudflare Email, for paying schools' weekly usage reports (src/schoolReport.ts). It can send only to Mr. Levine,
+  // who forwards them (decided 2026-11-09), so a bug can never email students' names anywhere else.
+  "send_email": [
+    { "name": "EMAIL", "allowed_destination_addresses": ["charlie@mytextmate.com"], "allowed_sender_addresses": ["reports@mytextmate.com"] }
+  ],
   // Every minute: send digests whose nextSendAt has passed (see src/core/digest.ts).
   "triggers": { "crons": ["* * * * *"] },
   // Due digests, queued by the every-minute job so any number can share a minute (step 6, slice 2b).

@@ -14,7 +14,16 @@
     "test:copies": "node --import ./tests/register.mjs tests/copies/run.ts",
     "threads": "node scripts/threads.mjs",
     "text": "node scripts/text-user.mjs",
-    "test": "npm run check && npm run test:digest && npm run test:connect && npm run test:interpreter && npm run test:copies"
+    "move": "node --import ./tests/register.mjs scripts/move-legacy.ts",
+    "practice": "node --import ./tests/register.mjs scripts/practice-move.ts",
+    "canvas-scan": "node scripts/canvas-key-scan.mjs",
+    "leads": "node scripts/leads.mjs",
+    "touch": "node scripts/touch.mjs",
+    "invite": "node scripts/invite.mjs",
+    "hecvat": "node scripts/hecvat.mjs",
+    "test:report": "node --import ./tests/register.mjs tests/report/run.ts",
+    "report": "node scripts/report.mjs",
+    "test": "npm run check && npm run test:digest && npm run test:connect && npm run test:interpreter && npm run test:copies && npm run test:report"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
