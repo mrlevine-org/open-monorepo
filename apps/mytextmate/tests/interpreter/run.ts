@@ -254,6 +254,25 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
     run: () => interpret("anything until march", { actions: [{ action: "readEvents", from: "2026-11-17", to: "2028-03-31" }] }),
     expect: { actions: [{ type: "readEvents" }] },
   },
+  // #524: a question about saved items by name answers with each one it could be.
+  {
+    name: "a question about an item by name keeps the user's words and every event it could be",
+    run: () => interpret("When is my Dentist appt?", { actions: [{ action: "readEvents", title: "dentist appt", events: ["E2", "E9"] }] }, [quiz, dentist]),
+    expect: { actions: [{ type: "readEvents", title: "Dentist appt", eventIds: ["dentist"] }] },
+  },
+  {
+    name: "a question about an item by name with nothing saved by it keeps the words, with no events",
+    run: () => interpret("when is my eye doctor appt", { actions: [{ action: "readEvents", title: "eye doctor appt", events: [] }] }, [quiz, dentist]),
+    expect: { actions: [{ type: "readEvents", title: "eye doctor appt", eventIds: [] }] },
+  },
+  {
+    name: "a name that isn't in the text, or is the whole list, is the plain list",
+    run: async () => [
+      await interpret("whats coming up", { actions: [{ action: "readEvents", title: "dentist", events: ["E2"] }] }, [quiz, dentist]),
+      await interpret("show me everything", { actions: [{ action: "readEvents", title: "everything", events: [] }] }, [quiz, dentist]),
+    ],
+    expect: [{ actions: [{ type: "readEvents" }] }, { actions: [{ type: "readEvents", days: "all" }] }],
+  },
 ];
 
 let failed = 0;

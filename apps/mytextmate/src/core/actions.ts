@@ -17,7 +17,9 @@ export type Action =
   // hidden: they ask what they've hidden ("what's hidden?").
   // from, through: a stretch they asked about ("what's in January", "anything between now and March"), "YYYY-MM-DD" in
   // the user's time zone, both ends included: only those days show, with no to-dos (#531).
-  | { type: "readEvents"; days?: number | "all"; date?: string; hidden?: true; from?: string; through?: string }
+  // title, eventIds: a question about saved items by name ("when is my dentist appt?"): their words, as typed, and every
+  // saved item it could be; none means nothing by that name is saved (#524).
+  | { type: "readEvents"; days?: number | "all"; date?: string; hidden?: true; from?: string; through?: string; title?: string; eventIds?: string[] }
   | { type: "updateEvent"; eventId: string; title?: string; localDateTime?: string; done?: boolean; remind?: Remind; allDay?: boolean }
   // One time of a weekly or monthly repeat is off ("no book club march 12"): that local day, "YYYY-MM-DD", is skipped
   // and the rest of the repeat stays (Mr. Levine, 2026-11-23).

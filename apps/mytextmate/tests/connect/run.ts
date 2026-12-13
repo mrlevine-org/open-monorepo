@@ -1803,6 +1803,27 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    name: "a question about an item by name lists each match, a repeat with how it repeats, or says none is saved (#524)",
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + 30 * 60_000));
+      const user = (await store.findUser(fake.db, "student"))!;
+      const days = (n: number) => new Date(NOW.getTime() + n * 86_400_000);
+      await store.createEvent(fake.db, user.id, { title: "Dentist", dateTime: days(40), remindAt: null, repeat: null, input: "test" });
+      await store.createEvent(fake.db, user.id, { title: "Dentist cleaning", dateTime: days(15), remindAt: null, repeat: null, input: "test" });
+      await store.createEvent(fake.db, user.id, { title: "Choir", dateTime: days(3), remindAt: null, repeat: "weekly:1", input: "test" });
+      const ids = Object.fromEntries((fake.sqlite.prepare("SELECT id, title FROM events").all() as { id: string; title: string }[]).map((row) => [row.title, row.id]));
+      const both = await textActions(fake, "when is my dentist", [{ type: "readEvents", title: "dentist", eventIds: [ids["Dentist"], ids["Dentist cleaning"]] }]);
+      const choir = await textActions(fake, "what time is choir", [{ type: "readEvents", title: "choir", eventIds: [ids["Choir"]] }]);
+      const none = await textActions(fake, "when is my eye doctor appt", [{ type: "readEvents", title: "eye doctor appt", eventIds: [] }]);
+      const lines = both.split("\n");
+      const ok = lines.length === 2 && lines[0].endsWith(": Dentist cleaning") && lines[1].endsWith(": Dentist") &&
+        /: Choir \(every Monday\)$/.test(choir) &&
+        none === 'Nothing called eye doctor appt is on your list. Reply "show everything" to see it all.';
+      return ok ? undefined : `${JSON.stringify(both)} / ${JSON.stringify(choir)} / ${JSON.stringify(none)}`;
+    },
+  },
+  {
     // A stray tick in Canvas's planner never hides a deadline (decided 2026-10-29); graded is done, like legacy
     // (2026-11-01). A teacher's redo request reopens an item, even one the student texted done.
     name: "submitted, excused or graded is done; a tick isn't; a redo request reopens even a texted done",

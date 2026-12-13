@@ -239,6 +239,14 @@ export function spanText(events: StoredEvent[], from: string, through: string, t
   return `${label}:\n\n${items.join("\n\n")}`;
 }
 
+// The reply to a question about saved items by name ("when is my dentist appt?"), #524: each one it could be, a repeat
+// with how it repeats, e.g. "Tue, Jan 12, 2027, 3:00 PM: Dentist", or, with none, 'Nothing called eye doctor appt is on
+// your list. Reply "show everything" to see it all.' (Mr. Levine, 2026-12-13).
+export function askedText(events: StoredEvent[], title: string, timeZone: string, now: Date): string {
+  if (!events.length) return `Nothing called ${title} is on your list. Reply "show everything" to see it all.`;
+  return events.map((event) => `${eventLine(event, timeZone, now)}${event.repeat ? ` (${repeatWords(event.repeat)})` : ""}`).join("\n");
+}
+
 // The event IDs a list shows, item 1 first, as digestText numbers them: dated items, then to-dos, up to `maxItems`.
 export function listedIds(upcoming: StoredEvent[], todos: StoredEvent[], maxItems: number | null = null): string[] {
   const shown = maxItems === null ? [...upcoming, ...todos] : [...upcoming, ...todos].slice(0, maxItems);

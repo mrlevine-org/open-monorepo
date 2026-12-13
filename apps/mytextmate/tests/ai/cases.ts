@@ -86,6 +86,10 @@ export const cases: Case[] = [
   { text: `do i have anything on ${shortDate(date(10)).split(", ")[1].toLowerCase()}`, expect: [{ type: "readEvents", date: date(10) }] },
   { text: "what do i have tomorrow?", expect: [{ type: "readEvents", date: date(1) }] },
   { text: "anything going on saturday", expect: [{ type: "readEvents", date: nextWeekday("Saturday") }] },
+  // A question about one item by name answers with it, even past the 7-day list (#524)
+  { text: "when is my dentist appointment?", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["dentist"]' }] },
+  { text: "what time is coffee with jon", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["coffee"]' }] },
+  { text: "when is my eye doctor appt", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => Array.isArray(ids) && ids.length === 0 }] },
   // A named month or a stretch between two dates shows only those days (#531)
   { text: "whats in february", expect: [{ type: "readEvents", from: (from: unknown) => typeof from === "string" && from.slice(5) === "02-01", through: (to: unknown) => typeof to === "string" && /^\d{4}-02-(28|29)$/.test(to) }] },
   { text: "do i have anything next month?", expect: [{ type: "readEvents", from: (from: unknown) => typeof from === "string" && from.endsWith("-01") && from > date(0), through: (to: unknown) => typeof to === "string" && /^\d{4}-\d{2}-(28|29|30|31)$/.test(to) }] },

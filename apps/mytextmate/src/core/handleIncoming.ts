@@ -32,6 +32,7 @@ import {
   welcomeText,
   connectWelcomeText,
   MORE_WORD,
+  askedText,
 } from "./format";
 import { keepTitles, mergeCopies } from "./copies";
 import { matchHidden } from "./hiding";
@@ -519,6 +520,12 @@ async function apply(
       if (action.hidden) return hiddenListText(user.muted, await store.listCourses(db, user.id), await store.listHiddenEvents(db, user.id, now), user.timeZone);
       // Nothing saved and no working Canvas: say how to fill the list, not "All clear" (reflect 2026-11-16).
       if (await store.hasNothingToList(db, user.id)) return EMPTY_LIST_TEXT;
+      // A question about saved items by name: each one it could be, soonest first, to-dos last (#524).
+      if (action.title !== undefined && action.eventIds) {
+        const asked = events.filter((event) => action.eventIds!.includes(event.id)).sort((a, b) => (a.dateTime ?? "~").localeCompare(b.dateTime ?? "~"));
+        await store.setListIds(db, user.id, asked.map((event) => event.id));
+        return askedText(asked, action.title, user.timeZone, now);
+      }
       // The list's numbering is saved, so "done 3" means its third item (see numbers.ts).
       const digest = await buildDigest(db, user, now, { days: action.days, date: action.date, from: action.from, through: action.through });
       await store.setListIds(db, user.id, digest.listIds);
