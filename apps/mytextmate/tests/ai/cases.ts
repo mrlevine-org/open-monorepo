@@ -90,6 +90,11 @@ export const cases: Case[] = [
   { text: "when is my dentist appointment?", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["dentist"]' }] },
   { text: "what time is coffee with jon", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["coffee"]' }] },
   { text: "when is my eye doctor appt", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => Array.isArray(ids) && ids.length === 0 }] },
+  // A second look at Canvas items past 30 days finds one by the class's name or code (#590)
+  { events: "later", text: "when is my bio final?", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["final"]' }] },
+  { events: "later", text: "when is the english research paper due", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["paper"]' }] },
+  { events: "later", text: "when is my mac1105 quiz", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["quiz"]' }] },
+  { events: "later", text: "when is my chem lab report due", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => Array.isArray(ids) && ids.length === 0 }] },
   // A named month or a stretch between two dates shows only those days (#531)
   { text: "whats in february", expect: [{ type: "readEvents", from: (from: unknown) => typeof from === "string" && from.slice(5) === "02-01", through: (to: unknown) => typeof to === "string" && /^\d{4}-02-(28|29)$/.test(to) }] },
   { text: "do i have anything next month?", expect: [{ type: "readEvents", from: (from: unknown) => typeof from === "string" && from.endsWith("-01") && from > date(0), through: (to: unknown) => typeof to === "string" && /^\d{4}-\d{2}-(28|29|30|31)$/.test(to) }] },

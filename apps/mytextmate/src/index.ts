@@ -235,7 +235,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     // Shows what the AI makes of a text, without saving or sending anything. e.g. /test-interpret?text=dentist+tues+3pm
     // Uses six sample events (IDs "dentist", "essay", "soccer", the daily habit "meds", "coffee", whose title holds a
     // person's name, and the to-do "hotel", reflect 2026-11-17) so updates and deletes can be tried too.
-    // tests/ai/cases.ts depends on these exact events.
+    // tests/ai/cases.ts depends on these exact events. With events=later, it uses instead what a second look sends: Canvas
+    // items past 30 days, each with its class code and name (#590).
     if (url.pathname === "/test-interpret") {
       const localNow = toLocal(new Date(), "America/New_York");
       const inDays = (days: number, time: string) =>
@@ -244,7 +245,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const { actions, chitChat, howTo, alreadySaved, passed } = await interpreter.interpret(url.searchParams.get("text") ?? "", {
         localNow,
         previous: previousText ? { text: previousText, reply: url.searchParams.get("previousReply") ?? "" } : undefined,
-        events: [
+        events: url.searchParams.get("events") === "later" ? [
+          { id: "final", title: "Final Exam (BSC1010, General Biology I)", localDateTime: inDays(60, "10:00"), done: false },
+          { id: "paper", title: "Research Paper (ENC1102, Composition II)", localDateTime: inDays(45, "23:59"), done: false },
+          { id: "quiz", title: "Quiz 9 (MAC1105, College Algebra)", localDateTime: inDays(40, "23:59"), done: false },
+        ] : [
           { id: "dentist", title: "Dentist", localDateTime: inDays(2, "15:00"), done: false },
           { id: "essay", title: "Essay", localDateTime: inDays(5, "09:00"), done: false },
           { id: "soccer", title: "Soccer Practice", localDateTime: inDays(6, "17:30"), done: false },

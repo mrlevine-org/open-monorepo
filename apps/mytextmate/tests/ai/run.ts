@@ -41,7 +41,7 @@ const started = Date.now();
 try {
   for (let round = 1; round <= rounds; round++) {
     for (const testCase of selected) {
-      const params = new URLSearchParams({ text: testCase.text });
+      const params = new URLSearchParams({ text: testCase.text, ...(testCase.events && { events: testCase.events }) });
       if (testCase.previous) {
         params.set("previousText", testCase.previous.text);
         params.set("previousReply", testCase.previous.reply);

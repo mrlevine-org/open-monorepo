@@ -1824,6 +1824,38 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    name: "a question by name that finds nothing looks again at Canvas items past 30 days (#590)",
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + 30 * 60_000));
+      const user = (await store.findUser(fake.db, "student"))!;
+      await store.createEvent(fake.db, user.id, { title: "Bio final exam", dateTime: new Date(NOW.getTime() + 60 * 86_400_000), remindAt: null, repeat: null, input: "test" });
+      fake.sqlite.exec("UPDATE events SET externalId = 'canvas:1', course = 'BSC 1010' WHERE title = 'Bio final exam'");
+      const finalId = (fake.sqlite.prepare("SELECT id FROM events WHERE title = 'Bio final exam'").get() as { id: string }).id;
+      // The scripted AI: the first look sees no final; the second sees only the later Canvas items and finds it.
+      const asks = async (body: string, second: (seen: string[]) => Action[]) => {
+        const looks: string[][] = [];
+        const sent: string[] = [];
+        const output: Output = { name: "Test", send: async (_address, reply) => (sent.push(reply), { id: "test" }) };
+        const interpreter: Interpreter = {
+          name: "scripted",
+          interpret: async (_text, context) => {
+            looks.push(context.events.map((event) => event.title));
+            return { actions: looks.length === 1 ? [{ type: "readEvents", title: "bio final", eventIds: [] }] : second(looks.at(-1)!) };
+          },
+        };
+        await handleIncoming({ input: "Test", from: "+15550000001", body }, { db: fake.db, interpreter, output, connects: [canvasConnect], settingsUrl, invite: (userId) => inviteTexts(fake.db, userId), joinWord: (code) => joinWord(fake.db, code) });
+        return { reply: sent.join("\n"), looks };
+      };
+      const found = await asks("when is my bio final", () => [{ type: "readEvents", title: "bio final", eventIds: [finalId] }]);
+      const notThere = await asks("when is my bio final", () => [{ type: "readEvents", title: "bio final", eventIds: [] }]);
+      const ok = found.looks.length === 2 && !found.looks[0].includes("Bio final exam") && /^\["Bio final exam \(BSC 1010(, [^)]+)?\)"\]$/.test(JSON.stringify(found.looks[1])) &&
+        /: Bio final exam \(BSC 1010\)$/.test(found.reply) &&
+        notThere.reply.startsWith("Nothing called bio final is on your list.");
+      return ok ? undefined : JSON.stringify({ found, notThere });
+    },
+  },
+  {
     // A stray tick in Canvas's planner never hides a deadline (decided 2026-10-29); graded is done, like legacy
     // (2026-11-01). A teacher's redo request reopens an item, even one the student texted done.
     name: "submitted, excused or graded is done; a tick isn't; a redo request reopens even a texted done",

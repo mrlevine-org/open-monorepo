@@ -33,6 +33,7 @@ import {
   connectWelcomeText,
   MORE_WORD,
   askedText,
+  classLabel,
 } from "./format";
 import { keepTitles, mergeCopies } from "./copies";
 import { matchHidden } from "./hiding";
@@ -329,14 +330,15 @@ export async function handleIncoming(
     ...(await store.listEvents(db, user.id, new Date(0), undefined, { pulledUntil: new Date(now.getTime() + AI_PULLED_DAYS * 86_400_000), limit: 300 })),
     ...(await store.listTodos(db, user.id)),
   ];
-  const known: KnownEvent[] = events.map((event) => ({
+  const toKnown = (event: store.StoredEvent): KnownEvent => ({
     id: event.id,
     title: event.title,
     localDateTime: event.dateTime ? toLocal(new Date(event.dateTime), user.timeZone).toISOString().slice(0, 16) : null,
     done: event.done,
     ...(event.repeat && { repeat: event.repeat }),
     ...(event.allDay && { allDay: true as const }),
-  }));
+  });
+  const known: KnownEvent[] = events.map(toKnown);
 
   // A text this soon after the last one may follow up on it ("6am" after a reply that said 6:00 PM).
   const last = await store.findLastMessage(db, user.id, new Date(now.getTime() - FOLLOW_UP_MS));
@@ -370,6 +372,32 @@ export async function handleIncoming(
     known,
     message.body,
   );
+
+  // A question by name that found nothing gets a second look at their Canvas items past the AI's 30 days ("when is my
+  // bio final?" two months out), the soonest 300: only then, so other texts stay fast (Mr. Levine, 2026-12-13, #590).
+  // If the second look fails, the reply says nothing by that name is saved, as it would have.
+  const missed = interpretation.actions.find((action) => action.type === "readEvents" && action.title !== undefined && action.eventIds?.length === 0);
+  if (missed?.type === "readEvents") {
+    const later = (await store.listEvents(db, user.id, new Date(now.getTime() + AI_PULLED_DAYS * 86_400_000), undefined, { limit: 300 })).filter((event) => event.externalId);
+    if (later.length) {
+      try {
+        // Each with its class's code and name, so "bio final" can find "Final Exam (BSC1010, General Biology I)".
+        const { courses } = await store.listCourses(db, user.id);
+        const withClass = (event: store.StoredEvent) => {
+          const course = courses.find((each) => classLabel(each) === event.course);
+          const known = toKnown(event);
+          return course ? { ...known, title: `${event.title} (${event.course}, ${course.name})` } : event.course ? { ...known, title: `${event.title} (${event.course})` } : known;
+        };
+        const second = await interpreter.interpret(numbered.text, { localNow: toLocal(now, user.timeZone), events: later.map(withClass), previous });
+        const found = second.actions.find((action) => action.type === "readEvents" && action.eventIds?.length);
+        const ids = found?.type === "readEvents" ? found.eventIds!.filter((id) => later.some((event) => event.id === id)) : [];
+        missed.eventIds = ids;
+        events.push(...later.filter((event) => ids.includes(event.id)));
+      } catch (error) {
+        errors.push(`second look: ${describe(error)}`);
+      }
+    }
+  }
 
   // One failed action shouldn't stop the others, so each gets its own try.
   for (const action of interpretation.actions) {
