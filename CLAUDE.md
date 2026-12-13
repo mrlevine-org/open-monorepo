@@ -22,6 +22,7 @@ Shared code goes in `packages/`, only once two apps need it. Every site heyyy se
 1. Invoke the `i-have-adhd` and `ocd-decision-finalizer` skills, say "ADHD mode and the decision finalizer are on for the rest of the session", and follow their rules in every message.
 2. Read this file, the `CLAUDE.md` of the app you're working in, the roadmap's Now and Next in rank order, with their blockers (`gh project item-list 1 --owner mrlevine-org`), and the open pull requests (`gh pr list`).
 3. Say what you understand, where things stand, and any questions.
+4. Suggest a model and effort for the first slice (see Model and Effort), then stop and wait for his go.
 
 ## How We Work
 
