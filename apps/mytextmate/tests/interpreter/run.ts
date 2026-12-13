@@ -235,6 +235,11 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
     expect: { actions: [{ type: "readEvents", from: "2026-11-17", through: "2026-11-30" }] },
   },
   {
+    name: "\"next month\" reads as that month's stretch",
+    run: () => interpret("whats next month", { actions: [{ action: "readEvents", from: "2026-12-01", to: "2026-12-31" }] }),
+    expect: { actions: [{ type: "readEvents", from: "2026-12-01", through: "2026-12-31" }] },
+  },
+  {
     name: "a stretch the text doesn't name is the plain list",
     run: () => interpret("whats coming up", { actions: [{ action: "readEvents", from: "2026-11-17", to: "2027-03-31" }] }),
     expect: { actions: [{ type: "readEvents" }] },
