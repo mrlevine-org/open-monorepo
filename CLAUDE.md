@@ -34,6 +34,7 @@ Shared code goes in `packages/`, only once two apps need it. Every site heyyy se
 - **Claude does what it can alone first,** so his steps stay small: under 10 minutes each, saying up front what he needs ready (a login, a password).
 - **Ask before changing anything live:** production data, DNS, Cloudflare, GitHub settings, payments. Reads need no approval.
 - **Claude never sends email.** It writes drafts, and Mr. Levine sends them.
+- **Long tests run in the background,** especially `npm run test:ai`, so Mr. Levine can keep asking questions while they run, including from his phone, where he can't move a task to the background himself.
 
 ## Commits and Merges
 
