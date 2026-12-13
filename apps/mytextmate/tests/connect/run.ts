@@ -1856,6 +1856,31 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    name: "a done that matches nothing looks again at Canvas items past 30 days and marks the one found (#595)",
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + 30 * 60_000));
+      const user = (await store.findUser(fake.db, "student"))!;
+      await store.createEvent(fake.db, user.id, { title: "Research paper", dateTime: new Date(NOW.getTime() + 50 * 86_400_000), remindAt: null, repeat: null, input: "test" });
+      fake.sqlite.exec("UPDATE events SET externalId = 'canvas:2', course = 'ENC 1102' WHERE title = 'Research paper'");
+      const paperId = (fake.sqlite.prepare("SELECT id FROM events WHERE title = 'Research paper'").get() as { id: string }).id;
+      const looks: string[][] = [];
+      const sent: string[] = [];
+      const output: Output = { name: "Test", send: async (_address, reply) => (sent.push(reply), { id: "test" }) };
+      const interpreter: Interpreter = {
+        name: "scripted",
+        interpret: async (_text, context) => {
+          looks.push(context.events.map((event) => event.title));
+          return { actions: [looks.length === 1 ? { type: "updateEvent", eventId: null, title: "Research paper", done: true } : { type: "updateEvent", eventId: paperId, done: true }] };
+        },
+      };
+      await handleIncoming({ input: "Test", from: "+15550000001", body: "done with the research paper" }, { db: fake.db, interpreter, output, connects: [canvasConnect], settingsUrl, invite: (userId) => inviteTexts(fake.db, userId), joinWord: (code) => joinWord(fake.db, code) });
+      const row = fake.sqlite.prepare("SELECT done FROM events WHERE id = ?").get(paperId) as { done: number };
+      const ok = looks.length === 2 && !looks[0].includes("Research paper") && sent.join("\n") === "Nice, Research paper done!" && row.done === 1;
+      return ok ? undefined : JSON.stringify({ looks, sent, row });
+    },
+  },
+  {
     name: "\"completed to do\" marks the one to-do done or asks which; a done for a name never sent isn't a win (#598)",
     async run() {
       const fake = fakeD1();

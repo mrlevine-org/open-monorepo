@@ -379,11 +379,13 @@ export async function handleIncoming(
     message.body,
   );
 
-  // A question by name that found nothing gets a second look at their Canvas items past the AI's 30 days ("when is my
-  // bio final?" two months out), the soonest 300: only then, so other texts stay fast (Mr. Levine, 2026-12-13, #590).
-  // If the second look fails, the reply says nothing by that name is saved, as it would have.
-  const missed = interpretation.actions.find((action) => action.type === "readEvents" && action.title !== undefined && action.eventIds?.length === 0);
-  if (missed?.type === "readEvents") {
+  // A question by name that found nothing (#590), or a done that matched nothing saved (#595), gets a second look at
+  // their Canvas items past the AI's 30 days ("when is my bio final?", "done with the research paper" two months out),
+  // the soonest 300: only then, so other texts stay fast (Mr. Levine, 2026-12-13). If it fails or finds nothing, the
+  // reply is what it would have been.
+  const missedRead = interpretation.actions.find((action) => action.type === "readEvents" && action.title !== undefined && action.eventIds?.length === 0);
+  const missedDone = interpretation.actions.findIndex((action) => action.type === "updateEvent" && action.eventId === null && !TODO_WORDS.test(action.title));
+  if (missedRead?.type === "readEvents" || missedDone >= 0) {
     const later = (await store.listEvents(db, user.id, new Date(now.getTime() + AI_PULLED_DAYS * 86_400_000), undefined, { limit: 300 })).filter((event) => event.externalId);
     if (later.length) {
       try {
@@ -395,10 +397,17 @@ export async function handleIncoming(
           return course ? { ...known, title: `${event.title} (${event.course}, ${course.name})` } : event.course ? { ...known, title: `${event.title} (${event.course})` } : known;
         };
         const second = await interpreter.interpret(numbered.text, { localNow: toLocal(now, user.timeZone), events: later.map(withClass), previous });
-        const found = second.actions.find((action) => action.type === "readEvents" && action.eventIds?.length);
-        const ids = found?.type === "readEvents" ? found.eventIds!.filter((id) => later.some((event) => event.id === id)) : [];
-        missed.eventIds = ids;
-        events.push(...later.filter((event) => ids.includes(event.id)));
+        const isLater = (id: string | null | undefined) => later.some((event) => event.id === id);
+        if (missedRead?.type === "readEvents") {
+          const found = second.actions.find((action) => action.type === "readEvents" && action.eventIds?.length);
+          missedRead.eventIds = found?.type === "readEvents" ? found.eventIds!.filter(isLater) : [];
+        }
+        if (missedDone >= 0) {
+          const found = second.actions.find((action) => action.type === "updateEvent" && action.done === true && isLater(action.eventId));
+          if (found?.type === "updateEvent" && found.eventId) interpretation.actions[missedDone] = { type: "updateEvent", eventId: found.eventId, done: true };
+        }
+        const used = new Set(interpretation.actions.flatMap((action) => (action.type === "readEvents" ? (action.eventIds ?? []) : "eventId" in action && action.eventId ? [action.eventId] : [])));
+        events.push(...later.filter((event) => used.has(event.id) && !events.some((each) => each.id === event.id)));
       } catch (error) {
         errors.push(`second look: ${describe(error)}`);
       }
