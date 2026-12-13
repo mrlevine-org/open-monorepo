@@ -5,7 +5,7 @@ description: 'Run the Reflect step of the Define → Plan → Try → Reflect cy
 
 # reflect
 
-Run from `apps/mytextmate` in the monorepo. Reflect turns what real users did (Try) into proposed changes to Define (`CLAUDE.md`, `GLOSSARY.md`, `docs/adr/`, `docs/operations.md`), and checks whether the last changes worked. Fail fast: every change is a bet, and the next reflect grades it. Follow the steps in order.
+Run from `apps/mytextmate` in the monorepo. Reflect turns what real users did (Try) into proposed changes to Define (`CLAUDE.md`, `docs/vision.md`, `GLOSSARY.md`, `docs/adr/`, `docs/operations.md`), and checks whether the last changes worked. Fail fast: every change is a bet, and the next reflect grades it. Follow the steps in order.
 
 ## 1. Find the starting point
 
