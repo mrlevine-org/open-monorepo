@@ -86,6 +86,11 @@ export const cases: Case[] = [
   { text: `do i have anything on ${shortDate(date(10)).split(", ")[1].toLowerCase()}`, expect: [{ type: "readEvents", date: date(10) }] },
   { text: "what do i have tomorrow?", expect: [{ type: "readEvents", date: date(1) }] },
   { text: "anything going on saturday", expect: [{ type: "readEvents", date: nextWeekday("Saturday") }] },
+  // "Completed to do" with one to-do: it's done, either by its label or as a to-do word the app reads (#598)
+  {
+    text: "completed to do",
+    expect: [{ type: "updateEvent", eventId: (id: unknown) => id === "hotel" || id === null, title: (title: unknown) => title === undefined || /^(my |the )?(to[\s-]?dos?|tasks?)$/i.test(String(title)), done: true }],
+  },
   // A question about one item by name answers with it, even past the 7-day list (#524)
   { text: "when is my dentist appointment?", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["dentist"]' }] },
   { text: "what time is coffee with jon", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["coffee"]' }] },

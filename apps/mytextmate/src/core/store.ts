@@ -505,6 +505,22 @@ export async function findLastMessage(db: D1Database, userId: string, since: Dat
 
 // The body of the last text we sent them since `since`, of any kind (a reply, the "Canvas is connected!" notice), or
 // null. A bare "7am" right after one that offers a list time means the list (reflect 2026-11-23).
+// Whether a list, reminder or reply MyTextMate sent this person since `since` held every word of `title`, so it named
+// something they had, which may have passed since (#598). Wins and "Nothing called ..." replies don't count: they
+// only repeat the name the person gave.
+export async function sentNaming(db: D1Database, userId: string, title: string, since: Date): Promise<boolean> {
+  const words = title.toLowerCase().match(/[a-z0-9']+/g) ?? [];
+  if (!words.length) return false;
+  const row = await db
+    .prepare(
+      `SELECT 1 FROM messages WHERE userId = ? AND direction = 'out' AND createdAt >= ? AND body IS NOT NULL
+      AND body NOT LIKE 'Nice, %' AND body NOT LIKE 'Nothing called %' AND body NOT LIKE 'Which one?%' AND ${words.map(() => "lower(body) LIKE ?").join(" AND ")} LIMIT 1`,
+    )
+    .bind(userId, since.toISOString(), ...words.map((word) => `%${word}%`))
+    .first();
+  return !!row;
+}
+
 export async function lastOutBodySince(db: D1Database, userId: string, since: Date): Promise<string | null> {
   const row = await db
     .prepare("SELECT body FROM messages WHERE userId = ? AND direction = 'out' AND createdAt >= ? AND body IS NOT NULL ORDER BY createdAt DESC LIMIT 1")

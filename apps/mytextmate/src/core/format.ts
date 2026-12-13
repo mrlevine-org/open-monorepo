@@ -404,6 +404,13 @@ export function repeatLine(title: string, repeat: string, dateTime: Date, timeZo
   return `${words[0].toUpperCase()}${words.slice(1)}${allDay ? "" : ` at ${timeOf({ dateTime: dateTime.toISOString() }, timeZone)}`}: ${title}`;
 }
 
+// "Done" that names no item ("completed to do", #598) with several to-dos: which one? Numbers work too, since the reply
+// is saved as their list (Mr. Levine, 2026-12-13).
+export function whichTodoText(titles: string[]): string {
+  return `Which one? Your to-dos:\n${titles.map((title) => `- ${title}`).join("\n")}\nReply "done" and its name.`;
+}
+export const NO_TODOS_TEXT = "There's nothing on your to-do list.";
+
 // A short win for finishing a one-time event or to-do, e.g. "Nice, Essay done!"
 export function doneText(title: string): string {
   return `Nice, ${title} done!`;

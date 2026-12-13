@@ -481,7 +481,13 @@ function toAction(item: ModelAction, { events, localNow, previous }: Interpreter
     }
     case "updateEvent": {
       // Done with something no longer saved: only the win is left.
-      if (!event) return item.done === true && title && !item.event ? { type: "updateEvent", eventId: null, title, done: true } : null;
+      if (!event) {
+        // The model sometimes names a saved item instead of giving its label ("completed to do" -> "Book hotel in
+        // Tampa", #598): the one saved item by that exact name is the one done, so it doesn't stay on the list.
+        const named = item.done === true && title ? events.filter((each) => each.title.toLowerCase() === title.toLowerCase()) : [];
+        if (named.length === 1) return { type: "updateEvent", eventId: named[0].id, done: true };
+        return item.done === true && title && !item.event ? { type: "updateEvent", eventId: null, title, done: true } : null;
+      }
       // One time of a repeat is off: only a day it falls on, still ahead (Mr. Levine, 2026-11-23).
       if (item.skip === true) {
         const day = dateFromWords(item.when, localNow, event.localDateTime?.slice(11, 16) ?? "23:59", text) ?? item.date;

@@ -254,6 +254,12 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
     run: () => interpret("anything until march", { actions: [{ action: "readEvents", from: "2026-11-17", to: "2028-03-31" }] }),
     expect: { actions: [{ type: "readEvents" }] },
   },
+  // #598: a done that names a saved item without its label is that item's done.
+  {
+    name: "a done naming one saved item exactly, with no label, marks that item",
+    run: () => interpret("completed to do", { actions: [{ action: "updateEvent", title: "Buy stamps", done: true }] }, [quiz, stamps]),
+    expect: { actions: [{ type: "updateEvent", eventId: "stamps", done: true }] },
+  },
   // #524: a question about saved items by name answers with each one it could be.
   {
     name: "a question about an item by name keeps the user's words and every event it could be",

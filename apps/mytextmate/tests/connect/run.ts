@@ -1856,6 +1856,31 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    name: "\"completed to do\" marks the one to-do done or asks which; a done for a name never sent isn't a win (#598)",
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + 30 * 60_000));
+      const done = (title: string) => textActions(fake, `completed ${title}`, [{ type: "updateEvent", eventId: null, title, done: true }]);
+      const todo = (title: string) => textActions(fake, title, [{ type: "createEvent", title }]);
+      await todo("Ask kristi");
+      const one = await done("To do");
+      const left = (fake.sqlite.prepare("SELECT COUNT(*) AS n FROM events WHERE dateTime IS NULL").get() as { n: number }).n;
+      await todo("Buy stamps");
+      await todo("Call bank");
+      const several = await done("to-do");
+      // A past item: the reply that added it named it, then it passed and was deleted.
+      await textActions(fake, "bio lab fri", [{ type: "createEvent", title: "Bio lab", localDateTime: "2030-01-04T23:59", allDay: true }]);
+      fake.sqlite.exec("DELETE FROM events WHERE title = 'Bio lab'");
+      const past = await done("Bio lab");
+      const never = await done("Gym");
+      const again = await done("Gym");
+      const ok = one === "Nice, Ask kristi done!" && left === 0 &&
+        several === 'Which one? Your to-dos:\n- Buy stamps\n- Call bank\nReply "done" and its name.' &&
+        past === "Nice, Bio lab done!" && never === "Nothing called Gym is on your list." && again === never;
+      return ok ? undefined : JSON.stringify({ one, left, several, past, never, again });
+    },
+  },
+  {
     // A stray tick in Canvas's planner never hides a deadline (decided 2026-10-29); graded is done, like legacy
     // (2026-11-01). A teacher's redo request reopens an item, even one the student texted done.
     name: "submitted, excused or graded is done; a tick isn't; a redo request reopens even a texted done",

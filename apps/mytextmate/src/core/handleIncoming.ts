@@ -34,6 +34,8 @@ import {
   MORE_WORD,
   askedText,
   classLabel,
+  whichTodoText,
+  NO_TODOS_TEXT,
 } from "./format";
 import { keepTitles, mergeCopies } from "./copies";
 import { matchHidden } from "./hiding";
@@ -80,6 +82,10 @@ import { asListTime, saveHiding, saveSettings } from "./preferences";
 const FOLLOW_UP_MS = 10 * 60_000;
 // How far ahead the AI sees pulled events like Canvas items (decided 2026-10-28).
 const AI_PULLED_DAYS = 30;
+// A done for something no longer saved is a win only if MyTextMate named it to them this recently (#598).
+const DONE_NAMED_DAYS = 14;
+// What "completed to do" calls an item when it names none (#598).
+const TODO_WORDS = /^(my |the )?(to[\s-]?dos?|tasks?)$/i;
 // Most replies one user gets in an hour, so an auto-responder can't keep a loop going.
 const REPLY_CAP = 20;
 const REPLY_CAP_MS = 60 * 60_000;
@@ -560,7 +566,24 @@ async function apply(
       return digest.body; // how to get more each day now ends a MORE reply instead (2026-11-20)
     }
     case "updateEvent": {
-      if (action.eventId === null) return doneText(action.title);
+      if (action.eventId === null) {
+        // "Completed to do" names no item: their one to-do is done; with several, the reply asks which (Mr. Levine,
+        // 2026-12-13, #598, after one got "Nice, To do done!" and the to-do stayed).
+        if (TODO_WORDS.test(action.title)) {
+          const todos = events.filter((event) => !event.dateTime && !event.done);
+          if (todos.length === 1) {
+            await store.deleteEvent(db, user.id, todos[0].id);
+            return doneText(todos[0].title);
+          }
+          if (!todos.length) return NO_TODOS_TEXT;
+          await store.setListIds(db, user.id, todos.map((event) => event.id));
+          return whichTodoText(todos.map((event) => event.title));
+        }
+        // Past items are deleted as they pass, so a win for one only if a list or reply named it lately; any other
+        // name gets "Nothing called gym is on your list." instead of a win for nothing (#598).
+        if (await store.sentNaming(db, user.id, action.title, new Date(now.getTime() - DONE_NAMED_DAYS * 86_400_000))) return doneText(action.title);
+        return notFoundText(action.title, undefined, user.timeZone, now);
+      }
       // One time of a repeat is off: that day is skipped, and the repeat moves past it if it was next (Mr. Levine,
       // 2026-11-23, after "no game night Dec 3" became a to-do).
       if ("skip" in action) {
