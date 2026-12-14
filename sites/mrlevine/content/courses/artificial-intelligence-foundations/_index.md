@@ -4,7 +4,7 @@ summary: This course introduces students to the foundational concepts of artific
 cover:
     image: _cover.jpg
 weight: 20
-start: 2026-08-10
+start: [2026-08-10, 2027-01-04]
 hideMeta: true
 layout: calendar
 ---

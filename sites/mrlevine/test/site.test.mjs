@@ -62,3 +62,29 @@ test("nothing private or personal is here: no tests, Canvas or grading files, an
     assert.doesNotMatch(text, /\(?\b\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b/, `${file}: a phone number`);
   }
 });
+
+// Lesson dates (root ADR 0015, #444).
+const day = (html, date) => (html.match(new RegExp(`id=${date} class=class-day>.*?</section>`)) ?? [""])[0];
+const calendar = () => readFileSync("public/calendar/index.html", "utf8");
+
+test("AP CSP's Loops Explore lands on 2027-01-04", () => {
+  assert.match(day(calendar(), "2027-01-04"), /AP Computer Science Principles: <a href=\/courses\/computer-science-principles\/loops-explore\/>/);
+  assert.match(readFileSync("public/courses/computer-science-principles/index.html", "utf8"), /datetime=2027-01-04>[^<]*<\/time>:\s*<a href=\/courses\/computer-science-principles\/loops-explore\/>/);
+});
+
+test("a No School day has no lesson, and a Shorter Classes day still does", () => {
+  assert.equal(day(calendar(), "2026-09-07"), "", "Labor Day (No School)");
+  assert.match(day(calendar(), "2026-08-26"), /<a href=/, "All School Mass (Shorter Classes)");
+});
+
+test("AI in the World starts over on 2027-01-04, with its first lesson", () => {
+  const first = readdirSync("content/courses/artificial-intelligence-foundations").filter((f) => !f.startsWith("_"))
+    .map((f) => ({ f, text: readFileSync(`content/courses/artificial-intelligence-foundations/${f}`, "utf8") }))
+    .filter((p) => !isDraft(`content/courses/artificial-intelligence-foundations/${p.f}`))
+    .sort((a, b) => Number(a.text.match(/^weight: (\d+)/m)[1]) - Number(b.text.match(/^weight: (\d+)/m)[1]))[0].f.replace(/\.md$/, "");
+  assert.match(day(calendar(), "2027-01-04"), new RegExp(`Artificial Intelligence in the World: <a href=/courses/artificial-intelligence-foundations/${first}/>`));
+});
+
+test("Computer Fundamentals has no dates in Q3", () => {
+  assert.doesNotMatch(readFileSync("public/courses/computer-science-discoveries/index.html", "utf8"), /datetime=2027/);
+});
