@@ -9,6 +9,8 @@ medium_id: ba7610ef49ed
 draft: false
 ---
 
+{{< figure src="images/a-book-in-the-hand-is-worth-two-on-the-shelf/01.jpeg" caption="This photo of Hannah was taken on July 15, 2012. Charlie and I were also reading The Hunger Games." >}}
+
 Hannah decided on Colleen Hoover’s, *It Ends with Us*, for our two-person book club, and when she returned from college, home for Winter Break, a copy of the book was on her bedroom dresser, patiently awaiting her arrival.
 
 #### A few nights later, Hannah was ready to read.

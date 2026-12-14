@@ -15,6 +15,8 @@ Of course you can read. You are reading right now…. Tell me what the story is 
 
 [“If we really want students to be leisure readers, we must find ways to inspire a desire to read in students who do not get such inspiration at home.”](https://www.washingtonpost.com/news/answer-sheet/wp/2015/04/30/should-kids-get-time-to-read-for-pleasure-during-school/)
 
+{{< figure src="images/9-things-i-have-heard-elementary-school-students-say-that-truly-broke-my-heart/01.jpeg" caption="I took this photo of Charlie in August of 2001 during one of our weekly visits to Barnes & Noble. By the time he was born, I had been teaching for ten years. I knew the importance of books." >}}
+
 #### I CANNOT WRITE.
 
 Of course you can write. Tell me what you want your writing to say. When you say your story aloud the way you just did, you are writing in the air. Would you like to write in the air, and I can catch your words on paper? Or, I can type your words as you say them….You can write even if you don’t know how to spell all the words. You can string letters together and listen to the sounds. You can think about what you want your words to say. Then, you can bring me your writing. If I can’t read a word, you can read it to me.
@@ -36,6 +38,8 @@ I know you tried your best. I never doubted that. Not understanding something do
 #### IT ‘S TOO HARD.
 
 Learning new things is hard. It’s about the journey; it does not mean we will always get there.
+
+{{< figure src="images/9-things-i-have-heard-elementary-school-students-say-that-truly-broke-my-heart/02.jpeg" caption="This photo was taken on October 23, 2010. Hannah skated until she left for college in 2020. Tonight, she told me that skating was the hardest thing she did when she was a kid (I knew she would say that). And even though she never made it to the Olympics, she still loves the sport and still skates when she comes home. The other night we texted together to discuss the 2022 U.S. Figure Skating Olympic Team." >}}
 
 [“The takeaway is that when your child is struggling on something or has setbacks, don’t focus on their abilities, focus on what they can learn from it.”](https://www.npr.org/sections/health-shots/2016/05/06/476884049/how-to-teach-children-that-failure-is-the-secret-to-success)
 
