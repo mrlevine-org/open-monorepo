@@ -8,7 +8,7 @@ Mr. Levine's classes at www.mrlevine.com (root [ADR 0015](../../docs/adr/0015-po
 - **`content/courses/<course>/<lesson>.md`** is one lesson at `/courses/<course>/<lesson>/`; **`content/glossary/<term>.md`** is one concept at `/glossary/<term>/`. These addresses never change: Canvas and bookmarks use them.
 - **Front matter:** `title`, `units` (the unit names, in order, the lesson's last one is its own), `summary`, `weight` (the order), `days` (class days it takes, default 1), `draft: true` to hide it. Lesson dates come from `weight` and `days`, skipping weekends and the days in `data/events.yaml`; add a line there for every day off or schedule change. A course's `start` (in its `_index.md`) is a date or a list of them: each start begins its lessons again, so a course can run twice a year.
 - **Shortcodes** (`layouts/_shortcodes/`): `collapse`, `define`, `video`, and the Unit Journal and Code.org instructions. Videos are named, not linked: `{{< video name="x" title="..." >}}` is `media.mrlevine.com/videos/x.mp4` with its captions and poster ([ADR 0014](../../docs/adr/0014-big-media-in-one-r2-bucket.md)).
-- **`npm test`** builds the site and checks it (`test/`). It needs Hugo installed.
+- **`npm test`** builds the site and checks it (`test/`), including that every video is in the media bucket (needs the network). It needs Hugo installed.
 
 ## Writing a lesson
 

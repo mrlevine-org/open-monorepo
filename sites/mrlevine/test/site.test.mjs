@@ -101,3 +101,19 @@ test("a lesson shows its unit progress, and a unit page lists its lessons", () =
   assert.match(lesson, /<a href=\/units\/lists-loops-and-traversals\/>Lists, Loops, and Traversals<\/a>:\s*lesson \d+ of \d+/);
   assert.match(readFileSync("public/units/lists-loops-and-traversals/index.html", "utf8"), /lesson-card.*loops-explore/);
 });
+
+// Videos live in the media bucket (root ADR 0014, #446).
+test("every lesson video has its file, captions and poster in the bucket", async () => {
+  const names = new Set(markdown().flatMap((f) => [...readFileSync(f, "utf8").matchAll(/\{\{< video name="([^"]+)"/g)].map((m) => m[1])));
+  assert.ok(names.size >= 38, `only ${names.size} videos used`);
+  for (const name of names) {
+    for (const ext of ["mp4", "vtt", "jpg"]) {
+      const res = await fetch(`https://media.mrlevine.com/videos/${name}.${ext}`, { method: "HEAD" });
+      assert.equal(res.status, 200, `${name}.${ext}`);
+    }
+  }
+});
+
+test("Binary's glossary page has the video", () => {
+  assert.match(readFileSync("public/glossary/binary/index.html", "utf8"), /how-computers-work-data-and-binary\.mp4/);
+});
