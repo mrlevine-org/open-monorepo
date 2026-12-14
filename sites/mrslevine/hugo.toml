@@ -1,5 +1,5 @@
-# www.mrslevine.com at cutover (#106); until then the preview address.
-baseURL = "https://mrslevine.heyyy.website/"
+# www.mrslevine.com, served by heyyy (root ADR 0013, #106).
+baseURL = "https://www.mrslevine.com/"
 locale = "en-us"
 title = "Mrs. Levine"
 enableEmoji = true

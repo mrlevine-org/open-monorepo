@@ -1,10 +1,10 @@
 # mrslevine
 
-Mrs. Levine's teaching site, at www.mrslevine.com at cutover (#106): what she does in her kindergarten classroom, her essays, and books and sites she likes. The monorepo's root `CLAUDE.md` rules apply; this file only adds this site's. Its nouns are in [GLOSSARY.md](GLOSSARY.md).
+Mrs. Levine's teaching site, at www.mrslevine.com: what she does in her kindergarten classroom, her essays, and books and sites she likes. The monorepo's root `CLAUDE.md` rules apply; this file only adds this site's. Its nouns are in [GLOSSARY.md](GLOSSARY.md).
 
 ## How it works
 
-- **A heyyy site** ([root ADR 0013](../../docs/adr/0013-heyyy-sites-in-the-monorepo.md)) on heyyy's shared theme ([packages/theme](../../packages/theme/CLAUDE.md)). When a pull request that changes `sites/mrslevine/` merges, `deploy.yml` tests and builds it, and heyyy serves it at mrslevine.heyyy.website. Commits use the scope `mrslevine`.
+- **A heyyy site** ([root ADR 0013](../../docs/adr/0013-heyyy-sites-in-the-monorepo.md)) on heyyy's shared theme ([packages/theme](../../packages/theme/CLAUDE.md)). When a pull request that changes `sites/mrslevine/` merges, `deploy.yml` tests and builds it, and heyyy serves it at www.mrslevine.com. Commits use the scope `mrslevine`.
 - **`content/`:** `kindergarten/` (a page per center or part of the day, mostly photos), `my-thoughts/` (her essays, first published on Medium; `canonical_url` and `medium_id` keep that link), `favorite-websites.md` and `books-im-reading-now/`. A page with photos is a folder with an `index.md` and its `images/`.
 - **A post's subtitle is its `description`,** which the theme renders as Markdown.
 - **Her own look stays here:** the handwriting font and colors (`assets/css/extended/style.css`, `layouts/_partials/extend_head.html`) and the link card (`layouts/shortcodes/link-card.html`), used once. Everything else is the theme's. A part a second site needs moves into the theme.
