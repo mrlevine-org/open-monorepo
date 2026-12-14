@@ -17,7 +17,16 @@ const RESERVED = new Set(["www"]);
 const OWN_DOMAINS = new Map([
   ["library.mrlevine.com", "library"],
   ["www.mrlevine.com", "courses"],
+  ["www.mrslevine.com", "mrslevine"],
 ]);
+
+// A bare domain that goes to its www address, with the path and query kept.
+const REDIRECTS = new Map([["mrslevine.com", "www.mrslevine.com"]]);
+
+export function redirectFor(url: URL): string | null {
+  const host = REDIRECTS.get(url.hostname);
+  return host ? `https://${host}${url.pathname}${url.search}` : null;
+}
 
 // "potato.heyyy.website" -> "potato". null for heyyy.website itself, or any address that isn't one site.
 export function siteName(hostname: string): string | null {

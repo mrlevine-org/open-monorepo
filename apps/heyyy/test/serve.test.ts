@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import worker, { builder } from "../src/index.ts";
-import { siteName } from "../src/serve.ts";
+import { redirectFor, siteName } from "../src/serve.ts";
 import { memoryStore, testEnv } from "./fakes.ts";
 
 const realFiles = builder.files;
@@ -37,6 +37,9 @@ test("only one-level names under heyyy.website are sites", () => {
   assert.equal(siteName("mrlevine.com"), null);
   assert.equal(siteName("evil.mrlevine.com"), null);
   assert.equal(siteName("library.mrlevine.com.evil.com"), null);
+  assert.equal(siteName("www.mrslevine.com"), "mrslevine");
+  assert.equal(siteName("mrslevine.com"), null);
+  assert.equal(siteName("evil.mrslevine.com"), null);
 });
 
 test("a site's home page comes from its live version", async () => {
@@ -119,4 +122,12 @@ test("a site's heyyy address shows its waiting change; its own domain keeps show
   const plain = await at("potato.heyyy.website");
   assert.equal(await plain.text(), "<h1>Live</h1>");
   assert.equal(plain.headers.get("x-robots-tag"), null);
+});
+
+test("the bare mrslevine.com goes to www with its path and query kept, and no other host redirects", () => {
+  assert.equal(redirectFor(new URL("https://mrslevine.com/kindergarten/recess/?a=1")), "https://www.mrslevine.com/kindergarten/recess/?a=1");
+  assert.equal(redirectFor(new URL("https://mrslevine.com/")), "https://www.mrslevine.com/");
+  for (const host of ["www.mrslevine.com", "heyyy.website", "potato.heyyy.website", "evil.mrslevine.com", "mrslevine.com.evil.com"]) {
+    assert.equal(redirectFor(new URL(`https://${host}/`)), null, host);
+  }
 });

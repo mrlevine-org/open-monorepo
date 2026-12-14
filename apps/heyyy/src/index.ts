@@ -43,7 +43,7 @@ import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSit
 import { r2Store } from "./r2-store.ts";
 import { deletePhotos, MAX_PHOTOS, type Photo, PHOTO_FILE, photoFiles, photosFrom, photosPrefix, type Placement, placementOk, placementsOf, type PhotoStore, r2Photos, savePhotos, savePlacements } from "./photos.ts";
 import { isThemePath, themeResponse } from "./theme.ts";
-import { isPreviewHost, isReserved, serveSite, siteName, type SiteFiles } from "./serve.ts";
+import { isPreviewHost, isReserved, redirectFor, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
 
 // The build container and the store for built sites. worker.ts plugs in the real Sandbox; tests plug in fakes.
@@ -127,6 +127,8 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
+    const redirect = redirectFor(url);
+    if (redirect) return Response.redirect(redirect, 301);
     // <name>.heyyy.website is that owner's site (#77); www goes to heyyy itself.
     const site = siteName(url.hostname);
     if (site && isReserved(site)) return Response.redirect(`https://heyyy.website${url.pathname}${url.search}`, 301);
