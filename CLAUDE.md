@@ -8,7 +8,7 @@ Mr. Levine's products, in one place. They share one way of working, written here
 |---|---|---|
 | `apps/heyyy` | heyyy.website | Mr. Levine builds people's sites. Owners sign in with a code from their email and send requests; each becomes a public issue that Claude Code handles. Sites live in `sites/<name>`. |
 | `apps/mytextmate` | MyTextMate | One text a day with what's coming up, for people who would otherwise forget. |
-| `apps/arcade` | arcade.mrlevine.com | Short, replayable computer-science games any teacher's students can play. Players sign in with Google; it keeps scores, never grades. |
+| `apps/arcade` | arcade.mrlevine.com | Short, replayable computer-science games for Mr. Levine's classroom. Players sign in with Google; it keeps scores, never grades. |
 | `apps/ungraded` | (no pages) | Grades Mr. Levine's classes: a scheduled Worker that turns arcade scores, Canvas quizzes and tests into Canvas grades. He decides plagiarism holds in the park. |
 | `sites/library` | library.mrlevine.com | Computer science for everyone: one entry per concept, built from the CSTA and AP standards. Nothing in it is about one school. |
 | `sites/courses` | www.mrlevine.com | Mr. Levine's classes: each course's units, with the library entries and gradables in each. |

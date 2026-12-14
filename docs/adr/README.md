@@ -21,6 +21,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0015](0015-port-mrlevine-as-one-site.md) | www.mrlevine.com is ported as one site, close to what it was (replaces 0012 and parts of 0013) | 2026-12-10 |
 | [0016](0016-private-admin-data-in-the-park-database.md) | Private admin data lives in the park's own database | 2026-12-12 |
 | [0017](0017-a-daily-watcher-in-admin.md) | A daily watcher in apps/admin finds misses, files issues and texts Mr. Levine | 2026-12-13 |
+| [0018](0018-one-mr-levine-brand.md) | One Mr. Levine brand, run by Lazy Texts, LLC | 2026-12-13 |
 
 Recorded in closed issues instead, all 2026-11-30:
 
