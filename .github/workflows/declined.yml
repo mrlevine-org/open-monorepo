@@ -1,0 +1,38 @@
+# Closes a request's pull request when Mr. Levine says Not OK to its photos (heyyy ADR 0023, #637, #639). heyyy labels the
+# request issue `declined`; this closes the agent's pull request without merging, and preview.yml takes its preview
+# away. Nothing is merged and the photos were never committed. heyyy deletes them.
+#
+# Secrets: REQUESTS_APP_ID and REQUESTS_APP_KEY, the App that opened the pull request.
+name: declined
+on:
+  issues:
+    types: [labeled]
+permissions:
+  contents: read
+jobs:
+  close:
+    # Only heyyy's own App declines, and only on an issue it filed: anyone can open issues on a public repo.
+    if: >-
+      github.event.label.name == 'declined' && github.event.sender.login == 'heyyy-website[bot]' &&
+      github.event.issue.user.login == 'heyyy-website[bot]' && contains(github.event.issue.labels.*.name, 'request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: request-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/create-github-app-token@v2
+        id: app
+        with:
+          app-id: ${{ secrets.REQUESTS_APP_ID }}
+          private-key: ${{ secrets.REQUESTS_APP_KEY }}
+      - name: Close the pull request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          for number in $(gh api "repos/$REPO/pulls?state=open&head=${REPO%%/*}:request/$ISSUE" \
+            --jq '.[] | select(.user.login == "heyyy-requests[bot]" and .head.repo.full_name == .base.repo.full_name) | .number'); do
+            gh pr close "$number" --repo "$REPO" --delete-branch
+          done
