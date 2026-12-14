@@ -1690,3 +1690,100 @@ test("when the check fails or never ran, the photo is held: it fails closed (#63
   kept.delete(`_photos/${id}/checks.json`);
   assert.equal((await api("500/1.jpg")).status, 404);
 });
+
+// A request with two clear photos the agent placed, ready as a preview (#637); returns what the tests need.
+async function readyWithPhotos(owner: Awaited<ReturnType<typeof signedIn>>) {
+  owner.env.PROGRESS_TOKEN = "secret";
+  const waiting = (await askWithPhotos(owner, "Add these to recess", 2)).headers.get("location")!;
+  const id = waiting.split("/").at(-1)!;
+  const placed = [{ photo: 1, path: "content/recess/1.jpg", alt: "Children playing tag" }, { photo: 2, path: "content/recess/2.jpg" }];
+  assert.equal((await report(owner.env, { issue: 500, photos: placed })).status, 204);
+  await report(owner.env, { issue: 500, ready: { pr: 501 } });
+  return { waiting, id };
+}
+
+const reviewCall = (owner: Awaited<ReturnType<typeof signedIn>>, path: string, decision?: string) =>
+  worker.fetch(
+    new Request(`https://heyyy.website${path}`, decision ? { method: "POST", body: new URLSearchParams({ decision }) } : {}),
+    owner.env,
+  );
+
+test("Make it live on a change with photos texts Mr. Levine a one-time link, and nothing goes live until he says OK (#637)", async () => {
+  fakeIssues();
+  fakeTexter();
+  fakePhotos();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const { waiting } = await readyWithPhotos(owner);
+  await owner.post(`${waiting}/live`, {}, owner.cookie);
+  await owner.post(`${waiting}/live`, {}, owner.cookie);
+  assert.deepEqual(labeled, [], "not approved yet");
+  assert.equal(texts.length, 1, "a double tap texts once");
+  const token = /https:\/\/heyyy\.website\/review\/([A-Za-z0-9_-]{43})$/.exec(texts[0])?.[1];
+  assert.ok(token, texts[0]);
+  assert.match(texts[0], /^heyyy: 2 photos to check for Potato\n/);
+  assert.ok(!texts[0].includes("Add these to recess"), "the owner's words aren't texted");
+  const page = await (await owner.get(waiting)).text();
+  assert.match(page, /<h1>Mr\. Levine is checking your photos<\/h1>/);
+  assert.doesNotMatch(page, /Make it live<\/button>/);
+  assert.equal(((await (await owner.get(`${waiting}.json`)).json()) as { state: string }).state, "reviewing");
+  // The link needs no sign-in; the page shows the photos full size with their alt text, and is private.
+  const review = await reviewCall(owner, `/review/${token}`);
+  assert.equal(review.status, 200);
+  assert.equal(review.headers.get("cache-control"), "no-store");
+  const body = await review.text();
+  assert.match(body, new RegExp(`<img src="/review/${token}/photos/1.jpg" alt="Children playing tag">`));
+  assert.match(body, /Alt text: “Children playing tag”/);
+  assert.match(body, /Alt text: <strong>none<\/strong>/);
+  assert.equal((await reviewCall(owner, `/review/${token}/photos/2.jpg`)).headers.get("content-type"), "image/jpeg");
+  assert.equal((await reviewCall(owner, `/review/${token}/photos/3.jpg`)).status, 404);
+  assert.equal((await reviewCall(owner, `/review/${"x".repeat(43)}`)).status, 404, "a wrong link finds nothing");
+  // OK approves it once, like Make it live; the link is used up.
+  assert.equal((await reviewCall(owner, `/review/${token}`, "ok")).status, 200);
+  assert.deepEqual(labeled, ["#500 approved"]);
+  assert.equal((await reviewCall(owner, `/review/${token}`, "ok")).status, 404);
+  assert.equal((await reviewCall(owner, `/review/${token}`)).status, 404);
+  assert.equal(((await (await owner.get(`${waiting}.json`)).json()) as { state: string }).state, "approved");
+  assert.equal((await report(owner.env, { issue: 500, live: true })).status, 204);
+});
+
+test("Not OK ends the request, deletes the photos, tells the owner why, and lets them ask again (#637)", async () => {
+  fakeIssues();
+  fakeTexter();
+  const kept = fakePhotos();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const { waiting, id } = await readyWithPhotos(owner);
+  await owner.post(`${waiting}/live`, {}, owner.cookie);
+  const token = /review\/([A-Za-z0-9_-]{43})/.exec(texts[0])![1];
+  assert.equal((await reviewCall(owner, `/review/${token}`, "maybe")).status, 200, "an unclear answer asks again");
+  assert.deepEqual(labeled, []);
+  assert.equal((await reviewCall(owner, `/review/${token}`, "not-ok")).status, 200);
+  assert.deepEqual(labeled, ["#500 declined"]);
+  assert.match(commented.at(-1)!, /didn't approve/);
+  assert.deepEqual([...kept.keys()].filter((key) => key.startsWith(`_photos/${id}/`)), [], "the photos are gone");
+  assert.equal((await reviewCall(owner, `/review/${token}`, "ok")).status, 404, "the link is used up");
+  assert.deepEqual(labeled, ["#500 declined"], "OK after Not OK does nothing");
+  const done = await (await owner.follow(await owner.get(waiting))).text();
+  assert.match(done, /Mr\. Levine checked your photos and didn(?:'|&#39;)t approve them/);
+  const again = await owner.ask("potato", "Add one more thing");
+  assert.match(again.headers.get("location")!, /\/requests\//, "the site takes requests again");
+});
+
+test("if Mr. Levine can't be texted, a change with photos isn't held or put live, and its owner can tap again (#637)", async () => {
+  fakeIssues();
+  fakePhotos();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const { waiting } = await readyWithPhotos(owner);
+  fakeTexter(true);
+  const failed = await (await owner.follow(await owner.post(`${waiting}/live`, {}, owner.cookie))).text();
+  assert.match(failed, /couldn&#39;t ask Mr\. Levine to check your photos/);
+  texting.texter = () => null;
+  await owner.post(`${waiting}/live`, {}, owner.cookie);
+  assert.deepEqual(labeled, [], "never put live without his check");
+  assert.match(await (await owner.get(waiting)).text(), /Make it live<\/button>/);
+  fakeTexter();
+  await owner.post(`${waiting}/live`, {}, owner.cookie);
+  assert.equal(texts.length, 1);
+});

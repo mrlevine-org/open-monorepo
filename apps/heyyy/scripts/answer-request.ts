@@ -65,7 +65,7 @@ async function reportPlaced(placed: { photo: number; path: string }[]): Promise<
   const response = await fetch(`${HEYYY}/api/progress`, {
     method: "POST",
     headers: { authorization: `Bearer ${PROGRESS_TOKEN}`, "content-type": "application/json" },
-    body: JSON.stringify({ issue: Number(ISSUE), photos: placed }),
+    body: JSON.stringify({ issue: Number(ISSUE), photos: placed.map((p) => ({ ...p, alt: photos.find((photo) => photo.n === p.photo)?.alt || undefined })) }),
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error(`heyyy didn't take the photos' places: ${response.status}`);

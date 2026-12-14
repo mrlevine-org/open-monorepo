@@ -37,11 +37,12 @@ import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./own
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
 import { emailOwner, hasLeft } from "./notify.ts";
-import { approveRequest, GET_HELP, helpRequest, undoHelp, retryRequest, TRY_AGAIN, undoRetry, filedByIssue, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
+import { approveRequest, declineReview, finishReview, holdForReview, okReview, requestForReview, type RequestRow, undoOk, undoReview, GET_HELP, helpRequest, undoHelp, retryRequest, TRY_AGAIN, undoRetry, filedByIssue, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
 import { backToSite, busyBlock, clearFlash, filedBody, ISSUES_URL, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
 import { deletePhotos, MAX_PHOTOS, type Photo, PHOTO_FILE, photoFiles, photosFrom, photosPrefix, type Placement, placementOk, placementsOf, type PhotoStore, r2Photos, savePhotos, savePlacements } from "./photos.ts";
+import { DECLINED_MESSAGE, newReviewToken, REVIEW_HEADERS, reviewBody, reviewHash, reviewText } from "./photo-review.ts";
 import { isThemePath, themeResponse } from "./theme.ts";
 import { checkPhotos, checksOf, type Guard, heldNote, isClear, saveChecks, visionGuard } from "./photo-guard.ts";
 import { isPreviewHost, isReserved, redirectFor, serveSite, siteName, type SiteFiles } from "./serve.ts";
@@ -149,6 +150,8 @@ export default {
       if (again) return tryAgain(request, env, again[1], again[2]);
       const help = HELP_PATH.exec(url.pathname);
       if (help) return getHelp(request, env, help[1], help[2]);
+      const review = REVIEW_PATH.exec(url.pathname);
+      if (review) return reviewAnswer(request, env, review[1]);
       const undo = UNDO_PATH.exec(url.pathname);
       if (undo) return undoSite(request, env, undo[1], Number(undo[2]));
       switch (url.pathname) {
@@ -174,6 +177,13 @@ export default {
     if (waiting) return waitingPage(request, env, waiting[1], waiting[2], !!waiting[3]);
     const api = PHOTOS_API.exec(url.pathname);
     if (api) return photosForAction(request, env, Number(api[1]), api[2]);
+    const checking = REVIEW_PATH.exec(url.pathname);
+    if (checking) {
+      const row = await requestForReview(env.DB, await reviewHash(checking[1]));
+      return row ? reviewPage(env, checking[1], row) : used();
+    }
+    const checkPhoto = REVIEW_PHOTO.exec(url.pathname);
+    if (checkPhoto) return reviewPhoto(env, checkPhoto[1], checkPhoto[2]);
     const photo = PHOTO_PATH.exec(url.pathname);
     if (photo) return sentPhoto(request, env, photo[1], photo[2], photo[3]);
     switch (url.pathname) {
@@ -357,7 +367,11 @@ async function makeItLive(request: Request, env: Env, name: string, id: string):
   if (!row || row.site_name !== name || row.owner_id !== owner.id || row.issue_number === null) return notFound();
   const back = new Response(null, { status: 303, headers: { location: `/sites/${name}/requests/${id}` } });
   const filer = issues.filer(env);
-  if (!filer || !(await approveRequest(env.DB, id))) return back;
+  if (!filer) return back;
+  // A change with photos waits for Mr. Levine's OK first (#637, ADR 0023): he's texted, and nothing goes live yet.
+  const photos = row.outcome === "ready" && row.note === null ? (await placementsOf(builder.photos(env), id).catch(() => [])).length : 0;
+  if (photos) return askForReview(env, name, row, photos);
+  if (!(await approveRequest(env.DB, id))) return back;
   try {
     await filer.label(row.issue_number, "approved");
   } catch (error) {
@@ -367,6 +381,81 @@ async function makeItLive(request: Request, env: Env, name: string, id: string):
     return backToSite(name, { kind: "error", text: "heyyy couldn't put that live just now. Please try again in a minute." });
   }
   return back;
+}
+
+// Holds a change with photos and texts Mr. Levine the link to check them. If heyyy can't text him, the change isn't
+// held and doesn't go live: the owner can tap again later.
+async function askForReview(env: Env, name: string, row: RequestRow, photos: number): Promise<Response> {
+  const back = new Response(null, { status: 303, headers: { location: `/sites/${name}/requests/${row.id}` } });
+  const texter = texting.texter(env);
+  const oops = (why: string) => backToSite(name, { kind: "error", text: why });
+  if (!texter) return oops("heyyy can't ask Mr. Levine to check your photos just now, so your change isn't live. Please try again later.");
+  const token = newReviewToken();
+  if (!(await holdForReview(env.DB, row.id, await reviewHash(token)))) return back;
+  const site = await env.DB.prepare("SELECT title FROM sites WHERE name = ?").bind(name).first<{ title: string }>();
+  try {
+    await texter.send(reviewText(site?.title ?? name, photos, token));
+  } catch (error) {
+    console.error("Couldn't text Mr. Levine about photos", error instanceof Error ? error.name : "unexpected error");
+    await undoReview(env.DB, row.id);
+    return oops("heyyy couldn't ask Mr. Levine to check your photos just now, so your change isn't live. Please try again in a minute.");
+  }
+  return back;
+}
+
+// The private page behind Mr. Levine's text (#637): the photos full size, with OK and Not OK. The link is the only
+// key, so it answers once and nothing is shown after.
+const REVIEW_PATH = /^\/review\/([A-Za-z0-9_-]{43})$/;
+const REVIEW_PHOTO = /^\/review\/([A-Za-z0-9_-]{43})\/photos\/([^/]+)$/;
+const used = () => html("Already answered", `<h1>This link is used up</h1>\n<p>The photos were already checked.</p>`, 404, { headers: REVIEW_HEADERS });
+
+async function reviewPage(env: Env, token: string, row: RequestRow, error = ""): Promise<Response> {
+  const store = builder.photos(env);
+  const checks = await checksOf(store, row.id);
+  const placed = (await placementsOf(store, row.id)).filter((p) => isClear(checks[p.file]));
+  const site = await env.DB.prepare("SELECT title FROM sites WHERE name = ?").bind(row.site_name).first<{ title: string }>();
+  return html("Check the photos", reviewBody(token, site?.title ?? row.site_name, row.request, placed, error), 200, { headers: REVIEW_HEADERS });
+}
+
+async function reviewPhoto(env: Env, token: string, file: string): Promise<Response> {
+  const row = PHOTO_FILE.test(file) ? await requestForReview(env.DB, await reviewHash(token)) : null;
+  if (!row) return text("Not found", 404);
+  const store = builder.photos(env);
+  const placed = (await placementsOf(store, row.id)).some((p) => p.file === file) && isClear((await checksOf(store, row.id))[file]);
+  const photo = placed ? await store.get(`${photosPrefix(row.id)}${file}`) : null;
+  if (!photo) return text("Not found", 404);
+  return new Response(photo.body, { headers: { "content-type": photo.contentType, ...REVIEW_HEADERS } });
+}
+
+// OK approves the change like Make it live does (the live workflow takes over); Not OK ends the request, takes its photos
+// away and asks the declined workflow to close its pull request.
+async function reviewAnswer(request: Request, env: Env, token: string): Promise<Response> {
+  const row = await requestForReview(env.DB, await reviewHash(token));
+  const filer = issues.filer(env);
+  if (!row || row.issue_number === null) return used();
+  const decision = String((await request.formData()).get("decision") ?? "");
+  const again = (error: string) => reviewPage(env, token, row, error);
+  if (!filer) return again("heyyy can't reach GitHub just now. Please try again in a minute.");
+  if (decision === "ok") {
+    if (!(await okReview(env.DB, row.id))) return used();
+    try {
+      await filer.label(row.issue_number, "approved");
+    } catch (error) {
+      console.error("Couldn't approve a request after its photos were checked", error instanceof GitHubError ? error.message : "unexpected error");
+      await undoOk(env.DB, row.id);
+      return again("heyyy couldn't put that live just now. Please try again in a minute.");
+    }
+    await finishReview(env.DB, row.id);
+    return html("Put live", `<h1>OK</h1>\n<p>The change is going live.</p>`, 200, { headers: REVIEW_HEADERS });
+  }
+  if (decision !== "not-ok") return again("Choose OK or Not OK.");
+  if (!(await declineReview(env.DB, row.id, DECLINED_MESSAGE))) return used();
+  await deletePhotos(builder.photos(env), row.id).catch((error) => console.error("Couldn't delete a declined request's photos", error instanceof Error ? error.message : "unexpected error"));
+  // The pull request's preview shows photos that will never be committed: the declined workflow closes it.
+  await filer.comment(row.issue_number, "Mr. Levine didn't approve this change's photos, so it won't go live.").catch(() => {});
+  await filer.label(row.issue_number, "declined").catch((error) => console.error("Couldn't label a declined request", error instanceof GitHubError ? error.message : "unexpected error"));
+  if (hasLeft(row)) await emailOwner(env.DB, env.EMAIL, row, { ready: false, message: DECLINED_MESSAGE });
+  return html("Not put live", `<h1>Not OK</h1>\n<p>The photos are deleted, and the owner has been told.</p>`, 200, { headers: REVIEW_HEADERS });
 }
 
 // Try again (#377, ADR 0022): the owner says what should be different about the change waiting as their preview.
@@ -479,10 +568,10 @@ async function placePhotos(env: Env, issue: number, given: unknown[]): Promise<R
   const files = await photoFiles(store, row.id);
   const placements: Placement[] = [];
   for (const item of given) {
-    const { photo, path } = (item ?? {}) as { photo?: unknown; path?: unknown };
+    const { photo, path, alt } = (item ?? {}) as { photo?: unknown; path?: unknown; alt?: unknown };
     const file = files.find((name) => parseInt(name) === photo);
     if (!file || typeof path !== "string" || !placementOk(file, path)) return text("Bad report", 400);
-    placements.push({ file, path });
+    placements.push(typeof alt === "string" && alt.trim() ? { file, path, alt: alt.replace(/\s+/g, " ").trim().slice(0, 300) } : { file, path });
   }
   // A try again adds to where earlier tries put photos (#377); it never forgets them.
   const merged = [...(await placementsOf(store, row.id)), ...placements].filter((p, i, all) => all.findIndex((q) => q.file === p.file && q.path === p.path) === i);

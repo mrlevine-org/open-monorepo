@@ -98,6 +98,8 @@ export async function photoFiles(store: PhotoStore, request: string): Promise<st
 export interface Placement {
   file: string;
   path: string;
+  // The alt text the agent gave it, shown to Mr. Levine with the photo (#637).
+  alt?: string;
 }
 const placedKey = (request: string) => `${photosPrefix(request)}placed.json`;
 const PLACE = /^(content|static)\/[A-Za-z0-9._/-]{1,250}$/;

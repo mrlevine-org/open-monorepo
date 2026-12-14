@@ -86,6 +86,51 @@ export async function approveRequest(db: Database, id: string): Promise<boolean>
   return updated.meta.changes === 1;
 }
 
+// The note a waiting change with photos gets when its owner taps Make it live (#637, ADR 0023), until Mr. Levine says
+// OK or Not OK. The site stays held to this one request meanwhile.
+export const REVIEW_NOTE = "Waiting for Mr. Levine to check your photos";
+
+// Holds a waiting change for Mr. Levine's check, keyed by the hash of his one-time link. False if it isn't waiting,
+// or was approved, sent back or held already (a double tap).
+export async function holdForReview(db: Database, id: string, hash: string): Promise<boolean> {
+  const updated = await db.prepare("UPDATE requests SET note = ?, review_hash = ? WHERE id = ? AND outcome = 'ready' AND note IS NULL").bind(REVIEW_NOTE, hash, id).run();
+  return updated.meta.changes === 1;
+}
+
+// Puts a hold whose text couldn't be sent back to waiting.
+export async function undoReview(db: Database, id: string): Promise<void> {
+  await db.prepare("UPDATE requests SET note = NULL, review_hash = NULL WHERE id = ? AND outcome = 'ready' AND note = ?").bind(id, REVIEW_NOTE).run();
+}
+
+// The change waiting for the check that this link's hash belongs to. A used link finds nothing.
+export async function requestForReview(db: Database, hash: string): Promise<RequestRow | null> {
+  return db.prepare("SELECT * FROM requests WHERE review_hash = ? AND outcome = 'ready' AND note = ?").bind(hash, REVIEW_NOTE).first<RequestRow>();
+}
+
+// OK: the change is approved, once. The link stays good until the label is on (see finishReview).
+export async function okReview(db: Database, id: string): Promise<boolean> {
+  const updated = await db.prepare("UPDATE requests SET note = ? WHERE id = ? AND outcome = 'ready' AND note = ?").bind(APPROVED_NOTE, id, REVIEW_NOTE).run();
+  return updated.meta.changes === 1;
+}
+
+// The approval couldn't be sent: back to waiting for his check, so the link can be tapped again.
+export async function undoOk(db: Database, id: string): Promise<void> {
+  await db.prepare("UPDATE requests SET note = ? WHERE id = ? AND outcome = 'ready' AND note = ?").bind(REVIEW_NOTE, id, APPROVED_NOTE).run();
+}
+
+export async function finishReview(db: Database, id: string): Promise<void> {
+  await db.prepare("UPDATE requests SET review_hash = NULL WHERE id = ?").bind(id).run();
+}
+
+// Not OK: the request ends, and its owner reads why. False if it isn't waiting for his check.
+export async function declineReview(db: Database, id: string, message: string, now = Date.now()): Promise<boolean> {
+  const updated = await db
+    .prepare("UPDATE requests SET step = 'finished', outcome = 'miss', message = ?, note = NULL, review_hash = NULL, finished_at = ? WHERE id = ? AND outcome = 'ready' AND note = ?")
+    .bind(message, now, id, REVIEW_NOTE)
+    .run();
+  return updated.meta.changes === 1;
+}
+
 // What starts the comment heyyy puts on a request's issue for Try again; the again workflow looks for it.
 export const TRY_AGAIN = "Try again. The owner's note about what should be different:";
 
@@ -125,10 +170,10 @@ export async function undoHelp(db: Database, id: string): Promise<void> {
 }
 
 // Where a request filed as an issue is, for its waiting page.
-export type FiledState = "working" | "ready" | "approved" | "helping" | "finished";
+export type FiledState = "working" | "ready" | "approved" | "reviewing" | "helping" | "finished";
 
 export function filedState(row: RequestRow, now = Date.now()): FiledState {
-  if (row.outcome === "ready") return row.note === APPROVED_NOTE ? "approved" : row.note === HELP_NOTE ? "helping" : "ready";
+  if (row.outcome === "ready") return row.note === APPROVED_NOTE ? "approved" : row.note === REVIEW_NOTE ? "reviewing" : row.note === HELP_NOTE ? "helping" : "ready";
   return result(row, now) ? "finished" : "working";
 }
 

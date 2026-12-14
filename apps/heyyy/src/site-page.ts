@@ -252,13 +252,21 @@ ${notice}${asked}${heldNotice}
     }
 ${back}`;
   }
-  const heading = state === "approved" ? "Putting it live" : state === "helping" ? "Mr. Levine is looking at it" : "Working on it";
+  const heading = state === "approved" ? "Putting it live" : state === "reviewing" ? "Mr. Levine is checking your photos" : state === "helping" ? "Mr. Levine is looking at it" : "Working on it";
   const said =
-    state === "approved" ? `Putting your change on your site. ${seeIt} while you wait.` : state === "helping" ? "Mr. Levine got your note and is fixing your change." : `${escape(row.note ?? "Sent to heyyy")}…`;
+    state === "approved"
+      ? `Putting your change on your site. ${seeIt} while you wait.`
+      : state === "reviewing"
+        ? "Photos go on a public site and stay in its history for good, so Mr. Levine looks at each one first."
+        : state === "helping"
+          ? "Mr. Levine got your note and is fixing your change."
+          : `${escape(row.note ?? "Sent to heyyy")}…`;
   const after =
     state === "approved"
       ? `<p>This takes a minute or two.</p>`
-      : state === "helping"
+      : state === "reviewing"
+        ? `<p>He's been texted. If he can't approve them, we'll email you. You can close this page.</p>`
+        : state === "helping"
         ? `<p>He'll fix it and we'll email you when it's ready to look at again. You can close this page.</p>`
         : `<p>This takes a minute or two. You can close this page; heyyy keeps going, and we'll email you when your change is ready.</p>`;
   const json = `/sites/${site}/requests/${escape(row.id)}.json`;
