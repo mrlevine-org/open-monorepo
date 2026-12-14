@@ -29,7 +29,7 @@ weight: 30
 
 ![Students play with colorful modeling dough and containers on a table.](images/science-centers/13.jpeg)
 
-![A student's drawing of a yellow star on lined paper with the word 'seventh'.](images/science-centers/14.jpeg)
+![A student's drawing of a yellow star on lined paper.](images/science-centers/14.jpeg)
 
 ![A student's drawing of a plant and clay model of a plant on lined paper with the word 'plant'.](images/science-centers/15.jpeg)
 
