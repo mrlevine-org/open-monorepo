@@ -88,3 +88,16 @@ test("AI in the World starts over on 2027-01-04, with its first lesson", () => {
 test("Computer Fundamentals has no dates in Q3", () => {
   assert.doesNotMatch(readFileSync("public/courses/computer-science-discoveries/index.html", "utf8"), /datetime=2027/);
 });
+
+// Lesson parts (root ADR 0015, #445).
+test("Iteration's glossary page lists Loops Explore", () => {
+  const html = readFileSync("public/glossary/iteration/index.html", "utf8");
+  assert.match(html, /Lessons that mention Iteration/);
+  assert.match(html, /<a href=\/courses\/computer-science-principles\/loops-explore\/>Loops Explore<\/a>/);
+});
+
+test("a lesson shows its unit progress, and a unit page lists its lessons", () => {
+  const lesson = readFileSync("public/courses/computer-science-principles/loops-explore/index.html", "utf8");
+  assert.match(lesson, /<a href=\/units\/lists-loops-and-traversals\/>Lists, Loops, and Traversals<\/a>:\s*lesson \d+ of \d+/);
+  assert.match(readFileSync("public/units/lists-loops-and-traversals/index.html", "utf8"), /lesson-card.*loops-explore/);
+});
