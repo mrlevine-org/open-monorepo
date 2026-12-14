@@ -6,7 +6,7 @@ Date: 2026-12-06. Decided by Mr. Levine.
 
 - **arcade keeps players and scores, nothing else.** It never talks to Canvas and never makes a grade. A teacher's own tools read the scores; for Mr. Levine's classes that's ungraded ([root ADR 0011](../../../../docs/adr/0011-arcade-and-ungraded.md)).
 - **Players sign in with Google.** A player is known by their email. Launching from Canvas with LTI comes later, once Mr. Levine's school approves it (#287); either way leads to the same player.
-- **It lives at arcade.mrlevine.com for now,** and moves to its own domain once other teachers use it.
+- **It lives at arcade.mrlevine.com for now,** and moves to its own domain once other teachers use it. (Replaced on 2026-12-13 by root [ADR 0018](../../../../docs/adr/0018-one-mr-levine-brand.md): arcade is for Mr. Levine's classroom, so it stays at arcade.mrlevine.com.)
 
 ## Why
 
