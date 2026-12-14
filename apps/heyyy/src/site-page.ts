@@ -209,7 +209,7 @@ ${after}
 // The waiting page of a request filed as an issue (#376, ADR 0022): what the agent is doing now, in its own words;
 // then the owner's preview with Make it live (#374); then "Putting it live" until it is. Nothing is kept of the
 // agent's work: the note is replaced each time. Try again and Get help come with their own slices.
-export function filedBody(row: RequestRow, next: string, photos: string[] = [], error = "", help = false): string {
+export function filedBody(row: RequestRow, next: string, photos: string[] = [], error = "", help = false, held: string[] = []): string {
   const state = filedState(row);
   const site = escape(row.site_name);
   const issue = row.issue_number === null ? "" : ` <a href="${ISSUES_URL}/${row.issue_number}" target="_blank" rel="noopener">Request #${row.issue_number}<span class="visually-hidden"> (opens in a new tab)</span></a>`;
@@ -218,6 +218,10 @@ export function filedBody(row: RequestRow, next: string, photos: string[] = [], 
     ? `\n<ul class="sent-photos" aria-label="Photos you sent">${photos.map((src, i) => `<li><img src="${escape(src)}" alt="Photo ${i + 1} of ${photos.length} you sent" width="96" height="96" loading="lazy"></li>`).join("")}</ul>`
     : "";
   const asked = `<p class="muted">You asked: “${escape(row.request)}”${issue}</p>${sent}`;
+  // Photos held by the check (#633): what happened and what to do, right under the photos.
+  const heldNotice = held.length
+    ? `\n<div role="status" class="notice"><p>${held.map(escape).join(" ")}</p><p>To use it, crop or blur the faces and names and send it with a new request${help ? ", or tap Get help" : ""}.</p></div>`
+    : "";
   const back = `<p><a href="${escape(next)}">Back to your site</a></p>`;
   const seeIt = `<a href="https://${site}.heyyy.website/" target="_blank" rel="noopener">See it<span class="visually-hidden"> (opens in a new tab)</span></a>`;
   if (state === "ready") {
@@ -228,7 +232,7 @@ export function filedBody(row: RequestRow, next: string, photos: string[] = [], 
         ? `<p role="status" class="notice">${escape(row.message)} Your change from before is still waiting.</p>\n`
         : "";
     return `<h1>Your change is ready</h1>
-${notice}${asked}
+${notice}${asked}${heldNotice}
 <p><a class="button" href="https://${site}.heyyy.website/" target="_blank" rel="noopener">See it<span class="visually-hidden"> (opens in a new tab)</span></a></p>
 <p>This is a preview: nobody else sees it until you make it live.</p>
 <form method="post" action="/sites/${site}/requests/${escape(row.id)}/live"><button type="submit">Make it live</button></form>
@@ -259,7 +263,7 @@ ${back}`;
         : `<p>This takes a minute or two. You can close this page; heyyy keeps going, and we'll email you when your change is ready.</p>`;
   const json = `/sites/${site}/requests/${escape(row.id)}.json`;
   return `<h1>${heading}</h1>
-${asked}
+${asked}${heldNotice}
 <p class="note" id="note" role="status" aria-live="polite">${said}</p>
 ${after}
 ${back}

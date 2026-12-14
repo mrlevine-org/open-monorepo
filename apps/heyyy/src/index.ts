@@ -43,11 +43,12 @@ import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSit
 import { r2Store } from "./r2-store.ts";
 import { deletePhotos, MAX_PHOTOS, type Photo, PHOTO_FILE, photoFiles, photosFrom, photosPrefix, type Placement, placementOk, placementsOf, type PhotoStore, r2Photos, savePhotos, savePlacements } from "./photos.ts";
 import { isThemePath, themeResponse } from "./theme.ts";
+import { checkPhotos, checksOf, type Guard, heldNote, isClear, saveChecks, visionGuard } from "./photo-guard.ts";
 import { isPreviewHost, isReserved, redirectFor, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
 
 // The build container and the store for built sites. worker.ts plugs in the real Sandbox; tests plug in fakes.
-export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, name: string): EditBox; brain(env: Env): Brain; quizBrain(env: Env): QuizBrain; splitBrain(env: Env): SplitBrain; store(env: Env): SiteStore; files(env: Env): SiteFiles; photos(env: Env): PhotoStore } = {
+export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, name: string): EditBox; brain(env: Env): Brain; quizBrain(env: Env): QuizBrain; splitBrain(env: Env): SplitBrain; store(env: Env): SiteStore; files(env: Env): SiteFiles; photos(env: Env): PhotoStore; guard(env: Env): Guard } = {
   box: () => {
     throw new Error("No build container here: the Sandbox only runs on Workers.");
   },
@@ -60,6 +61,8 @@ export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, 
   store: (env) => r2Store(env.SITES),
   files: (env) => r2Store(env.SITES),
   photos: (env) => r2Photos(env.SITES),
+  // Checks each photo an owner sends for a face or a name before it can go live (#633).
+  guard: (env) => visionGuard(env.AI),
 };
 
 export interface Env {
@@ -494,12 +497,14 @@ async function photosForAction(request: Request, env: Env, issue: number, file: 
   const row = await filedByIssue(env.DB, issue);
   if (!row) return text("Not found", 404);
   const store = builder.photos(env);
+  // Only photos that passed the check (#633): a held one is neither listed nor sent, so it can never reach git.
+  const checks = await checksOf(store, row.id);
   if (file === undefined) {
     const placed = await placementsOf(store, row.id);
-    const photos = (await photoFiles(store, row.id)).map((name) => ({ file: name, paths: placed.filter((p) => p.file === name).map((p) => p.path) }));
+    const photos = (await photoFiles(store, row.id)).filter((name) => isClear(checks[name])).map((name) => ({ file: name, paths: placed.filter((p) => p.file === name).map((p) => p.path) }));
     return Response.json({ photos }, { headers: { "cache-control": "no-store" } });
   }
-  const photo = PHOTO_FILE.test(file) ? await store.get(`${photosPrefix(row.id)}${file}`) : null;
+  const photo = PHOTO_FILE.test(file) && isClear(checks[file]) ? await store.get(`${photosPrefix(row.id)}${file}`) : null;
   if (!photo) return text("Not found", 404);
   return new Response(photo.body, { headers: { "content-type": photo.contentType, "cache-control": "no-store" } });
 }
@@ -522,6 +527,8 @@ async function fileAsIssue(env: Env, filer: IssueFiler, name: string, ownerId: s
   const store = builder.photos(env);
   try {
     await savePhotos(store, id, photos);
+    // Checked now, before anything can place them (#633). A photo that doesn't pass stays private and out of the change.
+    if (photos.length) await saveChecks(store, id, await checkPhotos(builder.guard(env), photos));
     const filed = await filer.file({ title: `[${name}] ${first.length > 70 ? `${first.slice(0, 69)}…` : first}`, body: asked, labels: ["request", `site:${name}`] });
     await filedRequest(env.DB, name, ownerId, asked, filed.number, Date.now(), id);
     return new Response(null, { status: 303, headers: { location: `/sites/${name}/requests/${id}` } });
@@ -672,7 +679,9 @@ async function waitingPage(request: Request, env: Env, name: string, id: string,
     // The page still shows if the photos can't be listed just now.
     const files = await photoFiles(builder.photos(env), id).catch(() => []);
     const photos = files.map((file) => `/sites/${name}/requests/${id}/photos/${file}`);
-    return html("Working on it", filedBody(row, next, photos, "", !!texting.texter(env) && !!issues.filer(env)), 200, { signedIn: true });
+    const checks: Awaited<ReturnType<typeof checksOf>> = files.length ? await checksOf(builder.photos(env), id).catch(() => ({})) : {};
+    const held = files.map((file, i) => (isClear(checks[file]) ? "" : heldNote(i + 1, checks[file]))).filter(Boolean);
+    return html("Working on it", filedBody(row, next, photos, "", !!texting.texter(env) && !!issues.filer(env), held), 200, { signedIn: true });
   }
   if (json) {
     const label = done ? "Done" : STEP_LABELS[row.step as Exclude<Step, "finished">];

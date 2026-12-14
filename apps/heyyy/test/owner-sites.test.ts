@@ -20,8 +20,10 @@ const realQuizBrain = builder.quizBrain;
 const realSplitBrain = builder.splitBrain;
 const realFiler = issues.filer;
 const realPhotos = builder.photos;
+const realGuard = builder.guard;
 const realTexter = texting.texter;
 afterEach(() => {
+  builder.guard = realGuard;
   texting.texter = realTexter;
   builder.photos = realPhotos;
   issues.filer = realFiler;
@@ -116,6 +118,8 @@ async function signedIn(artifacts: Artifacts) {
   builder.quizBrain = () => ({ options: async () => null });
   // Requests stay one part unless a test splits them (#175).
   builder.splitBrain = () => ({ parts: async () => null });
+  // Photos pass the face and name check unless a test says otherwise (#633).
+  builder.guard = () => async () => ({ ok: true });
   if (builder.photos === realPhotos) fakePhotos();
   const { mailer, sent } = testMailer();
   const env = testEnv({ ARTIFACTS: artifacts, EMAIL: mailer });
@@ -1245,7 +1249,7 @@ test("photos sent with a request wait privately, for their owner only (ADR 0023)
   assert.match(form, /<label for="quiz-photos"[^>]*>Photos/);
   const waiting = (await askWithPhotos(owner, "Add these to recess", 2)).headers.get("location")!;
   const id = waiting.split("/").at(-1)!;
-  assert.deepEqual([...kept.keys()], [`_photos/${id}/1.jpg`, `_photos/${id}/2.jpg`]);
+  assert.deepEqual([...kept.keys()], [`_photos/${id}/1.jpg`, `_photos/${id}/2.jpg`, `_photos/${id}/checks.json`]);
   assert.ok(!new TextDecoder().decode(kept.get(`_photos/${id}/1.jpg`)!.bytes).includes("GPS"), "no location kept");
   assert.equal(filed[0].body, "Add these to recess", "the public issue has the owner's words only");
   const page = await (await owner.get(waiting)).text();
@@ -1308,7 +1312,7 @@ test("a request that ends without going live lets its photos go too", async () =
   await owner.create("Potato");
   owner.env.PROGRESS_TOKEN = "secret";
   await askWithPhotos(owner, "Add these to recess", 2);
-  assert.equal(kept.size, 2);
+  assert.equal(kept.size, 3, "two photos and their checks (#633)");
   assert.equal((await report(owner.env, { issue: 500, end: { outcome: "miss", message: "Couldn't." } })).status, 204);
   assert.equal(kept.size, 0);
 });
@@ -1646,3 +1650,43 @@ test("the sixth request in a day is refused and never reaches GitHub", async () 
   assert.equal(filed.length, 5);
 });
 
+
+test("a photo that shows a face or a name is held: never listed or sent to the Action, and the owner is told why (#633)", async () => {
+  fakeIssues();
+  fakePhotos();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  owner.env.PROGRESS_TOKEN = "secret";
+  let n = 0;
+  builder.guard = () => async () => (++n === 2 ? { held: "face" } : n === 3 ? { held: "name" } : { ok: true });
+  const waiting = (await askWithPhotos(owner, "Add these to recess", 3)).headers.get("location")!;
+  const api = (path: string) => worker.fetch(new Request(`https://heyyy.website/api/photos/${path}`, { headers: { authorization: "Bearer secret" } }), owner.env);
+  assert.deepEqual(await (await api("500")).json(), { photos: [{ file: "1.jpg", paths: [] }] }, "only the clear photo is listed");
+  assert.equal((await api("500/1.jpg")).status, 200);
+  assert.equal((await api("500/2.jpg")).status, 404, "a held photo is never sent, so nothing can place or commit it");
+  assert.equal((await api("500/3.jpg")).status, 404);
+  const page = await (await owner.get(waiting)).text();
+  assert.match(page, /Photo 2 shows a face, so heyyy left it out of your change\. Photo 3 shows someone&#39;s name, so heyyy left it out of your change\./);
+  assert.match(page, /crop or blur the faces and names and send it with a new request/);
+  // The owner still sees all three, privately.
+  assert.match(page, /alt="Photo 3 of 3 you sent"/);
+});
+
+test("when the check fails or never ran, the photo is held: it fails closed (#633)", async () => {
+  fakeIssues();
+  const kept = fakePhotos();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  owner.env.PROGRESS_TOKEN = "secret";
+  builder.guard = () => async () => {
+    throw new Error("vision model down");
+  };
+  const waiting = (await askWithPhotos(owner, "Add this", 1)).headers.get("location")!;
+  const id = waiting.split("/").at(-1)!;
+  const api = (path: string) => worker.fetch(new Request(`https://heyyy.website/api/photos/${path}`, { headers: { authorization: "Bearer secret" } }), owner.env);
+  assert.deepEqual(await (await api("500")).json(), { photos: [] });
+  assert.match(await (await owner.get(waiting)).text(), /Photo 1 couldn&#39;t be checked, so heyyy left it out of your change\./);
+  // A request from before the check existed has no verdicts at all: nothing of it is sent either.
+  kept.delete(`_photos/${id}/checks.json`);
+  assert.equal((await api("500/1.jpg")).status, 404);
+});
