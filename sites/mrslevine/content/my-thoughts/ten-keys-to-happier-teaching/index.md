@@ -89,6 +89,8 @@ And happier teachers. One of the best parts of being a substitute teacher this w
 
 #### Students Work in Groups
 
+{{< figure src="images/ten-keys-to-happier-teaching/09.jpeg" caption="I brought the students back to my portable. I always prefer tables over desks. No matter the grade." >}}
+
 I just love walking around and listening in on their conversations. Tables feel cozier. More authentic. Happier.
 
 [**“Desks promote compliance, while coffee shop-style seating encourages community-building through increased and intentional emphasis on communication and collaboration.”**](https://www.nea.org/advocating-for-change/new-from-nea/farewell-desks-here-come-starbucks-classrooms)

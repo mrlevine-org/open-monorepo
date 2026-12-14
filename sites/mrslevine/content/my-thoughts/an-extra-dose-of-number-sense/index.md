@@ -9,6 +9,8 @@ medium_id: eb1f8a95279d
 draft: false
 ---
 
+{{< figure src="images/an-extra-dose-of-number-sense/01.jpeg" caption="I took this photograph of second graders who come to my classroom in the afternoon for math." >}}
+
 #### Every afternoon, I welcome two groups of second graders, at two different times.
 
 They come with high expectations; when they leave, thirty minutes later, they assume that they will understand math more than they did the day before, and that is on me.

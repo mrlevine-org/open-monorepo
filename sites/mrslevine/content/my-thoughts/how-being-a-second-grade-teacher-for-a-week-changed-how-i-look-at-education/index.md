@@ -19,6 +19,8 @@ It had been over five years since I had been a classroom teacher, and this is wh
 
 ### KIDS STILL LOVE BOOKS
 
+{{< figure src="images/how-being-a-second-grade-teacher-for-a-week-changed-how-i-look-at-education/02.jpeg" caption="One of the three tables students visited during their visit to my room." >}}
+
 It warmed my heart to see how happy these second graders were to visit my classroom and spend time with my most beloved picture books.
 
 Before heading off to read, they sat on the carpet; I book talked my bin of favorites. I had a story for each one.
