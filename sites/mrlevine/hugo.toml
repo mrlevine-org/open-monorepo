@@ -44,6 +44,11 @@ theme = "theme"
   # The glossary's mentions and the lessons are pages of the site's own sections.
   mainSections = ["courses"]
 
+  # Mr. Levine's own public contact emails (root CLAUDE.md allows these).
+  [params.contact]
+    school = "teacher@example.org"
+    teachers = "mrlevine@mrlevine.com"
+
   [params.profileMode]
     enabled = true
     title = "Computer Science Teacher"

@@ -117,3 +117,11 @@ test("every lesson video has its file, captions and poster in the bucket", async
 test("Binary's glossary page has the video", () => {
   assert.match(readFileSync("public/glossary/binary/index.html", "utf8"), /how-computers-work-data-and-binary\.mp4/);
 });
+
+test("every page says who to email: the school address for his school, the site address for everyone else", () => {
+  for (const path of pages()) {
+    const html = readFileSync(`public/${path}`, "utf8");
+    assert.match(html, /mailto:teacher@example\.org/, `${path}: school email`);
+    assert.match(html, /mailto:mrlevine@mrlevine\.com/, `${path}: site email`);
+  }
+});

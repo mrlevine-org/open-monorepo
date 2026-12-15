@@ -1,0 +1,8 @@
+{{- /* Who to email, on every page: school email for his school, the site's email for everyone else. */ -}}
+{{- with site.Params.contact }}
+<section class="contact" aria-labelledby="contact-title">
+  <h2 id="contact-title">Contact</h2>
+  <p>Students, families and McCarthy staff: <a href="mailto:{{ .school }}">{{ .school }}</a></p>
+  <p>Other teachers, using these lessons, or this site: <a href="mailto:{{ .teachers }}">{{ .teachers }}</a></p>
+</section>
+{{- end }}
