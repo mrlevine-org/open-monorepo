@@ -14,7 +14,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0008](0008-mvps-by-q3.md) | Both MVPs ship by Q3, with mrlevine.com split between heyyy and a grading app (lessons on heyyy replaced by 0010, the grading app by 0011) | 2026-12-02 |
 | [0009](0009-deploy-from-github.md) | Apps deploy from GitHub Actions when a pull request merges | 2026-12-02 |
 | [0010](0010-heyyy-mvp-two-sites.md) | The heyyy MVP ports two sites: 3sweetcrumbs and mrslevine (replaces part of 0008) | 2026-12-03 |
-| [0011](0011-arcade-and-ungraded.md) | apps/mrlevine splits into arcade and ungraded (replaces part of 0008) | 2026-12-06 |
+| [0011](0011-arcade-and-ungraded.md) | apps/mrlevine splits into arcade and ungraded (replaces part of 0008; replaced by 0019) | 2026-12-06 |
 | [0012](0012-library-and-courses.md) | www.mrlevine.com becomes a library and a courses site (decides what 0010 left open) | 2026-12-08 |
 | [0013](0013-heyyy-sites-in-the-monorepo.md) | heyyy's sites live in the monorepo, and library and courses are heyyy sites (replaces 0004 and parts of 0010 and 0012) | 2026-12-09 |
 | [0014](0014-big-media-in-one-r2-bucket.md) | Big media lives in one R2 bucket at media.mrlevine.com | 2026-12-09 |
@@ -22,6 +22,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0016](0016-private-admin-data-in-the-park-database.md) | Private admin data lives in the park's own database | 2026-12-12 |
 | [0017](0017-a-daily-watcher-in-admin.md) | A daily watcher in apps/admin finds misses, files issues and texts Mr. Levine | 2026-12-13 |
 | [0018](0018-one-mr-levine-brand.md) | One Mr. Levine brand, run by Lazy Texts, LLC | 2026-12-13 |
+| [0019](0019-content-in-the-site-records-in-classroom.md) | Content in the site, records in apps/classroom (replaces 0011) | 2026-12-15 |
 
 Recorded in closed issues instead, all 2026-11-30:
 

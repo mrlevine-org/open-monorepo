@@ -8,12 +8,9 @@ Mr. Levine's products, in one place. They share one way of working, written here
 |---|---|---|
 | `apps/heyyy` | heyyy.website | Mr. Levine builds people's sites. Owners sign in with a code from their email and send requests; each becomes a public issue that Claude Code handles. Sites live in `sites/<name>`. |
 | `apps/mytextmate` | MyTextMate | One text a day with what's coming up, for people who would otherwise forget. |
-| `apps/arcade` | arcade.mrlevine.com | Short, replayable computer-science games for Mr. Levine's classroom. Players sign in with Google; it keeps scores, never grades. |
-| `apps/ungraded` | (no pages) | Grades Mr. Levine's classes: a scheduled Worker that turns arcade scores, Canvas quizzes and tests into Canvas grades. He decides plagiarism holds in the park. |
-| `sites/library` | library.mrlevine.com | Computer science for everyone: one entry per concept, built from the CSTA and AP standards. Nothing in it is about one school. |
-| `sites/courses` | www.mrlevine.com | Mr. Levine's classes: each course's units, with the library entries and gradables in each. |
-| `apps/209` | 209 | Mr. Levine's computer-lab logins, named for his classroom: Canvas rosters decide who gets an account, and 209 creates, resets and turns them off. A PowerShell module that runs on his PC, not a Cloudflare app. |
-| `apps/park` | The park | Mr. Levine's admin portal for every app: a cozy pixel town that grows from real production data. Behind Cloudflare Access, so the code is public and the numbers stay private. |
+| `apps/classroom` | (no pages) | Mr. Levine the teacher's records and chores (root ADR 0019): Google sign-in and game scores, grading to Canvas, and his lab logins in `209/` (a PowerShell module on his PC). Every student record lives here. |
+| `sites/mrlevine` | www.mrlevine.com | Mr. Levine's classes: each course's dated lessons, a glossary of concepts, and the games at `/games/`. Public content only; heyyy serves it. |
+| `apps/admin` | The park | Mr. Levine's admin portal for every app, with the park, a cozy pixel town that grows from real production data. Behind Cloudflare Access, so the code is public and the numbers stay private. Not started yet. |
 
 Shared code goes in `packages/`, only once two apps need it. Every site heyyy serves, Mr. Levine's included, lives in `sites/<name>` (root ADR 0013).
 
@@ -43,7 +40,7 @@ Shared code goes in `packages/`, only once two apps need it. Every site heyyy se
 - **Claude merges its own pull requests** once the checks pass, then says what Mr. Levine can try.
 - **Conventional Commits:** `type(scope): summary`. Checked on every commit and every pull request.
   - **type:** `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
-  - **scope:** the app, package or site folder it changes (`heyyy`, `mytextmate`, `arcade`, `ungraded`, `park`, `canvas`, or a site's name in `sites/`), or none for files outside `apps/`, `packages/` and `sites/`. Only `package-lock.json` is shared. A package change and the app change that uses it are two pull requests, package first.
+  - **scope:** the app, package or site folder it changes (`heyyy`, `mytextmate`, `classroom`, `admin`, `canvas`, or a site's name in `sites/`), or none for files outside `apps/`, `packages/` and `sites/`. Only `package-lock.json` is shared. A package change and the app change that uses it are two pull requests, package first.
   - **summary:** starts lowercase, says what changed, no period, no "and" (that's two commits). The whole line is 72 characters at most. Example: `feat(mytextmate): add MORE reply to capped lists`.
 - The pull request title is the commit message on `main`, so it follows the same rule.
 - No AI attribution lines ("Co-Authored-By", "Generated with") anywhere.

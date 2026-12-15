@@ -1,5 +1,7 @@
 # 0011. apps/mrlevine splits into arcade and ungraded
 
+Replaced by [0019](0019-content-in-the-site-records-in-classroom.md) on 2026-12-15.
+
 Date: 2026-12-06. Decided by Mr. Levine.
 
 Replaces part of [0008](0008-mvps-by-q3.md) (`apps/mrlevine` becomes the grading app at app.mrlevine.com, where students sign in).

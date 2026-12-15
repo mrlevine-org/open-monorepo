@@ -6,17 +6,13 @@ Each app has its own glossary: its few nouns, used the same way in code, the dat
 
 - [heyyy](./apps/heyyy/GLOSSARY.md): Mr. Levine building people's sites. Owners, sites, requests and changes.
 - [mytextmate](./apps/mytextmate/GLOSSARY.md): one text a day. People, items, lists, texts and sources.
-- [arcade](./apps/arcade/GLOSSARY.md): the games. Games, rules, players, plays and scores.
-- [ungraded](./apps/ungraded/GLOSSARY.md): grading Mr. Levine's classes. Students, classwork, quizzes, tests, holds and grades.
-- [library](./sites/library/GLOSSARY.md): computer science for everyone. The library, entries and standards.
-- [courses](./sites/courses/GLOSSARY.md): Mr. Levine's classes. Courses, units, the current unit and quarters.
+- [classroom](./apps/classroom/GLOSSARY.md): Mr. Levine's student records. Players, plays, scores, students, gradables, holds and grades.
+- [209](./apps/classroom/209/GLOSSARY.md): the lab logins, inside classroom. Students, rosters, periods, lab accounts, slips and the testing account.
+- [mrlevine](./sites/mrlevine/GLOSSARY.md): Mr. Levine's classes. Courses, lessons, units, concepts and Unit Journals.
 - [mrslevine](./sites/mrslevine/GLOSSARY.md): Mrs. Levine's teaching site. Thoughts, centers and photos.
-- [209](./apps/209/GLOSSARY.md): the lab logins. Students, rosters, periods, lab accounts, slips and the testing account.
 
 ## Relationships
 
-- **Park → every app:** the park reads each app's production data to show it in one admin view ([ADR 0005](docs/adr/0005-park-is-the-admin-portal.md)).
-- **ungraded → arcade:** ungraded reads arcade's scores and matches each player's email to a Canvas student ([ADR 0011](docs/adr/0011-arcade-and-ungraded.md)).
-- **ungraded → park:** Mr. Levine decides ungraded's holds in the park.
-- **courses → library:** each unit lists the library entries it covers. The library never links back, so any school can use it ([ADR 0012](docs/adr/0012-library-and-courses.md)).
-- **ungraded → courses:** each gradable belongs to a unit; ungraded grades it.
+- **Admin → every app:** admin reads each app's production data to show it in one view ([ADR 0017](docs/adr/0017-a-daily-watcher-in-admin.md)).
+- **mrlevine → classroom:** a game page on www.mrlevine.com saves a player's score in classroom, at www.mrlevine.com/api/... ([ADR 0019](docs/adr/0019-content-in-the-site-records-in-classroom.md)).
+- **classroom → admin:** Mr. Levine decides classroom's holds in admin.
