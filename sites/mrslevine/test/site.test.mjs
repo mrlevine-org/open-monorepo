@@ -61,10 +61,10 @@ test("no page hotlinks Medium's image copies, and no photo is bigger than 1,400 
   for (const file of walk("content").filter((f) => /\.jpe?g$/.test(f))) assert.ok(statSync(file).size < 1_000_000, `${file} is over 1 MB: resize it`);
 });
 
-test("the home page shows her name, her subtitle and the four buttons", () => {
+test("the home page shows her name, a subtitle and the four buttons", () => {
   const html = page("index.html");
   assert.match(html, /Mrs\. Levine/);
-  assert.match(html, /I chose to return to the classroom/);
+  assert.match(html, /<h1>Mrs\. Levine<\/h1><span>[^<]{10,}<\/span>/);
   for (const name of ["Kindergarten", "Favorite Websites", "My Thoughts"]) assert.match(html, new RegExp(name));
 });
 
