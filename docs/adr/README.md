@@ -23,6 +23,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0017](0017-a-daily-watcher-in-admin.md) | A daily watcher in apps/admin finds misses, files issues and texts Mr. Levine | 2026-12-13 |
 | [0018](0018-one-mr-levine-brand.md) | One Mr. Levine brand, run by Lazy Texts, LLC | 2026-12-13 |
 | [0019](0019-content-in-the-site-records-in-classroom.md) | Content in the site, records in apps/classroom (replaces 0011) | 2026-12-15 |
+| [0020](0020-share-the-site-as-a-public-mirror.md) | Other teachers get the site's source as a public mirror (replaces part of 0015) | 2026-12-15 |
 
 Recorded in closed issues instead, all 2026-11-30:
 
