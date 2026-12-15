@@ -47,7 +47,7 @@ Shared code goes in `packages/`, only once two apps need it. Every site heyyy se
 
 ## Docs
 
-- **This repo will be public.** Never commit a secret, a student's data, anyone's phone number or email, or a private deal. Secrets live in `~/secrets/` and in Cloudflare.
+- **This repo will be public.** Never commit a secret, a student's data, anyone's phone number or email, or a private deal. The one exception is Mr. Levine's own public contact emails, which his sites show. Secrets live in `~/secrets/` and in Cloudflare.
 - **Each app has a `GLOSSARY.md`:** its few nouns, used the same way in code, the database and chat. The root `GLOSSARY-MAP.md` lists them; there's no root glossary.
 - **Decisions go in `docs/adr/`**, one short page each: what was decided, why, and the date. The whole repo's live in the root `docs/adr/`, and an app's in its own. A choice with a real trade-off gets an ADR; a small rule lives in the closed issue that made it.
 - **`CLAUDE.md` stays short:** how things work and the rules. History lives in git and ADRs, never as a diary here.
