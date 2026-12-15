@@ -64,16 +64,16 @@ jobs:
           fi
           echo "number=$number" >> "$GITHUB_OUTPUT"
           echo "sha=$(echo "$prs" | jq -r '.[0].head.sha')" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: main
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ steps.pr.outputs.sha }}
           path: pr
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
       - uses: ./main/.github/actions/install-hugo

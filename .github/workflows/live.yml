@@ -68,16 +68,16 @@ jobs:
         with:
           app-id: ${{ secrets.REQUESTS_APP_ID }}
           private-key: ${{ secrets.REQUESTS_APP_KEY }}
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: main
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ steps.pr.outputs.sha }}
           path: pr
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
       # The photos the owner sent, from heyyy, go where the agent placed them (scripts come from main, never from the

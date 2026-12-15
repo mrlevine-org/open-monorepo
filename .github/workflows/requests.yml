@@ -37,7 +37,7 @@ jobs:
             exit 1
           fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Site folder
@@ -48,7 +48,7 @@ jobs:
             echo "::error::There's no sites/$SITE folder."
             exit 1
           fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
       - uses: ./.github/actions/install-hugo
@@ -101,7 +101,7 @@ jobs:
         run: |
           echo "name=$SLUG[bot]" >> "$GITHUB_OUTPUT"
           echo "id=$(gh api "users/$SLUG%5Bbot%5D" --jq .id)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: steps.result.outputs.changed == 'true'
         with:
           path: pristine
