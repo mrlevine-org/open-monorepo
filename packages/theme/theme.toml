@@ -2,8 +2,8 @@
 # See https://github.com/gohugoio/hugoThemes#themetoml for an example
 
 name = "PaperMod"
-license = "MIT"
-licenselink = "https://github.com/adityatelange/hugo-PaperMod/blob/master/LICENSE"
+license = "AGPL-3.0-or-later"
+licenselink = "https://github.com/mrlevine-org/monorepo/blob/main/LICENSE"
 description = "A fast, clean, responsive Hugo theme"
 homepage = "https://github.com/adityatelange/hugo-PaperMod/"
 demosite = "https://adityatelange.github.io/hugo-PaperMod/"

@@ -22,6 +22,6 @@ test("every page starts with a skip link to the main content (WCAG 2.4.1)", () =
 
 test("the theme records its PaperMod base commit and keeps PaperMod's license", () => {
   assert.match(readFileSync("PAPERMOD_BASE", "utf8").trim(), /^[0-9a-f]{40}$/);
-  assert.match(readFileSync("LICENSE", "utf8"), /adityatelange/);
+  assert.match(readFileSync("LICENSE-PaperMod", "utf8"), /adityatelange/);
   assert.ok(existsSync("layouts/baseof.html"));
 });

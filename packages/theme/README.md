@@ -1,6 +1,6 @@
 # theme
 
-heyyy's one theme (heyyy ADR 0021): [PaperMod](https://github.com/adityatelange/hugo-PaperMod) with heyyy's fixes, look and ready-made parts, kept once here. MIT, with PaperMod's notice in `LICENSE`.
+heyyy's one theme (heyyy ADR 0021): [PaperMod](https://github.com/adityatelange/hugo-PaperMod) with heyyy's fixes, look and ready-made parts, kept once here. AGPL-3.0-or-later, like the rest of the repo (#661). PaperMod's MIT notice, which covers its parts, stays in `LICENSE-PaperMod`.
 
 ## Use it from a site
 
