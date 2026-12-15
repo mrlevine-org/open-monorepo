@@ -1,0 +1,9 @@
+{
+  "name": "classroom",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "test": "node 209/test/run.mjs"
+  }
+}
