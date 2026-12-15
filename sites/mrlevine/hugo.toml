@@ -44,6 +44,11 @@ theme = "theme"
   # The glossary's mentions and the lessons are pages of the site's own sections.
   mainSections = ["courses"]
 
+  # The original author. A fork with another title credits him in every lesson's footer (#666).
+  [params.original]
+    name = "Mr. Levine"
+    url = "https://www.mrlevine.com/"
+
   # Mr. Levine's own public contact emails (root CLAUDE.md allows these).
   [params.contact]
     school = "teacher@example.org"

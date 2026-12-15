@@ -2,7 +2,8 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 before(() => execSync("hugo --minify --gc", { stdio: "inherit" }));
@@ -124,4 +125,15 @@ test("every page says who to email: the school address for his school, the site 
     assert.match(html, /mailto:teacher@example\.org/, `${path}: school email`);
     assert.match(html, /mailto:mrlevine@mrlevine\.com/, `${path}: site email`);
   }
+});
+
+test("a fork with another title credits Mr. Levine's lessons; his own site doesn't credit itself", () => {
+  const lesson = "courses/computer-science-principles/loops-explore/index.html";
+  assert.doesNotMatch(readFileSync(`public/${lesson}`, "utf8"), /Mr\. Levine's lessons/);
+  const out = mkdtempSync(join(tmpdir(), "fork-"));
+  execSync(`hugo --minify -d "${out}"`, { stdio: "ignore", env: { ...process.env, HUGO_TITLE: "Mr. Pauley" } });
+  const text = readFileSync(join(out, lesson), "utf8").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(text, /by Mr\. Pauley is licensed/);
+  assert.match(text, /adapted from Mr\. Levine's lessons , which adapt Code\.org/);
+  assert.match(readFileSync(join(out, lesson), "utf8"), /<a href=https:\/\/www\.mrlevine\.com\/>Mr\. Levine's lessons<\/a>/);
 });
