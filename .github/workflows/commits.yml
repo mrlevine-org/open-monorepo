@@ -32,6 +32,18 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: node scripts/check-commit.mjs --pull-request
+      # The mirror's remix CLAUDE.md follows the root's (root CLAUDE.md, Docs, #727).
+      - name: Remix CLAUDE.md
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE" "$HEAD")
+          if grep -qx CLAUDE.md <<<"$changed" && ! grep -qx .github/mirror/CLAUDE-remix.md <<<"$changed" && ! printf '%s' "$BODY" | grep -qi 'Remix: no change'; then
+            echo "::error::Root CLAUDE.md changed. Update .github/mirror/CLAUDE-remix.md where it applies to a remixing teacher, or add \"Remix: no change\" and why to the description."
+            exit 1
+          fi
       - name: Commits
         env:
           BASE: ${{ github.event.pull_request.base.sha }}

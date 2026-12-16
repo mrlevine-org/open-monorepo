@@ -50,6 +50,7 @@ Shared code goes in `packages/`, only once two apps need it. Every site heyyy se
 - **This repo will be public.** Never commit a secret, a student's data, anyone's phone number or email, or a private deal. Secrets live in `~/secrets/` and in Cloudflare.
 - **Each app has a `GLOSSARY.md`:** its few nouns, used the same way in code, the database and chat. The root `GLOSSARY-MAP.md` lists them; there's no root glossary.
 - **Decisions go in `docs/adr/`**, one short page each: what was decided, why, and the date. The whole repo's live in the root `docs/adr/`, and an app's in its own. A choice with a real trade-off gets an ADR; a small rule lives in the closed issue that made it.
+- **The mirror's `CLAUDE.md` follows this one.** A pull request that changes this file also updates `.github/mirror/CLAUDE-remix.md` wherever the change applies to a teacher remixing the site, or its description says `Remix: no change` and why. The `commits` check enforces it.
 - **`CLAUDE.md` stays short:** how things work and the rules. History lives in git and ADRs, never as a diary here.
 
 ## Shared Values
