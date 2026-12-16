@@ -1,6 +1,7 @@
 # Copies www.mrlevine.com's source to the public repo mrlevine-org/mrlevine.com after each change (root ADR 0020, #662),
 # so other teachers can fork it. No monorepo history goes over: each change is one new commit there.
 # The copy builds on its own: the site at its root, the theme in themes/theme, the repo's LICENSE and .github/mirror/README.md.
+# Its CLAUDE.md is .github/mirror/CLAUDE-remix.md (not named CLAUDE.md here, so the monorepo's Claude doesn't load it), for a teacher remixing it; the site's own CLAUDE.md becomes LESSONS.md, which it loads.
 # Secret: MIRROR_DEPLOY_KEY, the private half of the write deploy key "monorepo mirror" on mrlevine-org/mrlevine.com.
 name: mirror
 on:
@@ -40,6 +41,8 @@ jobs:
           cp -a packages/theme "$copy/themes/theme"
           cp LICENSE "$copy/LICENSE"
           cp .github/mirror/README.md "$copy/README.md"
+          mv "$copy/CLAUDE.md" "$copy/LESSONS.md"
+          cp .github/mirror/CLAUDE-remix.md "$copy/CLAUDE.md"
           # In the monorepo the theme is in ../../packages; in the copy it's in Hugo's default themes/.
           sed -i '/^themesDir = /d' "$copy/hugo.toml"
           subject=$(git log -1 --format=%s)
