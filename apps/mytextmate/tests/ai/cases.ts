@@ -134,6 +134,10 @@ export const cases: Case[] = [
   { text: "cancel dentist and soccer", expect: [{ type: "deleteEvent", eventId: "dentist" }, { type: "deleteEvent", eventId: "soccer" }] },
   // "rm" shorthand (reflect 2026-10-24; that miss was the "all !" glitch, so this case guards the shorthand itself)
   { text: "rm soccer", expect: [{ type: "deleteEvent", eventId: "soccer" }] },
+  // "Take off" an item removes it, even voice-typed as "takeoff by" (#602: it added a second to-do)
+  { text: "take off book hotel", expect: [{ type: "deleteEvent", eventId: "hotel" }] },
+  { text: "Takeoff by book hotel in Tampa", expect: [{ type: "deleteEvent", eventId: "hotel" }] },
+  { text: "take the hotel off my list", expect: [{ type: "deleteEvent", eventId: "hotel" }] },
   // Undoing a delete brings the event back with its date, which the delete reply carries (reflect 2026-10-25)
   {
     previous: { text: "rm piano lesson", reply: `Deleted: ${shortDate(nextWeekday("Saturday"))}, 10:00 AM: Piano lesson` },

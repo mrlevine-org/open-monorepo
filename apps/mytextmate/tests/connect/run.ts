@@ -2422,6 +2422,9 @@ It changes with your list's time, like "Good evening" at night.` &&
         ["Delete my piano lesson", [{ action: "createEvent", title: "Piano lesson" }], (r) => JSON.stringify(r.actions) === JSON.stringify([{ type: "deleteEvent", eventId: null, title: "Piano lesson" }])],
         ["remove the haircut", [{ action: "deleteEvent", title: "Cancel haircut" }], (r) => JSON.stringify(r.actions) === JSON.stringify([{ type: "deleteEvent", eventId: null, title: "Haircut" }])],
         ["remove lara", [{ action: "deleteEvent", title: "Lara" }], (r) => JSON.stringify(r.actions) === JSON.stringify([{ type: "deleteEvent", eventId: null, title: "Lara" }])],
+        // #602: "take off", voice-typed "takeoff by", never adds a second to-do.
+        ["Takeoff by piano lesson", [{ action: "createEvent", title: "Piano lesson" }], (r) => JSON.stringify(r.actions) === JSON.stringify([{ type: "deleteEvent", eventId: null, title: "Piano lesson" }])],
+        ["take off takeout menu", [{ action: "deleteEvent", title: "Takeoff takeout menu" }], (r) => JSON.stringify(r.actions) === JSON.stringify([{ type: "deleteEvent", eventId: null, title: "Takeout menu" }])],
         ["remind me to remove the stain", [{ action: "createEvent", title: "Remove the stain" }], (r) => r.actions[0]?.type === "createEvent" && r.actions[0].title === "Remove the stain"],
         ["delete lara and add gym", [{ action: "createEvent", title: "Gym" }], (r) => r.actions[0]?.type === "createEvent"],
         ["meet Robin 12:30 tmrw at Library", [{ action: "createEvent", title: "Meet Robin", date: plus(1), time: "12:30" }], (r) => r.actions[0]?.type === "createEvent" && r.actions[0].title === "Meet Robin at Library"],
