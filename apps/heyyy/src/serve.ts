@@ -13,9 +13,8 @@ const NAME = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const RESERVED = new Set(["www"]);
 
 // Mr. Levine's own domains (root ADR 0013, #355): www.mrlevine.com serves his classes' site (root ADR 0015, #683).
-// library.mrlevine.com stays until it's detached (#685). Only these exact hosts; a domain is never taken from a request.
+// Only these exact hosts; a domain is never taken from a request.
 const OWN_DOMAINS = new Map([
-  ["library.mrlevine.com", "library"],
   ["www.mrlevine.com", "mrlevine"],
   ["www.mrslevine.com", "mrslevine"],
 ]);

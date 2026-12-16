@@ -9,9 +9,11 @@
   "routes": [
     { "pattern": "heyyy.website", "custom_domain": true },
     { "pattern": "*.heyyy.website/*", "zone_name": "heyyy.website" },
-    // Mr. Levine's own domains (root ADR 0013, #355). www.mrlevine.com is back on the old Pages site until its port is
-    // ready (2026-12-10); add { "pattern": "www.mrlevine.com", "custom_domain": true } here again at that switch.
-    { "pattern": "library.mrlevine.com", "custom_domain": true },
+    // Mr. Levine's own domains (root ADR 0013, #355), live 2026-12-16 (#447); mrlevine.com redirects to www in serve.ts.
+    // Rollback: detach both here, add proxied CNAMEs www and @ -> www-mrlevine-com.pages.dev, and re-add both names to
+    // the Pages project www-mrlevine-com. Wrangler keeps exactly the custom domains listed here, so never drop these.
+    { "pattern": "www.mrlevine.com", "custom_domain": true },
+    { "pattern": "mrlevine.com", "custom_domain": true },
     // Mrs. Levine's site (#106), live 2026-12-14. Its bare mrslevine.com redirects to www through a Cloudflare redirect rule.
     // Rollback: detach www.mrslevine.com here, add the CNAME www -> www-mrslevine-com.pages.dev (proxied), and re-add
     // www.mrslevine.com to the Pages project www-mrslevine-com.

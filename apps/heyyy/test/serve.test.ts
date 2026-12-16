@@ -32,11 +32,11 @@ test("only one-level names under heyyy.website are sites", () => {
   assert.equal(siteName("potato.heyyy.website.evil.com"), null);
   assert.equal(siteName("Potato_.heyyy.website"), null);
   // Mr. Levine's own domains (#355): exactly these two hosts, nothing that merely ends in them.
-  assert.equal(siteName("library.mrlevine.com"), "library");
+  assert.equal(siteName("library.mrlevine.com"), null);
   assert.equal(siteName("www.mrlevine.com"), "mrlevine");
   assert.equal(siteName("mrlevine.com"), null);
   assert.equal(siteName("evil.mrlevine.com"), null);
-  assert.equal(siteName("library.mrlevine.com.evil.com"), null);
+  assert.equal(siteName("www.mrlevine.com.evil.com"), null);
   assert.equal(siteName("www.mrslevine.com"), "mrslevine");
   assert.equal(siteName("mrslevine.com"), null);
   assert.equal(siteName("evil.mrslevine.com"), null);
