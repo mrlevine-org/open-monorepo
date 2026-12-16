@@ -15,6 +15,16 @@ export function keywordOf(body: string): Keyword | undefined {
   return (Object.keys(KEYWORDS) as Keyword[]).find((keyword) => KEYWORDS[keyword].includes(text));
 }
 
+// PAUSE stops the daily list until RESUME (Mr. Levine, 2026-12-12, #527), without the AI. "Pause" may go on to say what
+// or how long ("pause updates until further notice"), but not name something else ("pause the gym membership" is a to-do).
+const PAUSE = /^\W*(please\s+|pls\s+|can you\s+|could you\s+)?pause(\s+(my|all|it|everything|updates?|lists?|texts?|messages?|daily|mytextmate|for|until|till|til)\b[\s\S]*)?[.!]*$/i;
+const RESUME = /^\W*(please\s+|pls\s+)?(resume|unpause)(\s+(my|updates?|lists?|texts?|messages?|daily)\b[\s\S]*)?[.!]*$/i;
+
+export function pauseWordOf(body: string): "pause" | "resume" | undefined {
+  const text = body.trim();
+  return PAUSE.test(text) ? "pause" : RESUME.test(text) ? "resume" : undefined;
+}
+
 // A one-word text one letter away from STOP ("SYOP", "STPO", "STP"): a typed letter wrong, missing, extra, or two side
 // by side swapped. It gets "Did you mean STOP?" and changes nothing (Mr. Levine, 2026-11-12, after one got silence).
 // Real words that close ("shop", "step", "top") are left to the AI as ordinary texts.

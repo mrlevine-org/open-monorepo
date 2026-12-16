@@ -581,3 +581,13 @@ export function reminderNote(remindAt: Date, dateTime: Date, timeZone: string): 
   if (localDate(remindAt, timeZone) !== localDate(dateTime, timeZone)) return `I'll text you ${formatForUser(remindAt, timeZone)}.`;
   return `I'll text you at ${at}.`;
 }
+
+// PAUSE and RESUME's replies (Mr. Levine, 2026-12-12 and 2026-12-16, #527).
+export const PAUSED_TEXT = "Paused. Text RESUME to get your list again.";
+export function resumedText(next: Date | null, timeZone: string, now: Date): string {
+  if (!next) return "Resumed.";
+  const day = localDate(next, timeZone);
+  const when =
+    day === localDate(now, timeZone) ? "today" : day === localDate(new Date(now.getTime() + 86_400_000), timeZone) ? "tomorrow" : `on ${formatDayForUser(next, timeZone, false)}`;
+  return `Resumed. Your list comes again ${when} at ${timeOf({ dateTime: next.toISOString() }, timeZone)}.`;
+}

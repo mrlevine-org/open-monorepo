@@ -36,6 +36,8 @@ import {
   classLabel,
   whichTodoText,
   NO_TODOS_TEXT,
+  PAUSED_TEXT,
+  resumedText,
 } from "./format";
 import { keepTitles, mergeCopies } from "./copies";
 import { matchHidden } from "./hiding";
@@ -64,7 +66,7 @@ import {
   tokenHash,
 } from "./connect";
 import type { IncomingMessage } from "./input";
-import { isStopTypo, keywordOf, STOP_TYPO_TEXT } from "./keywords";
+import { isStopTypo, keywordOf, pauseWordOf, STOP_TYPO_TEXT } from "./keywords";
 import { pointAtNumbers, readNumbers } from "./numbers";
 import type { Interpretation, Interpreter, KnownEvent } from "./interpreter";
 import type { Output } from "./output";
@@ -207,6 +209,24 @@ export async function handleIncoming(
         ? await welcome()
         : keywordText(keyword, user.sendTime, canvasWorks);
     await saveAndReply({ db, output, message, userId: user.id, textId }, { actions: keyword }, reply);
+    return;
+  }
+
+  // PAUSE stops the daily list until RESUME, without the AI; reminders they asked for still come (Mr. Levine, 2026-12-12
+  // and 2026-12-16, #527, after 2 people asked to pause and kept getting lists). RESUME starts at the next list time, so
+  // a list missed while paused isn't sent right away.
+  const pauseWord = pauseWordOf(said);
+  if (pauseWord) {
+    let reply = PAUSED_TEXT;
+    if (pauseWord === "pause") await store.setPaused(db, user.id, now);
+    else {
+      const next = nextSendAt(user, now);
+      await store.setPaused(db, user.id, null);
+      await store.setNextSendAt(db, user.id, next);
+      reply = resumedText(next, user.timeZone, now);
+    }
+    if (isNew) await sendWelcome();
+    await saveAndReply({ db, output, message, userId: user.id, textId }, { actions: pauseWord }, reply);
     return;
   }
 

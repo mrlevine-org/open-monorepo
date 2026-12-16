@@ -537,7 +537,7 @@ export async function lastOutBodySince(db: D1Database, userId: string, since: Da
 export async function listUnscheduledUsers(db: D1Database): Promise<User[]> {
   const { results } = await db
     .prepare(
-      `SELECT ${USER_COLUMNS} FROM users WHERE optedOut = 0 AND nextSendAt IS NULL
+      `SELECT ${USER_COLUMNS} FROM users WHERE optedOut = 0 AND pausedAt IS NULL AND nextSendAt IS NULL
         AND (importedAt IS NULL OR EXISTS (SELECT 1 FROM messages AS m WHERE m.userId = users.id)) LIMIT 100`,
     )
     .all<UserRow>();
@@ -550,7 +550,7 @@ export async function claimDueDigests(db: D1Database, now: Date, staleBefore: Da
   const { results } = await db
     .prepare(
       `UPDATE users SET queuedFor = nextSendAt
-      WHERE optedOut = 0 AND nextSendAt <= ? AND (queuedFor IS NULL OR queuedFor <> nextSendAt OR nextSendAt <= ?)
+      WHERE optedOut = 0 AND pausedAt IS NULL AND nextSendAt <= ? AND (queuedFor IS NULL OR queuedFor <> nextSendAt OR nextSendAt <= ?)
       RETURNING id AS userId, nextSendAt AS dueAt`,
     )
     .bind(now.toISOString(), staleBefore.toISOString())
@@ -566,6 +566,11 @@ export async function findUser(db: D1Database, userId: string): Promise<User | n
 // Lets go of a claimed digest that wasn't sent, so a retry can claim it.
 export async function releaseSend(db: D1Database, userId: string, date: string) {
   await db.prepare("DELETE FROM sendLog WHERE userId = ? AND date = ?").bind(userId, date).run();
+}
+
+// Paused gets no daily list until RESUME (#527); `at` is when, or null to resume.
+export async function setPaused(db: D1Database, userId: string, at: Date | null) {
+  await db.prepare("UPDATE users SET pausedAt = ? WHERE id = ?").bind(at?.toISOString() ?? null, userId).run();
 }
 
 export async function setOptedOut(db: D1Database, userId: string, optedOut: boolean) {

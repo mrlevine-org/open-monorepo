@@ -1881,6 +1881,28 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    // #527: PAUSE stops the daily list until RESUME, which starts at the next list time, never a missed one right away.
+    name: "PAUSE stops the daily list; RESUME starts it at the next list time",
+    async run() {
+      const fake = fakeD1();
+      await textActions(fake, "dentist fri", [{ type: "createEvent", title: "Dentist" }]);
+      const user = () => fake.sqlite.prepare("SELECT pausedAt, nextSendAt FROM users").get() as { pausedAt: string | null; nextSendAt: string | null };
+      fake.sqlite.exec("UPDATE users SET nextSendAt = '2000-01-01T00:00:00.000Z'"); // a list that's due
+      const paused = await textActions(fake, "Pause updates until further notice", [{ type: "createEvent", title: "Pause updates" }]);
+      const dueWhilePaused = (await store.claimDueDigests(fake.db, new Date(), new Date(0))).length;
+      fake.sqlite.exec("UPDATE users SET nextSendAt = NULL");
+      const unscheduledWhilePaused = (await store.listUnscheduledUsers(fake.db)).length;
+      const resumed = await textActions(fake, "resume", [{ type: "createEvent", title: "Resume" }]);
+      const after = user();
+      const dueNow = (await store.claimDueDigests(fake.db, new Date(), new Date(0))).length;
+      const dueIn2Days = (await store.claimDueDigests(fake.db, new Date(Date.now() + 2 * 86_400_000), new Date(0))).length;
+      const ok = paused === "Paused. Text RESUME to get your list again." && dueWhilePaused === 0 && unscheduledWhilePaused === 0 &&
+        /^Resumed\. Your list comes again (today|tomorrow) at \d{1,2}:\d\d [AP]M\.$/.test(resumed) && after.pausedAt === null &&
+        after.nextSendAt! > new Date().toISOString() && dueNow === 0 && dueIn2Days === 1;
+      return ok ? undefined : JSON.stringify({ paused, dueWhilePaused, unscheduledWhilePaused, resumed, after, dueNow, dueIn2Days });
+    },
+  },
+  {
     // #528: a phone's app texting its invite link gets no reply and no AI, whoever sent it; a link with words, or an
     // ordinary link, is read as usual.
     name: "a text that is only an invite link gets no reply",
