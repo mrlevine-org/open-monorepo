@@ -28,6 +28,15 @@ export function redirectFor(url: URL): string | null {
   return host ? `https://${host}${url.pathname}${url.search}` : null;
 }
 
+// The old site served its videos at /videos/<name>.<ext>; they now live in the media bucket (root ADR 0014, #644).
+// Only mrlevine, and only a video's own file, captions and poster, so old Canvas links and bookmarks keep working.
+const OLD_VIDEO = /^\/videos\/([a-z0-9][a-z0-9-]*)\.(mp4|vtt|jpg)$/i;
+
+export function videoRedirect(site: string, url: URL): string | null {
+  const match = site === "mrlevine" ? OLD_VIDEO.exec(url.pathname) : null;
+  return match ? `https://media.mrlevine.com/videos/${match[1]}.${match[2].toLowerCase()}` : null;
+}
+
 // "potato.heyyy.website" -> "potato". null for heyyy.website itself, or any address that isn't one site.
 export function siteName(hostname: string): string | null {
   const own = OWN_DOMAINS.get(hostname);
@@ -51,6 +60,8 @@ export async function serveSite(files: SiteFiles, name: string, request: Request
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   }
+  const video = videoRedirect(name, new URL(request.url));
+  if (video) return Response.redirect(video, 301);
   const preview = previewHost ? parseLive(await files.getText(previewKey(name))) : null;
   const response = await serveVersion(files, name, preview ?? parseLive(await files.getText(liveKey(name))), request);
   if (!preview) return response;

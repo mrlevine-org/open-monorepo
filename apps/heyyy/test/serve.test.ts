@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import worker, { builder } from "../src/index.ts";
-import { redirectFor, siteName } from "../src/serve.ts";
+import { redirectFor, siteName, videoRedirect } from "../src/serve.ts";
 import { memoryStore, testEnv } from "./fakes.ts";
 
 const realFiles = builder.files;
@@ -130,4 +130,22 @@ test("the bare mrslevine.com goes to www with its path and query kept, and no ot
   for (const host of ["www.mrslevine.com", "heyyy.website", "potato.heyyy.website", "evil.mrslevine.com", "mrslevine.com.evil.com"]) {
     assert.equal(redirectFor(new URL(`https://${host}/`)), null, host);
   }
+});
+
+test("old /videos/ links on mrlevine go to the media bucket, and nothing else does (#644)", async () => {
+  const to = (path: string, site = "mrlevine") => videoRedirect(site, new URL(`https://www.mrlevine.com${path}`));
+  for (const ext of ["mp4", "vtt", "jpg"]) assert.equal(to(`/videos/introduction-to-sprites.${ext}`), `https://media.mrlevine.com/videos/introduction-to-sprites.${ext}`);
+  assert.equal(to("/videos/Binary.MP4"), "https://media.mrlevine.com/videos/Binary.mp4");
+  for (const path of ["/videos/", "/videos/x.exe", "/videos/../secret.mp4", "/videos/a/b.mp4", "/images/x.mp4", "/videos"]) assert.equal(to(path), null, path);
+  assert.equal(to("/videos/binary.mp4", "potato"), null);
+  // Through the worker: mrlevine's address redirects (a missing file would otherwise be a 404); potato's doesn't.
+  const { store } = memoryStore();
+  await store.put("mrlevine/live.json", JSON.stringify({ version: "v1", commit: "abc", publishedAt: "", files: 1 }), 0, "application/json");
+  await store.put("mrlevine/v1/index.html", "<h1>Mr. Levine</h1>", 19, "text/html; charset=utf-8");
+  builder.files = () => store;
+  const get = (host: string, path: string) => worker.fetch(new Request(`https://${host}${path}`, { redirect: "manual" }), testEnv());
+  const moved = await get("mrlevine.heyyy.website", "/videos/binary.mp4");
+  assert.equal(moved.status, 301);
+  assert.equal(moved.headers.get("location"), "https://media.mrlevine.com/videos/binary.mp4");
+  assert.equal((await get("potato.heyyy.website", "/videos/binary.mp4")).status, 404);
 });
