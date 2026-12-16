@@ -257,8 +257,14 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
   // #598: a done that names a saved item without its label is that item's done.
   {
     name: "a done naming one saved item exactly, with no label, marks that item",
-    run: () => interpret("completed to do", { actions: [{ action: "updateEvent", title: "Buy stamps", done: true }] }, [quiz, stamps]),
+    run: () => interpret("completed that one", { actions: [{ action: "updateEvent", title: "Buy stamps", done: true }] }, [quiz, stamps]),
     expect: { actions: [{ type: "updateEvent", eventId: "stamps", done: true }] },
+  },
+  // #601: a done with only a to-do word never asks the model, which called "to do list done" chit-chat.
+  {
+    name: "\"to do list done\" is a done for the to-do word, whatever the model says",
+    run: () => interpret("to do list done", { chitChat: true }, [quiz, stamps]),
+    expect: { actions: [{ type: "updateEvent", eventId: null, title: "To do", done: true }] },
   },
   // #524: a question about saved items by name answers with each one it could be.
   {

@@ -117,6 +117,9 @@ export function workersAiInterpreter(ai: Ai): Interpreter {
     async interpret(typed, context) {
       // A time written without a colon ("1230") is read as one, in code (reflect 2026-11-15).
       const text = asListTime(colonTimes(typed), context.previous?.reply);
+      // "To do list done" names no item, and the model called it chit-chat 3 of 3 times (2026-12-16, #601), so a done
+      // with only a to-do word skips the model: the app marks their one to-do done, or asks which.
+      if (TODO_DONE.test(text.trim())) return { actions: [{ type: "updateEvent", eventId: null, title: "To do", done: true }] };
       // One call gets 90 seconds: a call that hangs would hold the text up for good (2026-11-14).
       const run = () => Promise.race([call(), new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Workers AI took over ${AI_TIMEOUT_MS / 1000} seconds`)), AI_TIMEOUT_MS))]);
       const call = async () =>
@@ -175,6 +178,11 @@ export function workersAiInterpreter(ai: Ai): Interpreter {
     },
   };
 }
+
+// A done with only a to-do word, either way round: "to do list done", "completed to do", "done with my tasks" (#601).
+const TODO_WORD = String.raw`(my |the )?(to[\s-]?dos?|tasks?)( list)?`;
+const DONE_WORD = String.raw`(done|finished|completed?|checked off)`;
+const TODO_DONE = new RegExp(String.raw`^(${DONE_WORD}\s+(with\s+)?${TODO_WORD}|${TODO_WORD}\s+((is|are)\s+)?${DONE_WORD})[.!]*$`, "i");
 
 // Words that say a text is about a day or time.
 const DATED = /\d|\b(today|tonight|tomorrow|tmrw|tmr|mon|tues?|wed|thu|thurs|fri|sat|sun)/i;

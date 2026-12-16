@@ -91,6 +91,11 @@ export const cases: Case[] = [
     text: "completed to do",
     expect: [{ type: "updateEvent", eventId: (id: unknown) => id === "hotel" || id === null, title: (title: unknown) => title === undefined || /^(my |the )?(to[\s-]?dos?|tasks?)( list)?$/i.test(String(title)), done: true }],
   },
+  // "To do list done" is the same, with "list" in the to-do word (#601)
+  {
+    text: "to do list done",
+    expect: [{ type: "updateEvent", eventId: (id: unknown) => id === "hotel" || id === null, title: (title: unknown) => title === undefined || /^(my |the )?(to[\s-]?dos?|tasks?)( list)?$/i.test(String(title)), done: true }],
+  },
   // A question about one item by name answers with it, even past the 7-day list (#524)
   { text: "when is my dentist appointment?", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["dentist"]' }] },
   { text: "what time is coffee with jon", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["coffee"]' }] },
