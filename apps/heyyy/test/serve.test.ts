@@ -33,7 +33,7 @@ test("only one-level names under heyyy.website are sites", () => {
   assert.equal(siteName("Potato_.heyyy.website"), null);
   // Mr. Levine's own domains (#355): exactly these two hosts, nothing that merely ends in them.
   assert.equal(siteName("library.mrlevine.com"), "library");
-  assert.equal(siteName("www.mrlevine.com"), "courses");
+  assert.equal(siteName("www.mrlevine.com"), "mrlevine");
   assert.equal(siteName("mrlevine.com"), null);
   assert.equal(siteName("evil.mrlevine.com"), null);
   assert.equal(siteName("library.mrlevine.com.evil.com"), null);
@@ -122,6 +122,11 @@ test("a site's heyyy address shows its waiting change; its own domain keeps show
   const plain = await at("potato.heyyy.website");
   assert.equal(await plain.text(), "<h1>Live</h1>");
   assert.equal(plain.headers.get("x-robots-tag"), null);
+});
+
+test("the bare mrlevine.com goes to www with its path and query kept (#683)", () => {
+  assert.equal(redirectFor(new URL("https://mrlevine.com/courses/computer-science-principles/?a=1")), "https://www.mrlevine.com/courses/computer-science-principles/?a=1");
+  for (const host of ["www.mrlevine.com", "evil.mrlevine.com", "mrlevine.com.evil.com"]) assert.equal(redirectFor(new URL(`https://${host}/`)), null, host);
 });
 
 test("the bare mrslevine.com goes to www with its path and query kept, and no other host redirects", () => {

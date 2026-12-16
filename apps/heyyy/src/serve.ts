@@ -12,16 +12,19 @@ const APEX = "heyyy.website";
 const NAME = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const RESERVED = new Set(["www"]);
 
-// Mr. Levine's own domains (root ADR 0013, #355): library.mrlevine.com serves the library site, www.mrlevine.com the
-// courses site. Only these exact hosts; a domain is never taken from a request. DNS and routes are set at cutover.
+// Mr. Levine's own domains (root ADR 0013, #355): www.mrlevine.com serves his classes' site (root ADR 0015, #683).
+// library.mrlevine.com stays until it's detached (#685). Only these exact hosts; a domain is never taken from a request.
 const OWN_DOMAINS = new Map([
   ["library.mrlevine.com", "library"],
-  ["www.mrlevine.com", "courses"],
+  ["www.mrlevine.com", "mrlevine"],
   ["www.mrslevine.com", "mrslevine"],
 ]);
 
 // A bare domain that goes to its www address, with the path and query kept.
-const REDIRECTS = new Map([["mrslevine.com", "www.mrslevine.com"]]);
+const REDIRECTS = new Map([
+  ["mrslevine.com", "www.mrslevine.com"],
+  ["mrlevine.com", "www.mrlevine.com"],
+]);
 
 export function redirectFor(url: URL): string | null {
   const host = REDIRECTS.get(url.hostname);
