@@ -1,6 +1,5 @@
 {{- /* Unit progress or mentions, then the license. */ -}}
 {{ partial "lesson-extras.html" . }}
-{{- if .Section }}
 <small class="md-content license">
   <hr>
   <a href="{{ .Permalink }}">{{ .Title }}</a> &copy; {{ now.Year }} by <a href="{{ site.Home.Permalink }}">{{ site.Title }}</a>
@@ -11,4 +10,3 @@
   {{- end }}
   <a href="https://code.org/about/code-org-free-curriculum-commitment/">Code.org's free curriculum resources</a>.
 </small>
-{{- end }}

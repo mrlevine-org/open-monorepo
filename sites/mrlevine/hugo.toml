@@ -26,24 +26,16 @@ theme = "theme"
 
 [[menus.main]]
   name = "Calendar"
-  weight = 1
   pageRef = "/calendar"
 [[menus.main]]
   name = "Courses"
-  weight = 2
   pageRef = "/courses"
 [[menus.main]]
   name = "Glossary"
-  weight = 3
   pageRef = "/glossary"
 [[menus.main]]
   name = "Search"
-  weight = 4
   pageRef = "/search"
-[[menus.main]]
-  name = "Contact"
-  weight = 5
-  pageRef = "/contact"
 
 [params]
   ShowBreadCrumbs = true
@@ -51,16 +43,13 @@ theme = "theme"
   dateFormat = "Mon, Jan 2"
   # The glossary's mentions and the lessons are pages of the site's own sections.
   mainSections = ["courses"]
+  # A subtle line under every page's footer; the GitHub profile has his contact info (#674).
+  github = "https://github.com/mrlevine-com"
 
   # The original author. A fork with another title credits him in every lesson's footer (#666).
   [params.original]
     name = "Mr. Levine"
     url = "https://www.mrlevine.com/"
-
-  # Mr. Levine's own public contact emails (root CLAUDE.md allows these).
-  [params.contact]
-    school = "teacher@example.org"
-    teachers = "mrlevine@mrlevine.com"
 
   [params.profileMode]
     enabled = true

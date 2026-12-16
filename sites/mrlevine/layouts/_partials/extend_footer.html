@@ -1,0 +1,6 @@
+{{- /* A subtle line under PaperMod's footer, styled like it: where the source and contact info are (#674). */ -}}
+{{- with site.Params.github }}
+<div class="footer footer-github">
+  CS Teacher? Remix this site from <a href="{{ . }}" rel="me">GitHub{{ partial "svg.html" (dict "name" "github") }}</a>
+</div>
+{{- end }}

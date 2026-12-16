@@ -21,3 +21,24 @@ code {
   font-size: 14px;
   padding: 0;
 }
+
+/* The GitHub line under the footer (#674): close under it, and the page still fits the screen without scrolling. */
+:root {
+  --footer-github-height: 30px;
+}
+.footer-github {
+  margin-top: -12px;
+  padding-top: 0;
+}
+.footer-github svg {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+  margin-left: 4px;
+}
+.main {
+  min-height: calc(100vh - var(--header-height) - var(--footer-height) - var(--footer-github-height));
+}
+.main .profile {
+  min-height: calc(100vh - var(--header-height) - var(--footer-height) - var(--footer-github-height) - (var(--gap) * 2));
+}
