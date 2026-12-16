@@ -7,7 +7,7 @@ Adds to [0020](0020-share-the-site-as-a-public-mirror.md): it fixes what the pub
 ## Decision
 
 - **Copyleft is the default, in the template.** Every page's footer says `© <title> · CC BY-NC-SA 4.0 · Source on GitHub`, set in `hugo.toml`. A remix gets it by copying.
-- **The credit is "mrlevine.com", with a link.** Mr. Levine names how he's credited (CC 4.0 lets the licensor choose, even a pseudonym). A site whose title isn't the original's adds a line under its footer, "Remix of mrlevine.com", and its lessons say "adapted from mrlevine.com's lessons, which adapt Code.org's free curriculum resources". The original, `[params.original]`, is in `hugo.toml`.
+- **The credit is "mrlevine.com", with a link.** Mr. Levine names how he's credited (CC 4.0 lets the licensor choose, even a pseudonym). A site whose title isn't the original's adds a line under its footer, "Remix of mrlevine.com", and its lessons say "adapted from mrlevine.com's lessons, which adapt Code.org's free curriculum resources". The credit is written in the site's templates, like PaperMod's own credit, so a remix keeps it without touching it (changed 2026-12-16 in #693; it was `[params.original]` in `hugo.toml`, the file remixers edit).
 - **The remixer owns the copyright in what they add,** and their name is in the footer's ©. The original's credit stays beside it.
 - **"Source on GitHub" points to the site's own repo.** A remix changes it to theirs, as AGPL asks of a modified site. The mirror's README says so.
 - **The mirror's README states the rules** (credit as mrlevine.com, say what changed, keep CC BY-NC-SA and AGPL) in a short "Remixing it" section.
