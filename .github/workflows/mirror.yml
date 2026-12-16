@@ -1,0 +1,52 @@
+# Copies www.mrlevine.com's source to the public repo mrlevine-org/mrlevine.com after each change (root ADR 0020, #662),
+# so other teachers can fork it. No monorepo history goes over: each change is one new commit there.
+# The copy builds on its own: the site at its root, the theme in themes/theme, the repo's LICENSE and .github/mirror/README.md.
+# Secret: MIRROR_DEPLOY_KEY, the private half of the write deploy key "monorepo mirror" on mrlevine-org/mrlevine.com.
+name: mirror
+on:
+  push:
+    branches: [main]
+    paths:
+      - sites/mrlevine/**
+      - packages/theme/**
+      - .github/mirror/**
+      - .github/workflows/mirror.yml
+      - LICENSE
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Copy to mrlevine-org/mrlevine.com
+        env:
+          KEY: ${{ secrets.MIRROR_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          copy="$RUNNER_TEMP/copy"
+          git clone --quiet git@github.com:mrlevine-org/mrlevine.com.git "$copy"
+          find "$copy" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a sites/mrlevine/. "$copy/"
+          mkdir -p "$copy/themes"
+          cp -a packages/theme "$copy/themes/theme"
+          cp LICENSE "$copy/LICENSE"
+          cp .github/mirror/README.md "$copy/README.md"
+          # In the monorepo the theme is in ../../packages; in the copy it's in Hugo's default themes/.
+          sed -i '/^themesDir = /d' "$copy/hugo.toml"
+          subject=$(git log -1 --format=%s)
+          sha=$(git rev-parse --short HEAD)
+          cd "$copy"
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
+          git -c user.name="mrlevine mirror" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "$subject" -m "Copied from the monorepo at $sha."
+          git push --quiet origin HEAD:main
