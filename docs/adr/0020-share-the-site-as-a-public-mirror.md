@@ -2,6 +2,8 @@
 
 Date: 2026-12-15. Decided by Mr. Levine, in a grill (#659).
 
+What a remix keeps is in [0021](0021-what-a-remix-keeps.md).
+
 Replaces 0015's line that there is no library site for other teachers ([0015](0015-port-mrlevine-as-one-site.md)). The rest of 0015 still stands: library.mrlevine.com stays gone.
 
 ## Decision
