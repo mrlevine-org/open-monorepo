@@ -84,8 +84,8 @@ const FOLLOW_UP_MS = 10 * 60_000;
 const AI_PULLED_DAYS = 30;
 // A done for something no longer saved is a win only if MyTextMate named it to them this recently (#598).
 const DONE_NAMED_DAYS = 14;
-// What "completed to do" calls an item when it names none (#598).
-const TODO_WORDS = /^(my |the )?(to[\s-]?dos?|tasks?)$/i;
+// What "completed to do" or "to do list done" calls an item when it names none (#598, #601).
+const TODO_WORDS = /^(my |the )?(to[\s-]?dos?|tasks?)( list)?$/i;
 // Most replies one user gets in an hour, so an auto-responder can't keep a loop going.
 const REPLY_CAP = 20;
 const REPLY_CAP_MS = 60 * 60_000;

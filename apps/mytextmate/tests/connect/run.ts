@@ -1893,6 +1893,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       await todo("Buy stamps");
       await todo("Call bank");
       const several = await done("to-do");
+      const listWord = await done("to do list"); // #601
       // A past item: the reply that added it named it, then it passed and was deleted.
       await textActions(fake, "bio lab fri", [{ type: "createEvent", title: "Bio lab", localDateTime: "2030-01-04T23:59", allDay: true }]);
       fake.sqlite.exec("DELETE FROM events WHERE title = 'Bio lab'");
@@ -1900,9 +1901,9 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const never = await done("Gym");
       const again = await done("Gym");
       const ok = one === "Nice, Ask kristi done!" && left === 0 &&
-        several === 'Which one? Your to-dos:\n- Buy stamps\n- Call bank\nReply "done" and its name.' &&
+        several === 'Which one? Your to-dos:\n- Buy stamps\n- Call bank\nReply "done" and its name.' && listWord === several &&
         past === "Nice, Bio lab done!" && never === "Nothing called Gym is on your list." && again === never;
-      return ok ? undefined : JSON.stringify({ one, left, several, past, never, again });
+      return ok ? undefined : JSON.stringify({ one, left, several, listWord, past, never, again });
     },
   },
   {

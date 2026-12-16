@@ -89,7 +89,7 @@ export const cases: Case[] = [
   // "Completed to do" with one to-do: it's done, either by its label or as a to-do word the app reads (#598)
   {
     text: "completed to do",
-    expect: [{ type: "updateEvent", eventId: (id: unknown) => id === "hotel" || id === null, title: (title: unknown) => title === undefined || /^(my |the )?(to[\s-]?dos?|tasks?)$/i.test(String(title)), done: true }],
+    expect: [{ type: "updateEvent", eventId: (id: unknown) => id === "hotel" || id === null, title: (title: unknown) => title === undefined || /^(my |the )?(to[\s-]?dos?|tasks?)( list)?$/i.test(String(title)), done: true }],
   },
   // A question about one item by name answers with it, even past the 7-day list (#524)
   { text: "when is my dentist appointment?", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["dentist"]' }] },
