@@ -36,4 +36,4 @@ You own the copyright in what you add, and your name is the one in your footer's
 
 ## About this repo
 
-This is a copy, updated automatically after each change to the site. Pull requests and issues here aren't read, and changes made here are overwritten. To reach Mr. Levine: mrlevine@mrlevine.com.
+This is a copy, updated automatically after each change to the site. Pull requests and issues here aren't read, and changes made here are overwritten. To reach Mr. Levine: [github.com/mrlevine-com](https://github.com/mrlevine-com).
