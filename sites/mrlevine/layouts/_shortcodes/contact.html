@@ -1,0 +1,7 @@
+{{- /* Who to email: the addresses are in hugo.toml's [params.contact]. */ -}}
+{{- with site.Params.contact }}
+<h2>Students, families and McCarthy staff</h2>
+<p><a href="mailto:{{ .school }}">{{ .school }}</a></p>
+<h2>Other teachers, using these lessons, or this site</h2>
+<p><a href="mailto:{{ .teachers }}">{{ .teachers }}</a></p>
+{{- end }}

@@ -119,12 +119,11 @@ test("Binary's glossary page has the video", () => {
   assert.match(readFileSync("public/glossary/binary/index.html", "utf8"), /how-computers-work-data-and-binary\.mp4/);
 });
 
-test("every page says who to email: the school address for his school, the site address for everyone else", () => {
-  for (const path of pages()) {
-    const html = readFileSync(`public/${path}`, "utf8");
-    assert.match(html, /mailto:teacher@example\.org/, `${path}: school email`);
-    assert.match(html, /mailto:mrlevine@mrlevine\.com/, `${path}: site email`);
-  }
+test("the Contact page is in the menu and says who to email: the school address for his school, the site address for everyone else", () => {
+  const html = readFileSync("public/contact/index.html", "utf8");
+  assert.match(html, /mailto:teacher@example\.org/);
+  assert.match(html, /mailto:mrlevine@mrlevine\.com/);
+  assert.match(readFileSync("public/index.html", "utf8"), /href=\S*\/contact\/ title=Contact/);
 });
 
 test("a fork with another title credits Mr. Levine's lessons; his own site doesn't credit itself", () => {

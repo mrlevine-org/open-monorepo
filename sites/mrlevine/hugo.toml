@@ -26,16 +26,24 @@ theme = "theme"
 
 [[menus.main]]
   name = "Calendar"
+  weight = 1
   pageRef = "/calendar"
 [[menus.main]]
   name = "Courses"
+  weight = 2
   pageRef = "/courses"
 [[menus.main]]
   name = "Glossary"
+  weight = 3
   pageRef = "/glossary"
 [[menus.main]]
   name = "Search"
+  weight = 4
   pageRef = "/search"
+[[menus.main]]
+  name = "Contact"
+  weight = 5
+  pageRef = "/contact"
 
 [params]
   ShowBreadCrumbs = true
