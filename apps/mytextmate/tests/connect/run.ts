@@ -1881,6 +1881,21 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    // #528: a phone's app texting its invite link gets no reply and no AI, whoever sent it; a link with words, or an
+    // ordinary link, is read as usual.
+    name: "a text that is only an invite link gets no reply",
+    async run() {
+      const fake = fakeD1();
+      const add = [{ type: "createEvent", title: "Menu" }] satisfies Action[]; // what the AI would do, if asked
+      const bare = await textActions(fake, "https://example.app/invite/abc123", add);
+      const again = await textActions(fake, "  https://example.app/join?invite=Zx9  ", add);
+      const words = await textActions(fake, "come join us https://example.app/invite/abc123", add);
+      const plain = await textActions(fake, "https://example.com/menu", add);
+      const ok = bare === "" && again === "" && words !== "" && plain !== "";
+      return ok ? undefined : JSON.stringify({ bare, again, words, plain });
+    },
+  },
+  {
     name: "\"completed to do\" marks the one to-do done or asks which; a done for a name never sent isn't a win (#598)",
     async run() {
       const fake = fakeD1();
