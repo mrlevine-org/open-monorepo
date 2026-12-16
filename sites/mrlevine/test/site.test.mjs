@@ -119,17 +119,24 @@ test("Binary's glossary page has the video", () => {
   assert.match(readFileSync("public/glossary/binary/index.html", "utf8"), /how-computers-work-data-and-binary\.mp4/);
 });
 
-test("the home page links to Mr. Levine's GitHub, which has his contact info (#674)", () => {
-  assert.match(readFileSync("public/index.html", "utf8"), /href=https:\/\/github\.com\/mrlevine-com\b/);
+const footerText = (html) => html.slice(html.indexOf("<footer")).replace(/<[^>]+>/g, " ").replace(/&#183;/g, "·").replace(/\s+/g, " ");
+
+test("every page's footer has the license and a link to the source on GitHub (#678)", () => {
+  for (const path of pages()) {
+    const html = readFileSync(`public/${path}`, "utf8");
+    assert.match(footerText(html), /CC BY-NC-SA 4\.0 · Source on GitHub/, path);
+    assert.match(html, /href=https:\/\/github\.com\/mrlevine-org\/mrlevine\.com>GitHub/, path);
+  }
 });
 
-test("a fork with another title credits Mr. Levine's lessons; his own site doesn't credit itself", () => {
+test("a remix (another title) credits mrlevine.com in its footer and lessons; his own site doesn't credit itself (#678)", () => {
   const lesson = "courses/computer-science-principles/loops-explore/index.html";
-  assert.doesNotMatch(readFileSync(`public/${lesson}`, "utf8"), /Mr\. Levine's lessons/);
+  assert.doesNotMatch(readFileSync(`public/${lesson}`, "utf8"), /mrlevine\.com's lessons|Remix of/);
   const out = mkdtempSync(join(tmpdir(), "fork-"));
   execSync(`hugo --minify -d "${out}"`, { stdio: "ignore", env: { ...process.env, HUGO_TITLE: "Mr. Pauley" } });
   const text = readFileSync(join(out, lesson), "utf8").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   assert.match(text, /by Mr\. Pauley is licensed/);
-  assert.match(text, /adapted from Mr\. Levine's lessons , which adapt Code\.org/);
-  assert.match(readFileSync(join(out, lesson), "utf8"), /<a href=https:\/\/www\.mrlevine\.com\/>Mr\. Levine's lessons<\/a>/);
+  assert.match(text, /adapted from mrlevine\.com's lessons , which adapt Code\.org/);
+  assert.match(readFileSync(join(out, lesson), "utf8"), /<a href=https:\/\/www\.mrlevine\.com\/>mrlevine\.com's lessons<\/a>/);
+  assert.match(footerText(readFileSync(join(out, lesson), "utf8")), /Remix of mrlevine\.com/);
 });

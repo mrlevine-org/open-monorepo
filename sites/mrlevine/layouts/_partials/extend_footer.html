@@ -1,6 +1,5 @@
-{{- /* A subtle line under PaperMod's footer, styled like it: where the source and contact info are (#674). */ -}}
-{{- with site.Params.github }}
-<div class="footer footer-github">
-  CS Teacher? Remix this site from <a href="{{ . }}" rel="me">GitHub{{ partial "svg.html" (dict "name" "github") }}</a>
-</div>
+{{- /* A remix (a site with another title) credits the original, on a line under PaperMod's footer (#678). */ -}}
+{{- $original := site.Params.original }}
+{{- if and $original (ne site.Title $original.name) }}
+<div class="footer footer-remix" id="remix">Remix of <a href="{{ $original.url }}">{{ $original.credit }}</a></div>
 {{- end }}

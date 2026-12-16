@@ -43,12 +43,15 @@ theme = "theme"
   dateFormat = "Mon, Jan 2"
   # The glossary's mentions and the lessons are pages of the site's own sections.
   mainSections = ["courses"]
-  # A subtle line under every page's footer; the GitHub profile has his contact info (#674).
-  github = "https://github.com/mrlevine-com"
 
-  # The original author. A fork with another title credits him in every lesson's footer (#666).
+  # A remix changes this link to its own repo, as AGPL asks.
+  [params.footer]
+    text = "[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) · Source on [GitHub](https://github.com/mrlevine-org/mrlevine.com)"
+
+  # The original. A remix (another title) credits it in the footer and every lesson (#666, #678).
   [params.original]
     name = "Mr. Levine"
+    credit = "mrlevine.com"
     url = "https://www.mrlevine.com/"
 
   [params.profileMode]
