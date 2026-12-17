@@ -105,6 +105,8 @@ Examples, if E2 were "Chem lab" and the first Friday listed were 2026-01-09:
 "i'm living in chicago now" -> {"actions": [{"action": "updateUser", "settings": {"timeZone": "America/Chicago"}}]}
 "hide my MAC2311 class and discussions" -> {"actions": [{"action": "updateUser", "settings": {"hide": ["MAC2311", "discussions"]}}]}
 "show MAC2311" -> {"actions": [{"action": "updateUser", "settings": {"show": ["MAC2311"]}}]}
+"show club fair" -> {"actions": [{"action": "updateUser", "settings": {"show": ["club fair"]}}]}
+"only show unfinished stuff" -> {"actions": [{"action": "readEvents"}]}
 "what have i hidden" -> {"actions": [{"action": "readEvents", "hidden": true}]}
 "whats in january" -> {"actions": [{"action": "readEvents", "from": "2027-01-01", "to": "2027-01-31"}]}
 "anything in february?" -> {"actions": [{"action": "readEvents", "from": "2027-02-01", "to": "2027-02-28"}]}

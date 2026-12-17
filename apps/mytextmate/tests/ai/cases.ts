@@ -129,8 +129,9 @@ export const cases: Case[] = [
   { text: "finished the essay", expect: [{ type: "updateEvent", eventId: "essay", done: true }] },
   // Past events are deleted as they pass, so a late "done" still gets its win (reflect 2026-10-25)
   { text: "finished my piano lesson", expect: [{ type: "updateEvent", eventId: null, title: "Piano lesson", done: true }] },
-  // On the day the sample event already falls on that weekday, the move changes nothing, so no action is right.
-  { text: "dentist moved to wed", expect: nextWeekday("Wednesday") === date(2) ? [] : [{ type: "updateEvent", eventId: "dentist", localDateTime: `${nextWeekday("Wednesday")}T15:00` }] },
+  // On the day the sample event already falls on that weekday, the move changes nothing, so no action is right. On a Wednesday
+  // after 3 PM, "wed" is next week's (reflect 2026-12-16: the case expected today and missed every round).
+  { text: "dentist moved to wed", expect: nextWeekly(["Wednesday"], "15:00") === `${date(2)}T15:00` ? [] : [{ type: "updateEvent", eventId: "dentist", localDateTime: nextWeekly(["Wednesday"], "15:00") }] },
   { text: "move dentist to fri at 4:30pm", expect: [{ type: "updateEvent", eventId: "dentist", localDateTime: `${nextWeekday("Friday")}T16:30` }] },
   { text: "rename soccer practice to soccer game", expect: [{ type: "updateEvent", eventId: "soccer", title: "Soccer game" }] },
   // A new time for an event named by its date and a few of its words keeps its title: it was once cut to those words
