@@ -6,6 +6,7 @@ import { plainLine } from "./plainText";
 import { isBlockedCode } from "./blocked";
 import { toLocal } from "./time";
 import { ACTIVE, TEXTS_OFF } from "./active";
+import { isInviteLink } from "./reactions";
 
 // All database reads and writes live here, so the rest of the code never writes SQL.
 // Every event query is scoped by userId, so one user can never touch another's events.
@@ -501,6 +502,15 @@ export async function findLastMessage(db: D1Database, userId: string, since: Dat
     )
     .bind(userId, since.toISOString())
     .first<{ body: string; reply: string }>();
+}
+
+// Whether they texted an invite link since `since`, saved as an auto-reply (#738).
+export async function sentInviteLinkSince(db: D1Database, userId: string, since: Date): Promise<boolean> {
+  const { results } = await db
+    .prepare("SELECT body FROM messages WHERE userId = ? AND direction = 'in' AND actions = 'autoReply' AND createdAt >= ?")
+    .bind(userId, since.toISOString())
+    .all<{ body: string }>();
+  return results.some((row) => isInviteLink(row.body ?? ""));
 }
 
 // The body of the last text we sent them since `since`, of any kind (a reply, the "Canvas is connected!" notice), or

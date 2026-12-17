@@ -88,6 +88,8 @@ const AI_PULLED_DAYS = 30;
 const DONE_NAMED_DAYS = 14;
 // What "completed to do" or "to do list done" calls an item when it names none (#598, #601).
 const TODO_WORDS = /^(my |the )?(to[\s-]?dos?|tasks?)( list)?$/i;
+// A text this soon after an app's invite link is the same app's follow-up, so it gets no reply either (#738).
+const INVITE_FOLLOW_UP_MS = 60_000;
 // Most replies one user gets in an hour, so an auto-responder can't keep a loop going.
 const REPLY_CAP = 20;
 const REPLY_CAP_MS = 60 * 60_000;
@@ -231,7 +233,8 @@ export async function handleIncoming(
   }
 
   // A phone's automatic reply ("I'm driving with Focus turned on") is saved with no AI and no reply.
-  if (isAutoReply(message.body)) {
+  // So is the app's follow-up within a minute of its invite link ("ok this is cute", 5 phones, #738).
+  if (isAutoReply(message.body) || (await store.sentInviteLinkSince(db, user.id, new Date(now.getTime() - INVITE_FOLLOW_UP_MS)))) {
     await saveAndReply({ db, output, message, userId: user.id, textId }, { actions: "autoReply" });
     return;
   }

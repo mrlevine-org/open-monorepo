@@ -1911,10 +1911,15 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const add = [{ type: "createEvent", title: "Menu" }] satisfies Action[]; // what the AI would do, if asked
       const bare = await textActions(fake, "https://example.app/invite/abc123", add);
       const again = await textActions(fake, "  https://example.app/join?invite=Zx9  ", add);
-      const words = await textActions(fake, "come join us https://example.app/invite/abc123", add);
-      const plain = await textActions(fake, "https://example.com/menu", add);
-      const ok = bare === "" && again === "" && words !== "" && plain !== "";
-      return ok ? undefined : JSON.stringify({ bare, again, words, plain });
+      const words = await textActions(fakeD1(), "come join us https://example.app/invite/abc123", add);
+      const plain = await textActions(fakeD1(), "https://example.com/menu", add);
+      // #738: the same app's follow-up, within a minute, gets no reply either; the same text on its own does.
+      const fresh = fakeD1();
+      await textActions(fresh, "https://example.app/invite/zzz", add);
+      const followUp = await textActions(fresh, "ok this is cute", add);
+      const alone = await textActions(fakeD1(), "ok this is cute", add);
+      const ok = bare === "" && again === "" && words !== "" && plain !== "" && followUp === "" && alone !== "";
+      return ok ? undefined : JSON.stringify({ bare, again, words, plain, followUp, alone });
     },
   },
   {

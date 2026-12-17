@@ -19,6 +19,10 @@ const AUTO_REPLY = [
 // A text that is only a link with "invite" in it is a phone's app inviting its contact (6 phones in 19 days, #528).
 const INVITE_LINK = /^<?https?:\/\/\S*invite\S*>?$/i;
 
+export function isInviteLink(body: string): boolean {
+  return INVITE_LINK.test(body.trim());
+}
+
 export function isAutoReply(body: string): boolean {
-  return INVITE_LINK.test(body.trim()) || AUTO_REPLY.some((pattern) => pattern.test(body));
+  return isInviteLink(body) || AUTO_REPLY.some((pattern) => pattern.test(body));
 }
