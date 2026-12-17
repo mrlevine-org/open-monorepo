@@ -111,6 +111,8 @@ export const cases: Case[] = [
   // A done on one of them marks it (#595)
   { events: "later", text: "done with my english research paper", expect: [{ type: "updateEvent", eventId: "paper", done: true }] },
   { events: "later", text: "finished the college algebra quiz", expect: [{ type: "updateEvent", eventId: "quiz", done: true }] },
+  // The second look for a near miss (#597): "bio exam" finds the final, which is titled "Final Exam".
+  { events: "later", text: "when is my bio exam", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => JSON.stringify(ids) === '["final"]' }] },
   // Changing a Canvas item past 30 days (#596): the second look, which sends only those items, finds it.
   { events: "later", text: "remind me about my bio final", expect: [{ type: "updateEvent", eventId: "final", remind: any }] },
   { events: "later", text: "delete my bio final", expect: [{ type: "deleteEvent", eventId: "final" }] },

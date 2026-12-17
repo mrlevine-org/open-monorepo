@@ -1881,6 +1881,30 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    name: "a question by name that finds only a near miss also looks at Canvas items past 30 days, and keeps what it found (#597)",
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + 30 * 60_000));
+      const user = (await store.findUser(fake.db, "student"))!;
+      await store.createEvent(fake.db, user.id, { title: "Bio quiz", dateTime: new Date(NOW.getTime() + 5 * 86_400_000), remindAt: null, repeat: null, input: "test" });
+      await store.createEvent(fake.db, user.id, { title: "Bio final exam", dateTime: new Date(NOW.getTime() + 60 * 86_400_000), remindAt: null, repeat: null, input: "test" });
+      fake.sqlite.exec("UPDATE events SET externalId = 'canvas:1', course = 'BSC 1010' WHERE title = 'Bio final exam'");
+      const id = (title: string) => (fake.sqlite.prepare("SELECT id FROM events WHERE title = ?").get(title) as { id: string }).id;
+      const asks = async (title: string, found: string[]) => {
+        let looks = 0;
+        const sent: string[] = [];
+        const output: Output = { name: "Test", send: async (_address, reply) => (sent.push(reply), { id: "test" }) };
+        const interpreter: Interpreter = { name: "scripted", interpret: async () => ({ actions: [{ type: "readEvents", title, eventIds: ++looks === 1 ? [id("Bio quiz")] : found.map(id) }] }) };
+        await handleIncoming({ input: "Test", from: "+15550000001", body: `when is my ${title}` }, { db: fake.db, interpreter, output, connects: [canvasConnect], settingsUrl, invite: (userId) => inviteTexts(fake.db, userId), joinWord: (code) => joinWord(fake.db, code) });
+        return { looks, reply: sent.join("\n") };
+      };
+      const near = await asks("bio exam", ["Bio final exam"]);
+      const exact = await asks("bio quiz", ["Bio final exam"]);
+      const ok = near.looks === 2 && /Bio quiz/.test(near.reply) && /Bio final exam/.test(near.reply) && exact.looks === 1 && !/Bio final exam/.test(exact.reply);
+      return ok ? undefined : JSON.stringify({ near, exact });
+    },
+  },
+  {
     name: "a delete, remind or move of a Canvas item past 30 days changes that item, and a plain new to-do costs no second look (#596)",
     async run() {
       const fake = fakeD1();

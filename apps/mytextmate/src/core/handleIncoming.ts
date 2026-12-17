@@ -408,7 +408,14 @@ export async function handleIncoming(
   // their Canvas items past the AI's 30 days ("when is my bio final?", "done with the research paper" two months out),
   // the soonest 300: only then, so other texts stay fast (Mr. Levine, 2026-12-13). If it fails or finds nothing, the
   // reply is what it would have been.
-  const missedRead = interpretation.actions.find((action) => action.type === "readEvents" && action.title !== undefined && action.eventIds?.length === 0);
+  // A near miss counts too (#597): "when is my bio exam" found a bio quiz next week, but the final two months out is
+  // what they meant. It is one when a word of the title (3 letters or more, as part of a word) is in none of what it found.
+  const nearMiss = (action: Action) => {
+    if (action.type !== "readEvents" || action.title === undefined || !action.eventIds?.length) return false;
+    const found = action.eventIds.map((id) => events.find((event) => event.id === id)?.title.toLowerCase() ?? "").join(" ");
+    return (action.title.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((word) => !CHANGE_SMALL_WORDS.has(word)).some((word) => !found.includes(word));
+  };
+  const missedRead = interpretation.actions.find((action) => action.type === "readEvents" && action.title !== undefined && (action.eventIds?.length === 0 || nearMiss(action)));
   const missedDone = interpretation.actions.findIndex((action) => action.type === "updateEvent" && action.eventId === null && !TODO_WORDS.test(action.title));
   // A delete that matched nothing saved, or a new item named like one past 30 days ("remind me about my bio final" or
   // "move my bio final to 4pm" added a new one, #596), is a change to that item.
@@ -442,7 +449,8 @@ export async function handleIncoming(
         const isLater = (id: string | null | undefined) => later.some((event) => event.id === id);
         if (missedRead?.type === "readEvents") {
           const found = second.actions.find((action) => action.type === "readEvents" && action.eventIds?.length);
-          missedRead.eventIds = found?.type === "readEvents" ? found.eventIds!.filter(isLater) : [];
+          // A near miss keeps what it found and adds what's later.
+          missedRead.eventIds = [...(missedRead.eventIds ?? []), ...(found?.type === "readEvents" ? found.eventIds!.filter(isLater) : [])];
         }
         if (missedDone >= 0) {
           const found = second.actions.find((action) => action.type === "updateEvent" && action.done === true && isLater(action.eventId));
