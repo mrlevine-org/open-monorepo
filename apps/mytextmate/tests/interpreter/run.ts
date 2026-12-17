@@ -260,6 +260,17 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
     run: () => interpret("completed that one", { actions: [{ action: "updateEvent", title: "Buy stamps", done: true }] }, [quiz, stamps]),
     expect: { actions: [{ type: "updateEvent", eventId: "stamps", done: true }] },
   },
+  // #737: a pasted list's items keep their own dates and one-line titles.
+  {
+    name: "in a list of dates, an item given only a time takes the date written before it",
+    run: () => interpret("SWIM November 20 9 AM November 23 3 PM SWIM Kowalski 5 PM November 25 vet 11 AM", { actions: [{ action: "createEvent", title: "SWIM Kowalski", time: "17:00" }] }),
+    expect: { actions: [{ type: "createEvent", title: "SWIM Kowalski", localDateTime: "2026-11-23T17:00" }] },
+  },
+  {
+    name: "a title the model joined across lines keeps its last line",
+    run: () => interpret("November 21. buy stamps\n\nCall aunt Rosa this week", { actions: [{ action: "createEvent", title: "Week\n\nCall aunt Rosa" }] }),
+    expect: { actions: [{ type: "createEvent", title: "Call aunt Rosa" }] },
+  },
   // #601: a done with only a to-do word never asks the model, which called "to do list done" chit-chat.
   {
     name: "\"to do list done\" is a done for the to-do word, whatever the model says",

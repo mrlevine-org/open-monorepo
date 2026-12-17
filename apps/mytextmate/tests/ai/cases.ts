@@ -12,6 +12,10 @@ import { any, date, dayAfter, monthDay, nextDate, nextMonthly, nextTime, nextWee
 const longDate = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" });
 
+// A "YYYY-MM-DD" as a run-on pasted list writes it, e.g. "December 21".
+const plainDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", day: "numeric" });
+type Made = { title?: string; localDateTime?: string };
+
 // The words hide or show copies, in any case.
 const words = (...expected: string[]) => (actual: unknown) =>
   Array.isArray(actual) && actual.length === expected.length && actual.every((word, i) => String(word).toLowerCase() === expected[i].toLowerCase());
@@ -342,6 +346,24 @@ export const cases: Case[] = [
   {
     text: `Hair cut ${longDate(date(-2))} at 1:30\n\nBook club ${longDate(date(4))} at 7pm`,
     expect: { actions: [{ type: "createEvent", title: "Book club", localDateTime: `${date(4)}T19:00`, appointment: any }], passed: [date(-2)] },
+  },
+  // Reflect 2026-12-16 (#737): each item of a pasted list takes the date written before it. A run-on list put an item
+  // given only a time on today's date, so its reminder went out today; a list with an email subject line kept a
+  // "this week" in a title, with a line break.
+  {
+    text: `SWIM ${plainDate(date(3))} 9 AM ${plainDate(date(6))} 3 PM SWIM Kowalski 5 PM ${plainDate(date(8))} vet 11 AM`,
+    expect: (actions: unknown) =>
+      Array.isArray(actions) &&
+      (actions as Made[]).some((action) => /kowalski/i.test(action.title ?? "") && action.localDateTime === `${date(6)}T17:00`) &&
+      !(actions as Made[]).some((action) => action.localDateTime?.startsWith(date(0))),
+  },
+  { text: `${plainDate(date(7))} 6:30 Sam's birthday`, expect: [{ type: "createEvent", title: any, localDateTime: `${date(7)}T18:30`, appointment: any }] },
+  {
+    text: `=?UTF-8?B?UGxhbnMgZm9yIEphbnVhcnk=?=\n${plainDate(date(5))}. buy stamps\n\nCall aunt Rosa this week 1`,
+    expect: (actions: unknown) =>
+      Array.isArray(actions) &&
+      (actions as Made[]).some((action) => /^call aunt rosa$/i.test(action.title ?? "")) &&
+      !(actions as Made[]).some((action) => /\n|^week$/i.test(action.title ?? "")),
   },
   // A course number isn't a time: the exam is all day, not at 11:05 (reflect 2026-11-15's bare times, guarded).
   { text: "MAC 1105 exam fri", expect: [{ type: "createEvent", title: any, localDateTime: `${nextWeekday("Friday")}T23:59`, allDay: true }] },

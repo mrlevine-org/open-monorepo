@@ -116,7 +116,7 @@ export function workersAiInterpreter(ai: Ai): Interpreter {
     name: "Workers AI",
     async interpret(typed, context) {
       // A time written without a colon ("1230") is read as one, in code (reflect 2026-11-15).
-      const text = asListTime(colonTimes(typed), context.previous?.reply);
+      const text = asListTime(colonTimes(withoutMailSubject(typed)), context.previous?.reply);
       // "To do list done" names no item, and the model called it chit-chat 3 of 3 times (2026-12-16, #601), so a done
       // with only a to-do word skips the model: the app marks their one to-do done, or asks which.
       if (TODO_DONE.test(text.trim())) return { actions: [{ type: "updateEvent", eventId: null, title: "To do", done: true }] };
@@ -184,13 +184,19 @@ const TODO_WORD = String.raw`(my |the )?(to[\s-]?dos?|tasks?)( list)?`;
 const DONE_WORD = String.raw`(done|finished|completed?|checked off)`;
 const TODO_DONE = new RegExp(String.raw`^(${DONE_WORD}\s+(with\s+)?${TODO_WORD}|${TODO_WORD}\s+((is|are)\s+)?${DONE_WORD})[.!]*$`, "i");
 
+// An email sent to the number starts with its subject, encoded ("=?UTF-8?B?...?="), which the model decoded and read as
+// a question (reflect 2026-12-16, #737): the line is dropped.
+function withoutMailSubject(text: string): string {
+  return text.replace(/^\s*=\?[^?\s]+\?[bq]\?[^?\s]*\?=[ \t]*\n?/i, "");
+}
+
 // Words that say a text is about a day or time.
 const DATED = /\d|\b(today|tonight|tomorrow|tmrw|tmr|mon|tues?|wed|thu|thurs|fri|sat|sun)/i;
 
 // One model answer as actions, plus how many it proposed (to tell whether any were dropped).
 function readResult(result: WorkersAiResult, context: InterpreterContext, text: string) {
   const response = readResponse(result);
-  const proposedActions = response?.actions ?? [];
+  const proposedActions = (response?.actions ?? []).map((item) => withListDate(item, text, context.localNow));
   const read = byLeadingDates(
     inWeekOrder(proposedActions.map((item) => [item, toAction(item, context, text)] as const), text),
     text,
@@ -678,9 +684,25 @@ function inWeekOrder(read: (readonly [ModelAction, Read])[], text: string): Read
 // noon ...") puts each item on the date written before it, until the next date: the model put 2 of 7 on the date after
 // (reflect 2026-11-23). Only when the text starts with a date, names 2 or more, and ends with an item, not a date, so
 // "11/24 quiz, essay due 11/30" keeps the essay on the 30th. A date that's passed is left to the rules above.
-function byLeadingDates(read: Read[], text: string, localNow: Date): Read[] {
+// In a list with 2 or more dates, an item given only a time takes the last date written before it (reflect 2026-12-16,
+// #737: "<date> 3 PM <name> 5 PM" put the second item on today, and its reminder went out today). It's found by a word of
+// its title that appears once in the text.
+function withListDate(item: ModelAction, text: string, localNow: Date): ModelAction {
+  if (item.action !== "createEvent" || item.date || item.when || !item.time || !item.title || item.repeat) return item;
+  const mentions = dateMentions(text, localNow);
+  if (mentions.length < 2) return item;
+  const lower = text.toLowerCase();
+  const once = (word: string) => (lower.match(new RegExp(`\\b${word}\\b`, "g")) ?? []).length === 1;
+  const word = item.title.toLowerCase().match(/[a-z]{3,}/g)?.find(once);
+  if (!word) return item;
+  const before = mentions.filter((mention) => mention.end <= lower.search(new RegExp(`\\b${word}\\b`))).at(-1);
+  return before ? { ...item, date: before.date } : item;
+}
+
+// Each month and day written in a text, with where it is and its date: this year's, or next year's once it passed.
+function dateMentions(text: string, localNow: Date) {
   const today = localNow.toISOString().slice(0, 10);
-  const mentions = [...text.matchAll(new RegExp(`(?:\\b${WEEKDAY}\\b[,.]?\\s+)?${MONTH_DAY}(?![\\d/])`, "gi"))].flatMap((match) => {
+  return [...text.matchAll(new RegExp(`(?:\\b${WEEKDAY}\\b[,.]?\\s+)?${MONTH_DAY}(?![\\d/])`, "gi"))].flatMap((match) => {
     const [, monthName, nameDay, slashMonth, slashDay] = match;
     const month = monthName ? MONTHS.indexOf(monthName.toLowerCase()) + 1 : Number(slashMonth);
     const day = Number(monthName ? nameDay : slashDay);
@@ -690,6 +712,11 @@ function byLeadingDates(read: Read[], text: string, localNow: Date): Read[] {
     const date = on(year) < today ? on(year + 1) : on(year);
     return [{ at: match.index!, end: match.index! + match[0].length, date }];
   });
+}
+
+function byLeadingDates(read: Read[], text: string, localNow: Date): Read[] {
+  const today = localNow.toISOString().slice(0, 10);
+  const mentions = dateMentions(text, localNow);
   const startsWithDate = mentions[0]?.at === text.length - text.trimStart().length;
   const endsWithItem = /[a-z]{2}/i.test(withoutWhenWords(text.slice(mentions.at(-1)?.end ?? text.length)));
   if (mentions.length < 2 || !startsWithDate || !endsWithItem) return read;
@@ -846,7 +873,9 @@ const MOVE_TO = new RegExp(`\\b${MOVE_WORD}\\b.*\\b(?:to|til|until)\\s+${WHEN_SO
 // - A date word comes out with its small word: "Outfit", not "Outfit for".
 function cleanTitle(title: string | undefined, text: string): string | undefined {
   if (!title) return title;
-  let cleaned = title;
+  // A title is one line: the model joined two lines of a pasted list ("Week\n\nCall cousin Ellen", reflect 2026-12-16,
+  // #737), and the item is the last one.
+  let cleaned = title.split("\n").map((line) => line.trim()).filter(Boolean).at(-1) ?? title;
   if (MOVED_TITLE.test(cleaned) && MOVE_TO.test(text)) cleaned = cleaned.replace(MOVED_TITLE, "");
   if (/^cancel\b/i.test(cleaned)) cleaned = withoutWhenWords(cleaned) || cleaned;
   for (let dangling = cleaned.match(DANGLING); dangling; dangling = cleaned.match(DANGLING)) {
