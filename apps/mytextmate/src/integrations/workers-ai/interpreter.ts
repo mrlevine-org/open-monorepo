@@ -631,6 +631,10 @@ function dateFromWords(when: string | undefined, localNow: Date, time: string, t
   if (/^(today|tonight|this (morning|afternoon|evening))$/.test(words)) return today;
   if (/^(tomorrow|tmrw?|tmw)( (morning|afternoon|evening|night))?$/.test(words)) return tomorrowFrom(localNow);
   const bare = words.replace(/^(on|this) /, "");
+  // "Next <today's weekday>" is a week from today: "next Monday" texted on a Monday was saved 9 days out (reflect
+  // 2026-12-12, #747). Another "next <day>" can mean this week's or next week's, so the model's date stands.
+  const nextDay = weekdayIndex(bare.match(/^next (\w+)$/)?.[1]);
+  if (nextDay >= 0 && nextDay === localNow.getUTCDay()) return new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
   const day = weekdayIndex(bare);
   if (day >= 0) return firstLocal(`weekly:${day}`, localNow, time).slice(0, 10);
   const dayOfMonth = Number(bare.match(/^(?:the )?(\d{1,2})(?:st|nd|rd|th)$/)?.[1]);
@@ -741,7 +745,7 @@ const DATE_THEN_WEEKDAY = new RegExp(`\\b${MONTH_DAY}[,.]?\\s*\\(?${WEEKDAY}\\b`
 // A weekday next to a month and day in the text, and the next such date (this year or next), with the words it spans.
 export function pinnedDate(text: string, today: string): { date: string; span: string } | undefined {
   const match = text.match(WEEKDAY_THEN_DATE) ?? text.match(DATE_THEN_WEEKDAY);
-  if (!match) return undefined;
+  if (!match) return pinnedDayOfMonth(text, today);
   const [span, monthName, nameDay, slashMonth, slashDay] = match;
   const month = monthName ? MONTHS.indexOf(monthName.toLowerCase()) + 1 : Number(slashMonth);
   const day = Number(monthName ? nameDay : slashDay);
@@ -752,6 +756,29 @@ export function pinnedDate(text: string, today: string): { date: string; span: s
   // A day the month doesn't have ("feb 31") is left to the model's date.
   if (new Date(Date.UTC(Number(date.slice(0, 4)), month - 1, day)).getUTCDate() !== day) return undefined;
   return { date, span: span.toLowerCase() };
+}
+
+// A day of the month with its weekday ("the 29th, a Tuesday", "Tuesday the 29th") is the next date where both agree,
+// within a year: it was saved as the next Tuesday (reflect 2026-12-12, #747).
+const ORDINAL = "(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)";
+const ORDINAL_THEN_WEEKDAY = new RegExp(`\\b${ORDINAL}\\b[,\\s(]+(?:(?:on\\s+)?an?\\s+)?(${WEEKDAY})\\b`, "i");
+const WEEKDAY_THEN_ORDINAL = new RegExp(`\\b(${WEEKDAY})\\b[,\\s]+${ORDINAL}\\b`, "i");
+
+function pinnedDayOfMonth(text: string, today: string): { date: string; span: string } | undefined {
+  const first = text.match(ORDINAL_THEN_WEEKDAY);
+  const second = first ? undefined : text.match(WEEKDAY_THEN_ORDINAL);
+  const match = first ?? second;
+  if (!match) return undefined;
+  const dayOfMonth = Number(first ? first[1] : second![2]);
+  const weekday = weekdayIndex(first ? first[2] : second![1]);
+  if (dayOfMonth < 1 || dayOfMonth > 31 || weekday < 0) return undefined;
+  const [year, month] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+  for (let i = 0; i < 12; i++) {
+    const date = new Date(Date.UTC(year, month - 1 + i, dayOfMonth));
+    const day = date.toISOString().slice(0, 10);
+    if (date.getUTCDate() === dayOfMonth && day >= today && date.getUTCDay() === weekday) return { date: day, span: match[0].toLowerCase() };
+  }
+  return undefined;
 }
 
 // The one day a question asks about, as "YYYY-MM-DD". Its words must be in the text and name a day ("fri", "nov 4",

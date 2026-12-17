@@ -15,6 +15,7 @@ const longDate = (day: string) =>
 // A "YYYY-MM-DD" as a run-on pasted list writes it, e.g. "December 21".
 const plainDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", day: "numeric" });
 type Made = { title?: string; localDateTime?: string };
+const ordinal = (n: number) => (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th");
 
 // The words hide or show copies, in any case.
 const words = (...expected: string[]) => (actual: unknown) =>
@@ -352,6 +353,13 @@ export const cases: Case[] = [
   {
     text: `Hair cut ${longDate(date(-2))} at 1:30\n\nBook club ${longDate(date(4))} at 7pm`,
     expect: { actions: [{ type: "createEvent", title: "Book club", localDateTime: `${date(4)}T19:00`, appointment: any }], passed: [date(-2)] },
+  },
+  // Reflect 2026-12-12 (#747): "next <today's weekday>" is a week out (it was saved 9 days out), and a day of the month
+  // with its weekday is that date (it was saved as the next such weekday).
+  { text: `dentist next ${weekdayName(date(0)).toLowerCase()} at 3pm`, expect: [{ type: "createEvent", title: "Dentist", localDateTime: `${date(7)}T15:00`, appointment: any }] },
+  {
+    text: `haircut the ${Number(date(13).slice(8))}${ordinal(Number(date(13).slice(8)))}, a ${weekdayName(date(13))} at 2pm`,
+    expect: [{ type: "createEvent", title: "Haircut", localDateTime: `${date(13)}T14:00`, appointment: any }],
   },
   // Reflect 2026-12-16 (#737): each item of a pasted list takes the date written before it. A run-on list put an item
   // given only a time on today's date, so its reminder went out today; a list with an email subject line kept a

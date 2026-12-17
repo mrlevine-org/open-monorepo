@@ -260,6 +260,17 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
     run: () => interpret("completed that one", { actions: [{ action: "updateEvent", title: "Buy stamps", done: true }] }, [quiz, stamps]),
     expect: { actions: [{ type: "updateEvent", eventId: "stamps", done: true }] },
   },
+  // #747: "next <today's weekday>" is a week out; a day of the month with its weekday is that date.
+  {
+    name: "\"next tuesday\" texted on a Tuesday is a week out, whatever the model says",
+    run: () => interpret("dentist next tuesday 3pm", { actions: [{ action: "createEvent", title: "Dentist", date: "2026-11-26", when: "next tuesday", time: "15:00" }] }),
+    expect: { actions: [{ type: "createEvent", title: "Dentist", localDateTime: "2026-11-24T15:00", appointment: true }] },
+  },
+  {
+    name: "a day of the month with its weekday is that date, not the next such weekday",
+    run: () => interpret("haircut the 1st, a Tuesday at 2pm", { actions: [{ action: "createEvent", title: "Haircut", date: "2026-11-24", when: "tuesday", time: "14:00" }] }),
+    expect: { actions: [{ type: "createEvent", title: "Haircut", localDateTime: "2026-12-01T14:00", appointment: true }] },
+  },
   // #737: a pasted list's items keep their own dates and one-line titles.
   {
     name: "in a list of dates, an item given only a time takes the date written before it",
