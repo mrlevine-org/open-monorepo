@@ -19,13 +19,13 @@ Shared code goes in `packages/`, only once two apps need it. Every site heyyy se
 1. Invoke the `i-have-adhd` and `ocd-decision-finalizer` skills, say "ADHD mode and the decision finalizer are on for the rest of the session", and follow their rules in every message.
 2. Read this file, the `CLAUDE.md` of the app you're working in, the roadmap's Now and Next in rank order, with their blockers (`gh project item-list 1 --owner mrlevine-org`), and the open pull requests (`gh pr list`).
 3. Say what you understand, where things stand, and any questions.
-4. Suggest a model and effort for the first slice (see Model and Effort), then stop and wait for his go.
+4. Suggest a model and effort for the first slice (see Model and Effort), in a click-quiz.
 
 ## How We Work
 
 - **Define, Plan, Try, Reflect.** Define is the docs. Plan happens in chats. Try means real people use what was built. Reflect compares what they did with Define, and changes Define.
 - **Grill before building.** When a slice's Define isn't settled (a new feature, unclear terms or scope), Claude starts the `grilling` and `domain-modeling` skills (what `/grill-with-docs` does) before planning, and records the outcome in the app's `GLOSSARY.md` and an ADR.
-- **Claude asks only by click-quiz.** Every question for Mr. Levine, a decision or a yes or no, goes in the pop-up, never as text: 2 to 4 options, a recommendation marked, and a one-line trade-off for each. The pop-up hides the message above it, so whatever he needs to decide goes in the question or a preview. Mr. Levine makes every decision. The one line that stays text is the model suggestion at a slice's start, since a switch applies only to his next message.
+- **Mr. Levine never has to type.** Every message that needs anything from him, a decision, a yes or no, a go or what's next, ends in a click-quiz in the pop-up, never a question or a "say go" in text: 2 to 4 options, a recommendation marked, and a one-line trade-off for each. The pop-up hides the message above it, so whatever he needs to decide goes in the question or a preview. Mr. Levine makes every decision.
 - **Claude handles priority, as project manager.** The roadmap is the GitHub Project [Mr. Levine's roadmap](https://github.com/orgs/mrlevine-org/projects/1), Mr. Levine's view of everything. Every open issue is on it, with its App, and a Status of Now (1 to 3 projects), Waiting, Next or Later, in rank order: users affected now, then a close deadline, then what makes Mr. Levine a better teacher, then his current goal, then the rest. A project's parts are its sub-issues; a deadline is a milestone; an issue that can't start until another closes is marked Blocked by it, an issue that can't finish until a person acts is Waiting, with who it waits on, and doesn't count toward Now, and Claude checks for blockers before starting one. A new issue goes on the board when it's filed. Claude posts a status update on the board whenever Now or the outlook changes, and says what moved after each merge. Changing what's in Now is a click-quiz for Mr. Levine.
 - **Small slices.** Each slice takes 30 minutes or less and ends with something Mr. Levine can try.
 - **Claude does what it can alone first,** so his steps stay small: under 10 minutes each, saying up front what he needs ready (a login, a password).
@@ -62,7 +62,7 @@ Shared code goes in `packages/`, only once two apps need it. Every site heyyy se
 
 ## Model and Effort
 
-At the start of each slice, Claude suggests a model and effort in one line, picking the cheapest that will do the job well, to save tokens, cost and carbon: for example a smaller model or lower effort for routine edits, Opus at high effort for a hard bug, a security review or a design decision. Then Claude stops and waits for his go, since a switch only applies to the next message. Mr. Levine switches; Claude never assumes which one he's on.
+At the start of each slice, Claude suggests a model and effort in one line, picking the cheapest that will do the job well, to save tokens, cost and carbon: for example a smaller model or lower effort for routine edits, Opus at high effort for a hard bug, a security review or a design decision. It's a click-quiz: go on the model he's on, or switch first. A switch applies only to his next message, so picking it ends the turn, and he types `/model` and goes on. Mr. Levine switches; Claude never assumes which one he's on.
 
 ## Agent skills
 
