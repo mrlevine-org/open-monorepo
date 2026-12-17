@@ -452,14 +452,19 @@ then `wrangler d1 delete mytextmate-drill --skip-confirmation`. First drill: 5 s
 Open bets and parked questions. Each `/reflect` grades the bets, answers what it can, removes what's done and adds new ones.
 Numbers only, no users' texts.
 
-- Decided (reflect 2026-12-12, Mr. Levine): MyTextMate's fixes are built in the move (monorepo #19), not here, and
-  filed as monorepo issues: search by name for questions about one item (#524), PAUSE until RESUME (#527), no reply
-  to app invite links (#528), and the misses not yet decided (#529). Their bets: 0 asks about one item answered with
-  the 7-day list (4 before, Nov 23 to Dec 12); the next 3 who pause don't STOP (2 asked, 0 paused before); 0 replies
-  to invite links (7 before, then 1 STOP).
+- Bet (reflect 2026-12-16, Mr. Levine): pasted lists get each item's own date (#737): 0 pasted-list items saved on
+  a date the text doesn't give for them (2 of 4 AI misses Dec 12 to 16; both people's data corrected and texted).
+- Bet (reflect 2026-12-16, Mr. Levine): an app's follow-up after its invite link gets no reply either (#738): 0 replies
+  to app invite pairs (5 phones Dec 12 to 16; 2 new numbers got the welcome).
+- Bet (reflect 2026-12-12, shipped 2026-12-16): the next 3 who pause don't STOP (#527, PR #731; the 2 who asked before
+  were paused and texted). 0 replies to invite links (#528, PR #730; 2 replies Dec 12 to 16, before the fix). Asking
+  about one item by name (#524) worked: 1 of 1 after the fix (reflect 2026-12-16).
+- Question (reflect 2026-12-16): are adults doing life admin the core of who texts? Over break, 5 adults sent 25 of the
+  36 texts the AI read, and students only texted to connect Canvas (12). Compare once spring classes start.
 - Note (reflect 2026-12-12): the all-clear list ("I'll text you when something comes up") stays as is (Mr. Levine:
   good comms), though 7 of 1,244 sent Nov 23 to Dec 12 were followed by a STOP within a day (0.56%), against 12 of
-  7,996 lists with items (0.15%). Watch the rate over winter break.
+  7,996 lists with items (0.15%). Watch the rate over winter break. Dec 12 to 16: 0 STOPs at all.
+- Note (reflect 2026-12-16): the AI's reply time rose to 8.1 s median (6.0 s at the last reflect); total wait 9.0 s.
 - Question (reflect 2026-12-12): do partner-school students come back in January on their own? Lists fell from about 800 a day
   (Dec 1 to 3) to about 50 (Dec 9 to 12) as the semester ended; their Canvas stays connected. Count lists and STOPs
   in the first week of spring classes against Dec 1 to 3.
@@ -472,7 +477,8 @@ Numbers only, no users' texts.
 - Bet (the park as a tool, 2026-11-12): Mr. Levine opens the park on 4+ days a week (`parkVisits`). Worked the weeks
   of Nov 16 and Nov 23 (6, then 7 days); didn't the week of Nov 30 (2 days), and 0 visits Dec 2 to 12 while the work
   moved to the monorepo, where the park's move is #21. Rooms Nov 23 to Dec 1: walkers' conversations 123, Post Office
-  42, Office 31. Not decided whether to keep the bet (reflect 2026-12-12).
+  42, Office 31. Paused until the park moves to apps/admin (#21), then regraded (Mr. Levine, reflect 2026-12-16: 1
+  visit Dec 12 to 16).
 - Bet (Reflect Nov 23 slices, 2026-11-23): a time after a "Want a different time?" text sets the list: worked (2 of 2,
   0 saved as events, reflect 2026-12-12). Skipping one time of a repeat: didn't (1 of 1: removing one date deleted the whole repeat; monorepo #529). Still open: 0 "midnight" deadlines at 12:00 AM, 0 late-night "tomorrow"
   saved for the day after, 0 date-first lists with an item on the wrong date (no such texts Nov 23 to Dec 12).
@@ -486,7 +492,7 @@ Numbers only, no users' texts.
   so a bare school name answered with silence is right.
 - Bet (the Canvas login, 2026-11-19): at least 75% of people who pick our partner school finish the login, counted by person.
   Didn't, at the 200 regrade (reflect 2026-12-12): 197 of 299 since Nov 20 (66%); Nov 23 to Dec 12, 142 of 215. Not
-  decided what's next.
+  decided what's next. Dec 12 to 16: our partner school 6 of 9 (67%).
 - Question (2026-11-23): a request to get deadlines a day before they're due was set as a 1-day look-ahead, which hides
   tomorrow's deadlines; a 2-day look-ahead likely fits. Mr. Levine decides whether it's a miss.
 - Bet (STOP typos, reflect 2026-11-12): every one-word text one letter from STOP gets "Did you mean STOP?" (1 got
