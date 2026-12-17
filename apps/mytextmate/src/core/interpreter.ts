@@ -15,6 +15,7 @@ export interface InterpreterContext {
   localNow: Date; // fields read as the user's local wall-clock time (see time.ts)
   events: KnownEvent[];
   previous?: { text: string; reply: string }; // the user's last text and its reply, if recent enough to be followed up
+  lastSent?: string; // the last text MyTextMate sent them since, like their list or a reminder, if it's not that reply (#748)
 }
 
 // What the interpreter made of a text. `aiResponse` holds the AI's raw answer when any of it couldn't be used,

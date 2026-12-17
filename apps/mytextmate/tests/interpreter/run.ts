@@ -9,9 +9,9 @@ import { workersAiInterpreter } from "../../src/integrations/workers-ai/interpre
 const TUESDAY = new Date("2026-11-17T11:12:00Z");
 const FRIDAY = new Date("2026-11-20T11:12:00Z");
 
-async function interpret(text: string, answer: unknown, events: KnownEvent[] = [], localNow = TUESDAY) {
+async function interpret(text: string, answer: unknown, events: KnownEvent[] = [], localNow = TUESDAY, previous?: { text: string; reply: string }) {
   const ai = { run: async () => ({ response: answer }) } as unknown as Ai;
-  const { aiResponse: _, ...result } = await workersAiInterpreter(ai).interpret(text, { localNow, events });
+  const { aiResponse: _, ...result } = await workersAiInterpreter(ai).interpret(text, { localNow, events, previous });
   return result;
 }
 
@@ -270,6 +270,22 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
     name: "a day of the month with its weekday is that date, not the next such weekday",
     run: () => interpret("haircut the 1st, a Tuesday at 2pm", { actions: [{ action: "createEvent", title: "Haircut", date: "2026-11-24", when: "tuesday", time: "14:00" }] }),
     expect: { actions: [{ type: "createEvent", title: "Haircut", localDateTime: "2026-12-01T14:00", appointment: true }] },
+  },
+  // #748: "just ..." takes back only the other copies of what it names, and keeps anything else.
+  {
+    name: "a take-back deletes the other copies of what it names, never what it doesn't name",
+    run: async () => {
+      const cake = (id: string, date: string): KnownEvent => ({ id, title: "Pick up cake", localDateTime: `${date}T23:59`, done: false, allDay: true });
+      const party: KnownEvent = { id: "party", title: "Party", localDateTime: "2026-11-30T23:59", done: false, allDay: true };
+      const added = { text: "cake on the 19th, 24th and 26th, and the party", reply: "Added: ..." };
+      const deletes = { actions: [{ action: "deleteEvent", event: "E2" }, { action: "deleteEvent", event: "E3" }, { action: "deleteEvent", event: "E4" }] };
+      const events = [cake("cake1", "2026-11-19"), cake("cake2", "2026-11-24"), cake("cake3", "2026-11-26"), party];
+      const named = await interpret("sorry just remind me on the 19th to pick up cake", deletes, events, TUESDAY, added);
+      // With no copies of what it names among the deletes, the model's deletes stand.
+      const other = await interpret("sorry just the cake", { actions: [{ action: "deleteEvent", event: "E4" }] }, events, TUESDAY, added);
+      return [named, other];
+    },
+    expect: [{ actions: [{ type: "deleteEvent", eventId: "cake2" }, { type: "deleteEvent", eventId: "cake3" }] }, { actions: [{ type: "deleteEvent", eventId: "party" }] }],
   },
   // #737: a pasted list's items keep their own dates and one-line titles.
   {

@@ -12,8 +12,9 @@ import { matches } from "./helpers.ts";
 
 const PORT = 8799;
 const rounds = Number(process.argv[2] ?? 1);
-const only = process.argv[3]?.toLowerCase();
-const selected = only ? cases.filter((testCase) => testCase.text.toLowerCase().includes(only)) : cases;
+// Texts that hold any of these words, split by "|" (e.g. "dentist|essay").
+const only = process.argv[3]?.toLowerCase().split("|");
+const selected = only ? cases.filter((testCase) => only.some((words) => testCase.text.toLowerCase().includes(words))) : cases;
 
 // Its own process group, so stopping it also stops the wrangler and workerd processes npx starts.
 // Windows has no process groups and can only start npx through a shell, so there taskkill stops the whole tree.
@@ -46,6 +47,7 @@ try {
         params.set("previousText", testCase.previous.text);
         params.set("previousReply", testCase.previous.reply);
       }
+      if (testCase.lastSent) params.set("lastSent", testCase.lastSent);
       const url = `http://localhost:${PORT}/test-interpret?${params}`;
       let actual: unknown;
       try {

@@ -245,7 +245,14 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const { actions, chitChat, howTo, alreadySaved, passed } = await interpreter.interpret(url.searchParams.get("text") ?? "", {
         localNow,
         previous: previousText ? { text: previousText, reply: url.searchParams.get("previousReply") ?? "" } : undefined,
-        events: url.searchParams.get("events") === "later" ? [
+        lastSent: url.searchParams.get("lastSent") ?? undefined,
+        // With events=takeback, one thing added 3 times and another beside it, as a reply that added all 4 left them (#748).
+        events: url.searchParams.get("events") === "takeback" ? [
+          { id: "cake1", title: "Pick up cake", localDateTime: inDays(3, "09:00"), done: false },
+          { id: "cake2", title: "Pick up cake", localDateTime: inDays(8, "23:59"), done: false, allDay: true },
+          { id: "cake3", title: "Pick up cake", localDateTime: inDays(10, "23:59"), done: false, allDay: true },
+          { id: "party", title: "Party", localDateTime: inDays(12, "23:59"), done: false, allDay: true },
+        ] : url.searchParams.get("events") === "later" ? [
           { id: "final", title: "Final Exam (BSC1010, General Biology I)", localDateTime: inDays(60, "10:00"), done: false },
           { id: "paper", title: "Research Paper (ENC1102, Composition II)", localDateTime: inDays(45, "23:59"), done: false },
           { id: "quiz", title: "Quiz 9 (MAC1105, College Algebra)", localDateTime: inDays(40, "23:59"), done: false },

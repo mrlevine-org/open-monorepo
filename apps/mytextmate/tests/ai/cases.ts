@@ -215,6 +215,47 @@ export const cases: Case[] = [
     text: "Change it back to John",
     expect: [{ type: "updateEvent", eventId: "coffee", title: (title: unknown) => /john/i.test(String(title)) }],
   },
+  // A follow-up changes what was just added or sent, never adds a new item (#748, reflect 2026-12-12)
+  {
+    previous: { text: `dentist ${weekdayName(date(2)).toLowerCase()} 3pm`, reply: `Added: ${shortDate(date(2))}, 3:00 PM: Dentist` },
+    text: `Correction ${slash(date(3))} 1pm`,
+    expect: [{ type: "updateEvent", eventId: "dentist", localDateTime: `${date(3)}T13:00` }],
+  },
+  {
+    previous: {
+      text: "remind me about coffee with jon and the essay",
+      reply: `Added: ${shortDate(date(9))}, 10:00 AM: Coffee with Jon. I'll text you then.\nAdded: ${shortDate(date(5))}, 9:00 AM: Essay. I'll text you then.`,
+    },
+    text: "sorry just remind me about the coffee",
+    oneOf: [
+      [{ type: "deleteEvent", eventId: "essay" }],
+      [{ type: "updateEvent", eventId: "coffee", remind: any }, { type: "deleteEvent", eventId: "essay" }],
+      [{ type: "deleteEvent", eventId: "essay" }, { type: "updateEvent", eventId: "coffee", remind: any }],
+    ],
+  },
+  // A take-back drops the other copies of what it names, and keeps what it doesn't name (the real miss had an orientation).
+  {
+    events: "takeback",
+    previous: {
+      text: "remind me to pick up the cake, and add it to the other days too, plus the party",
+      reply: [
+        `Added: ${shortDate(date(3))}, 9:00 AM: Pick up cake. I'll text you then.`,
+        ...[8, 10].map((days) => `Added: ${shortDate(date(days))}: Pick up cake. It'll be in your 8:00 AM list that day.`),
+        `Added: ${shortDate(date(12))}: Party. It'll be in your 8:00 AM list that day.`,
+      ].join("\n"),
+    },
+    text: `sorry just remind me on the ${Number(date(3).slice(8))}${ordinal(Number(date(3).slice(8)))} to pick up cake`,
+    expect: (actions: unknown) =>
+      Array.isArray(actions) &&
+      actions.filter((a) => a.type === "deleteEvent").map((a) => a.eventId).sort().join() === "cake2,cake3" &&
+      actions.every((a) => a.type === "deleteEvent" || (a.type === "updateEvent" && a.eventId === "cake1")),
+  },
+  {
+    lastSent: `Good morning, here's your next 7 days:\n\n${shortDate(date(6))}, 5:30 PM\nSoccer Practice`,
+    text: "Delete this reminder",
+    expect: [{ type: "deleteEvent", eventId: "soccer" }],
+  },
+  { lastSent: "Reminder: Meds at 11:59 PM", text: "stop this one", expect: [{ type: "deleteEvent", eventId: "meds" }] },
   // A new request right after an unrelated one is read on its own.
   { previous: { text: "dentist tues 3pm", reply: "Added: Dentist" }, text: "whats coming up", expect: [{ type: "readEvents" }] },
   // Done items never show, so there's no setting to change: it's just the list (decided 2026-10-29).

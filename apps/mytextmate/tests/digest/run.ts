@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { buildDigest, PullFailed, queueDueDigests, sendQueuedDigest } from "../../src/core/digest.ts";
 import { handleIncoming } from "../../src/core/handleIncoming.ts";
-import type { Interpreter } from "../../src/core/interpreter.ts";
+import type { Interpreter, InterpreterContext } from "../../src/core/interpreter.ts";
 import { readNumbers } from "../../src/core/numbers.ts";
 import { rollPastRepeats, sendDueReminders } from "../../src/core/reminders.ts";
 import { deleteInactiveUsers, findOrCreateUser, findUser, recordDelivery } from "../../src/core/store.ts";
@@ -658,6 +658,29 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
         remindAt("essay") === named.toISOString() && /^I'll text you (at |\w{3}, \w{3} \d+, )\d+:\d\d [AP]M: /.test(replies[1] ?? "") &&
         replies[2] === "That time has already passed, so no reminder.";
       return ok ? undefined : JSON.stringify({ quiz: remindAt("cquiz"), essay: remindAt("essay"), due, named, replies });
+    },
+  },
+  {
+    // "Delete this reminder" right after a list means its item, and a correction a day later still follows up (#748).
+    name: "the AI sees the list just sent, and a correction's previous text from hours before",
+    async run() {
+      const t = setUp();
+      const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+      t.fake.sqlite.exec(`
+        INSERT INTO messages (id, userId, direction, kind, channel, body, status, createdAt) VALUES ('t1', 'student', 'in', 'text', 'Test', 'study group fri', 'handled', '${ago(17 * 3_600_000)}');
+        INSERT INTO messages (id, userId, direction, kind, channel, body, status, createdAt, replyTo) VALUES ('r1', 'student', 'out', 'reply', 'Test', 'Added: Fri: Study group', 'sent', '${ago(17 * 3_600_000)}', 't1');
+        INSERT INTO messages (id, userId, direction, kind, channel, body, status, createdAt) VALUES ('d1', 'student', 'out', 'digest', 'Test', 'Good morning: Study group', 'sent', '${ago(5 * 60_000)}');
+      `);
+      const seen: InterpreterContext[] = [];
+      const interpreter: Interpreter = { name: "scripted", interpret: async (_text, context) => (seen.push(context), { actions: [], chitChat: true }) };
+      const output: Output = { name: "Test", send: async () => ({ id: "reply" }) };
+      for (const body of ["delete this reminder", "Correction sat 1pm"]) {
+        await handleIncoming({ input: "Test", from: "+15550000000", body }, { db: t.fake.db, interpreter, output });
+      }
+      const ok =
+        seen[0]?.lastSent === "Good morning: Study group" && seen[0]?.previous === undefined &&
+        seen[1]?.previous?.reply === "Added: Fri: Study group";
+      return ok ? undefined : JSON.stringify(seen.map(({ previous, lastSent }) => ({ previous, lastSent })));
     },
   },
   {

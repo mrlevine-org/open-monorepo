@@ -28,7 +28,7 @@ function label(index: number): string {
   return `E${index + 1}`;
 }
 
-function systemPrompt({ localNow, events, previous }: InterpreterContext): string {
+function systemPrompt({ localNow, events, previous, lastSent }: InterpreterContext): string {
   const eventList = events.length
     ? events
         .map(
@@ -55,9 +55,17 @@ ${eventList}
 ${
   previous
     ? `
-The user's previous text, a few minutes ago, and the reply they got. This text may follow up on it, e.g. to correct it:
+The user's previous text and the reply they got. This text may follow up on it, e.g. to correct it: then it changes what that reply added or changed, never adds something new ("correction: fri 2pm" moves it). "Just ..." or "only ..." right after a reply that added several things takes the rest back, one deleteEvent each, and keeps the one named: when that reply added the named thing more than once, the rest are only its other copies, and anything else it added under another name stays, never deleted; otherwise they're the other things it added. E.g. after "Added: Chem lab ... Added: Gym ...", "sorry just remind me about chem lab" -> deleteEvent for Gym (and updateEvent for Chem lab with "remind" if it had none).
 Previous text: ${previous.text}
 Reply: ${previous.reply}
+`
+    : ""
+}${
+  lastSent
+    ? `
+The last text MyTextMate sent them, a few minutes ago:
+${lastSent}
+"This", "that" or "it" with no name ("delete this reminder", "stop this one") means the item in it, if it names only one.
 `
     : ""
 }
@@ -161,7 +169,8 @@ export function workersAiInterpreter(ai: Ai): Interpreter {
         result = await ask();
         read = readResult(result, context, text);
       }
-      const { actions, proposed, claimed, passed } = read;
+      const { proposed, claimed, passed } = read;
+      const actions = keptOnTakeBack(read.actions, context, text);
       let { alreadySaved } = read;
       // Still nothing: a text that names saved events (a pasted calendar, 2026-10-27) only repeats them.
       if (read.empty && !read.chitChat && !read.howTo) alreadySaved = namedEvents(context.events, text);
@@ -177,6 +186,21 @@ export function workersAiInterpreter(ai: Ai): Interpreter {
       };
     },
   };
+}
+
+// "Just ..." right after a reply that added one thing several times, and something else, takes back only that thing's
+// other copies. The model also deleted the something else 2 of 5 times (#748), so when it deletes copies of what the
+// text names, it can delete only those.
+function keptOnTakeBack(actions: Action[], { previous, events }: InterpreterContext, text: string): Action[] {
+  if (!previous || !/\b(just|only)\b/i.test(text)) return actions;
+  const words = new Set(text.toLowerCase().split(/\W+/));
+  const titleOf = (action: Action) => (action.type === "deleteEvent" && action.eventId ? events.find((event) => event.id === action.eventId)?.title.toLowerCase() : undefined);
+  const named = new Set(actions.map(titleOf).filter((title): title is string => !!title && title.split(/\W+/).filter(Boolean).every((word) => words.has(word))));
+  if (!named.size) return actions;
+  return actions.filter((action) => {
+    const title = titleOf(action);
+    return title === undefined || named.has(title);
+  });
 }
 
 // A done with only a to-do word, either way round: "to do list done", "completed to do", "done with my tasks" (#601).

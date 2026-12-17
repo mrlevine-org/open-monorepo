@@ -2,14 +2,16 @@
 
 export type Expected = Record<string, unknown>;
 // `previous` is the user's last text and its reply, sent to the AI as a follow-up's context.
-type Previous = { previous?: { text: string; reply: string } };
+// `lastSent` is the last text MyTextMate sent them since, like their list or a reminder (#748).
+type Previous = { previous?: { text: string; reply: string }; lastSent?: string };
 // "chit-chat" means a text that needs no reply ("ok", "thanks"); an empty list gets "Sorry, I didn't get that".
 // "how-to" is a question about using MyTextMate, which gets the how-to reply.
 // { actions, alreadySaved } is a text that repeats saved events (alreadySaved holds their IDs), and { actions, passed }
 // one with dates left off because they passed (local "YYYY-MM-DD").
-type Outcome = Expected[] | "chit-chat" | "how-to" | { actions: Expected[]; alreadySaved?: string[]; passed?: string[] };
+type Outcome = Expected[] | ((actual: unknown) => boolean) | "chit-chat" | "how-to" | { actions: Expected[]; alreadySaved?: string[]; passed?: string[] };
 // `events: "later"` sends what a second look does instead of the six sample events: Canvas items past 30 days (#590).
-export type Case = ({ text: string; expect: Outcome } | { text: string; oneOf: Outcome[] }) & Previous & { events?: "later" };
+// `events: "takeback"` sends one thing added 3 times ("cake1" to "cake3") and "party" beside it (#748).
+export type Case = ({ text: string; expect: Outcome } | { text: string; oneOf: Outcome[] }) & Previous & { events?: "later" | "takeback" };
 
 const TIME_ZONE = "America/New_York";
 const DAY = 86_400_000;

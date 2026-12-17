@@ -82,6 +82,10 @@ import { asListTime, saveHiding, saveSettings } from "./preferences";
 
 // A text this long after the last one is read on its own, not as a follow-up.
 const FOLLOW_UP_MS = 10 * 60_000;
+// A correction or take-back names itself, so it follows up on the last text even this much later (#748: a correction
+// 17 hours later, with the daily list between, became an item named "Correction").
+const CORRECTION_MS = 24 * 3_600_000;
+const CORRECTION = /^(correction|correct|sorry|oops|i meant|actually)\b/i;
 // How far ahead the AI sees pulled events like Canvas items (decided 2026-10-28).
 const AI_PULLED_DAYS = 30;
 // A done for something no longer saved is a win only if MyTextMate named it to them this recently (#598).
@@ -372,8 +376,13 @@ export async function handleIncoming(
   const known: KnownEvent[] = events.map(toKnown);
 
   // A text this soon after the last one may follow up on it ("6am" after a reply that said 6:00 PM).
-  const last = await store.findLastMessage(db, user.id, new Date(now.getTime() - FOLLOW_UP_MS));
+  const followUpMs = CORRECTION.test(message.body.trim()) ? CORRECTION_MS : FOLLOW_UP_MS;
+  const last = await store.findLastMessage(db, user.id, new Date(now.getTime() - followUpMs));
   const previous = last ? { text: last.body, reply: last.reply } : undefined;
+  // Our last text since, when it isn't that reply, like their list or a reminder: "delete this reminder" means its
+  // item (#748).
+  const lastOut = await store.lastOutBodySince(db, user.id, new Date(now.getTime() - FOLLOW_UP_MS));
+  const lastSent = lastOut && lastOut !== previous?.reply ? lastOut : undefined;
 
   const errors: string[] = [];
   const lines: string[] = [];
@@ -383,11 +392,11 @@ export async function handleIncoming(
   // A text that's only a time ("7am"), right after a text that offers a list time ('Want a different time? Text "send
   // my list at 7am"'), sets the list time: it became an event named "7am", with a reminder at 6 AM (reflect 2026-11-23).
   // The AI also gets this from the last reply; here it covers our texts that aren't replies, like that notice.
-  const body = asListTime(message.body, await store.lastOutBodySince(db, user.id, new Date(now.getTime() - FOLLOW_UP_MS)));
+  const body = asListTime(message.body, lastOut);
   const numbered = readNumbers(body, user.listIds, new Map(events.map((event) => [event.id, event.title])));
   const aiStart = Date.now();
   try {
-    interpretation = await interpreter.interpret(numbered.text, { localNow: toLocal(now, user.timeZone), events: known, previous });
+    interpretation = await interpreter.interpret(numbered.text, { localNow: toLocal(now, user.timeZone), events: known, previous, lastSent });
   } catch (error) {
     // The AI is down or too slow: the text stays pending, free for the next minute's try, and the person never has
     // to resend it.
@@ -445,7 +454,7 @@ export async function handleIncoming(
           const known = toKnown(event);
           return course ? { ...known, title: `${event.title} (${event.course}, ${course.name})` } : event.course ? { ...known, title: `${event.title} (${event.course})` } : known;
         };
-        const second = await interpreter.interpret(numbered.text, { localNow: toLocal(now, user.timeZone), events: later.map(withClass), previous });
+        const second = await interpreter.interpret(numbered.text, { localNow: toLocal(now, user.timeZone), events: later.map(withClass), previous, lastSent });
         const isLater = (id: string | null | undefined) => later.some((event) => event.id === id);
         if (missedRead?.type === "readEvents") {
           const found = second.actions.find((action) => action.type === "readEvents" && action.eventIds?.length);
