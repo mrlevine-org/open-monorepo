@@ -25,6 +25,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0019](0019-content-in-the-site-records-in-classroom.md) | Content in the site, records in apps/classroom (replaces 0011) | 2026-12-15 |
 | [0020](0020-share-the-site-as-a-public-mirror.md) | Other teachers get the site's source as a public mirror (replaces part of 0015) | 2026-12-15 |
 | [0021](0021-what-a-remix-keeps.md) | What a remix keeps: the license, the credit and the source link (adds to 0020) | 2026-12-15 |
+| [0022](0022-shrink-the-jan-4-mvps.md) | The Jan 4 MVPs shrink to six issues (replaces 0008's grading half) | 2026-12-16 |
 
 Recorded in closed issues instead, all 2026-11-30:
 
