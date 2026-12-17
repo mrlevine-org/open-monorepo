@@ -1881,6 +1881,32 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    name: "a delete, remind or move of a Canvas item past 30 days changes that item, and a plain new to-do costs no second look (#596)",
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + 30 * 60_000));
+      const user = (await store.findUser(fake.db, "student"))!;
+      await store.createEvent(fake.db, user.id, { title: "Research paper", dateTime: new Date(NOW.getTime() + 50 * 86_400_000), remindAt: null, repeat: null, input: "test" });
+      fake.sqlite.exec("UPDATE events SET externalId = 'canvas:2', course = 'ENC 1102' WHERE title = 'Research paper'");
+      const paperId = (fake.sqlite.prepare("SELECT id FROM events WHERE title = 'Research paper'").get() as { id: string }).id;
+      const run = async (body: string, first: Action, second: Action) => {
+        let looks = 0;
+        const sent: string[] = [];
+        const output: Output = { name: "Test", send: async (_address, reply) => (sent.push(reply), { id: "test" }) };
+        const interpreter: Interpreter = { name: "scripted", interpret: async () => ({ actions: [++looks === 1 ? first : second] }) };
+        await handleIncoming({ input: "Test", from: "+15550000001", body }, { db: fake.db, interpreter, output, connects: [canvasConnect], settingsUrl, invite: (userId) => inviteTexts(fake.db, userId), joinWord: (code) => joinWord(fake.db, code) });
+        return { looks, reply: sent.join("\n") };
+      };
+      const moved = await run("move my research paper to 4pm", { type: "createEvent", title: "Research paper", localDateTime: "2026-12-17T16:00" }, { type: "updateEvent", eventId: paperId, localDateTime: "2027-02-05T16:00" });
+      const stillOne = (fake.sqlite.prepare("SELECT COUNT(*) AS n FROM events WHERE title LIKE 'Research paper%'").get() as { n: number }).n;
+      const deleted = await run("delete my research paper", { type: "deleteEvent", eventId: null, title: "Research paper" }, { type: "deleteEvent", eventId: paperId });
+      const hidden = fake.sqlite.prepare("SELECT COUNT(*) AS n FROM events WHERE id = ?").get(paperId) as { n: number };
+      const plain = await run("buy stamps", { type: "createEvent", title: "Buy stamps" }, { type: "createEvent", title: "never" });
+      const ok = moved.looks === 2 && /Updated/.test(moved.reply) && stillOne === 1 && deleted.looks === 2 && /Hidden|Deleted|hid/i.test(deleted.reply) && plain.looks === 1 && /Added: To do: Buy stamps/.test(plain.reply);
+      return ok ? undefined : JSON.stringify({ moved, stillOne, deleted, hidden, plain });
+    },
+  },
+  {
     // #527: PAUSE stops the daily list until RESUME, which starts at the next list time, never a missed one right away.
     name: "PAUSE stops the daily list; RESUME starts it at the next list time",
     async run() {

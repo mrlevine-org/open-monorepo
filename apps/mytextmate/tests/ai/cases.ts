@@ -111,6 +111,10 @@ export const cases: Case[] = [
   // A done on one of them marks it (#595)
   { events: "later", text: "done with my english research paper", expect: [{ type: "updateEvent", eventId: "paper", done: true }] },
   { events: "later", text: "finished the college algebra quiz", expect: [{ type: "updateEvent", eventId: "quiz", done: true }] },
+  // Changing a Canvas item past 30 days (#596): the second look, which sends only those items, finds it.
+  { events: "later", text: "remind me about my bio final", expect: [{ type: "updateEvent", eventId: "final", remind: any }] },
+  { events: "later", text: "delete my bio final", expect: [{ type: "deleteEvent", eventId: "final" }] },
+  { events: "later", text: "move my bio final to 4pm", expect: [{ type: "updateEvent", eventId: "final", localDateTime: (value: unknown) => String(value).endsWith("T16:00") }] },
   { events: "later", text: "when is my chem lab report due", expect: [{ type: "readEvents", title: any, eventIds: (ids: unknown) => Array.isArray(ids) && ids.length === 0 }] },
   // A named month or a stretch between two dates shows only those days (#531)
   { text: "whats in february", expect: [{ type: "readEvents", from: (from: unknown) => typeof from === "string" && from.slice(5) === "02-01", through: (to: unknown) => typeof to === "string" && /^\d{4}-02-(28|29)$/.test(to) }] },

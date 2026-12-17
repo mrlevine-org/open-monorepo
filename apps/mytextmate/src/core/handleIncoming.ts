@@ -86,6 +86,8 @@ const FOLLOW_UP_MS = 10 * 60_000;
 const AI_PULLED_DAYS = 30;
 // A done for something no longer saved is a win only if MyTextMate named it to them this recently (#598).
 const DONE_NAMED_DAYS = 14;
+// Words that don't name an item when a new item's title is compared with Canvas items past 30 days (#596).
+const CHANGE_SMALL_WORDS = new Set(["the", "and", "for", "remind", "about", "move", "add", "set", "put", "due", "that", "this", "with"]);
 // What "completed to do" or "to do list done" calls an item when it names none (#598, #601).
 const TODO_WORDS = /^(my |the )?(to[\s-]?dos?|tasks?)( list)?$/i;
 // A text this soon after an app's invite link is the same app's follow-up, so it gets no reply either (#738).
@@ -408,12 +410,29 @@ export async function handleIncoming(
   // reply is what it would have been.
   const missedRead = interpretation.actions.find((action) => action.type === "readEvents" && action.title !== undefined && action.eventIds?.length === 0);
   const missedDone = interpretation.actions.findIndex((action) => action.type === "updateEvent" && action.eventId === null && !TODO_WORDS.test(action.title));
-  if (missedRead?.type === "readEvents" || missedDone >= 0) {
+  // A delete that matched nothing saved, or a new item named like one past 30 days ("remind me about my bio final" or
+  // "move my bio final to 4pm" added a new one, #596), is a change to that item.
+  const missedDelete = interpretation.actions.findIndex((action) => action.type === "deleteEvent" && action.eventId === null);
+  const maybeChange = interpretation.actions.some((action) => action.type === "createEvent" && !action.repeat);
+  if (missedRead?.type === "readEvents" || missedDone >= 0 || missedDelete >= 0 || maybeChange) {
     const later = (await store.listEvents(db, user.id, new Date(now.getTime() + AI_PULLED_DAYS * 86_400_000), undefined, { limit: 300 })).filter((event) => event.externalId);
-    if (later.length) {
+    // Each with its class's code and name, so "bio final" can find "Final Exam (BSC1010, General Biology I)".
+    const { courses } = later.length ? await store.listCourses(db, user.id) : { courses: [] };
+    const named = (event: store.StoredEvent) => {
+      const course = courses.find((each) => classLabel(each) === event.course);
+      return `${event.title} ${event.course ?? ""} ${course?.name ?? ""}`.toLowerCase();
+    };
+    // A new item is a change only when each word of its title is in a later item's title or class (a word of 3 letters
+    // or more, as part of a word: "bio" is in "biology"), so a texted to-do never costs a second look.
+    const changed = new Set(
+      interpretation.actions.flatMap((action, index) => {
+        if (action.type !== "createEvent" || action.repeat) return [];
+        const words = action.title.toLowerCase().match(/[a-z0-9]{3,}/g)?.filter((word) => !CHANGE_SMALL_WORDS.has(word)) ?? [];
+        return words.length && later.some((event) => words.every((word) => named(event).includes(word))) ? [index] : [];
+      }),
+    );
+    if (later.length && (missedRead?.type === "readEvents" || missedDone >= 0 || missedDelete >= 0 || changed.size)) {
       try {
-        // Each with its class's code and name, so "bio final" can find "Final Exam (BSC1010, General Biology I)".
-        const { courses } = await store.listCourses(db, user.id);
         const withClass = (event: store.StoredEvent) => {
           const course = courses.find((each) => classLabel(each) === event.course);
           const known = toKnown(event);
@@ -428,6 +447,10 @@ export async function handleIncoming(
         if (missedDone >= 0) {
           const found = second.actions.find((action) => action.type === "updateEvent" && action.done === true && isLater(action.eventId));
           if (found?.type === "updateEvent" && found.eventId) interpretation.actions[missedDone] = { type: "updateEvent", eventId: found.eventId, done: true };
+        }
+        for (const index of [...(missedDelete >= 0 ? [missedDelete] : []), ...changed]) {
+          const found = second.actions.find((action) => (action.type === "updateEvent" || action.type === "deleteEvent") && isLater(action.eventId) && !("skip" in action));
+          if (found) interpretation.actions[index] = found;
         }
         const used = new Set(interpretation.actions.flatMap((action) => (action.type === "readEvents" ? (action.eventIds ?? []) : "eventId" in action && action.eventId ? [action.eventId] : [])));
         events.push(...later.filter((event) => used.has(event.id) && !events.some((each) => each.id === event.id)));
