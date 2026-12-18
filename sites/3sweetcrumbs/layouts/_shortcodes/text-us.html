@@ -1,0 +1,2 @@
+{{- /* "Text us at (her number) or " when the build has her number (#771); nothing when it doesn't, so "Questions? DM @..." still reads. */ -}}
+{{- with site.Params.phone }}Text us at <a href="tel:{{ site.Params.phoneLink }}">{{ . }}</a> or {{ end -}}

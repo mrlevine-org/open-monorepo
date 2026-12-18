@@ -1,0 +1,14 @@
+{{- /* Sourdough menu from the page's front matter, one column per price tier. */ -}}
+<div class="bread-menu">
+  {{- range .Page.Params.breads }}
+  <section>
+    <h3>{{ .tier }}</h3>
+    <p class="bread-menu-price">${{ .price }}</p>
+    <ul>
+      {{- range .loaves }}
+      <li><strong>{{ .name }}</strong> <em>{{ .flavor }}</em></li>
+      {{- end }}
+    </ul>
+  </section>
+  {{- end }}
+</div>

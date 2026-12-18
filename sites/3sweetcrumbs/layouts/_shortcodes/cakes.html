@@ -1,0 +1,15 @@
+{{- /* Signature cakes from the page's front matter, next to a photo of all three. */ -}}
+{{- $page := .Page -}}
+<div class="cakes">
+  {{- with $page.Resources.Get $page.Params.cakesImage }}
+  {{- partial "photo.html" (dict "img" . "alt" $page.Params.cakesAlt "width" 800 "class" "cakes-photo") }}
+  {{- end }}
+  <ul class="cakes-list">
+    {{- range $page.Params.cakes }}
+    <li>
+      <h3>{{ .name }}</h3>
+      <p>{{ .description }}</p>
+    </li>
+    {{- end }}
+  </ul>
+</div>

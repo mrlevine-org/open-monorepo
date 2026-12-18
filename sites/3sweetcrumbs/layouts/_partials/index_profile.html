@@ -1,0 +1,41 @@
+{{- /* Home page: logo and welcome next to the cake cart photo, then a card for each thing she sells. */ -}}
+<div class="home">
+  <section class="home-hero">
+    <div class="home-hero-text">
+      {{- with resources.Get "images/logo.png" }}
+      <img class="home-logo" src="{{ (.Resize "480x").RelPermalink }}" width="240" height="240" alt="">
+      {{- end }}
+      <h1 class="visually-hidden">{{ site.Title }}</h1>
+      <p class="home-tagline">{{ .Params.tagline }}</p>
+      <div class="home-intro">{{ .Content }}</div>
+      {{- partial "social_icons.html" (dict "align" "center") }}
+    </div>
+    {{- with .Params.hero }}
+    {{- with (site.GetPage .page).Resources.Get .image }}
+    {{- partial "photo.html" (dict "img" . "alt" $.Params.hero.alt "width" 1000 "class" "home-hero-photo" "eager" true) }}
+    {{- end }}
+    {{- end }}
+  </section>
+
+  <section class="home-cards">
+    {{- range .Params.cards }}
+    {{- $page := site.GetPage .page }}
+    {{- $alt := .alt }}
+    <a class="home-card" href="{{ $page.RelPermalink }}">
+      {{- with $page.Resources.Get .image }}
+      {{- partial "photo.html" (dict "img" (.Fill "900x700 Center") "alt" $alt "width" 900) }}
+      {{- end }}
+      <div class="home-card-body">
+        <h2>{{ .title }}</h2>
+        <p>{{ .text }}</p>
+        <span class="button">{{ .button }}</span>
+      </div>
+    </a>
+    {{- end }}
+  </section>
+
+  <section class="home-contact">
+    <p>Questions? {{ with site.Params.phone }}Text us at <a href="tel:{{ site.Params.phoneLink }}">{{ . }}</a>
+      or {{ end }}DM <a href="https://www.instagram.com/{{ site.Params.instagram }}/">@{{ site.Params.instagram }}</a>.</p>
+  </section>
+</div>

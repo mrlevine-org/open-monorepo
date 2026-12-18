@@ -1,0 +1,55 @@
+# www.3sweetcrumbs.com, served by heyyy (root ADR 0013, #107).
+baseURL = "https://www.3sweetcrumbs.com/"
+locale = "en-us"
+title = "Three Sweet Crumbs"
+enableEmoji = true
+disableKinds = ["rss", "taxonomy", "term"]
+
+# heyyy's shared theme (heyyy ADR 0021).
+themesDir = "../../packages"
+theme = "theme"
+
+[[menus.main]]
+  name = "Cake Cart"
+  pageRef = "/cake-cart"
+  weight = 10
+
+[[menus.main]]
+  name = "Sourdough"
+  pageRef = "/sourdough"
+  weight = 20
+
+[params]
+  description = "Charcuterie cake cart for your events and fresh, made-to-order sourdough bread. Fresh, local and homemade."
+  hideMeta = true
+  defaultTheme = "light"
+  disableThemeToggle = true
+  instagram = "3sweetcrumbs"
+  payments = "Cash, Zelle, Cash App and Venmo"
+  # Her phone and its tel: link (`phone`, `phoneLink`) come from the SITE_PARAMS secret at build, never from git (#771).
+
+  [params.label]
+    icon = "images/logo.png"
+    iconHeight = 40
+
+  [params.profileMode]
+    enabled = true
+
+  [[params.socialIcons]]
+    name = "instagram"
+    url = "https://www.instagram.com/3sweetcrumbs/"
+  [[params.socialIcons]]
+    name = "facebook"
+    url = "https://www.facebook.com/61585165293029/"
+  [[params.socialIcons]]
+    name = "tiktok"
+    url = "https://www.tiktok.com/@three.sweet.crumbs"
+
+  [params.assets]
+    favicon = "favicon.png"
+    favicon16x16 = "favicon.png"
+    favicon32x32 = "favicon.png"
+    apple_touch_icon = "apple-touch-icon.png"
+
+[markup.goldmark.parser.attribute]
+  block = true

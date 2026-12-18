@@ -1,0 +1,12 @@
+{{- /* Cake cart packages from the page's front matter. */ -}}
+<ul class="packages">
+  {{- range .Page.Params.packages }}
+  <li>
+    <span class="packages-guests">{{ .guests }} guests</span>
+    <span class="packages-price">{{ .price }}</span>
+    {{- with .extra }}
+    <span class="packages-extra">{{ . }}</span>
+    {{- end }}
+  </li>
+  {{- end }}
+</ul>

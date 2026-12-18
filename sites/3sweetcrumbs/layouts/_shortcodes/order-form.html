@@ -1,0 +1,75 @@
+{{- /* Sourdough order. heyyy emails every field to the owner (ADR 0019), so a loaf field is named "<name> ($<price>)", and the page leaves out the ones at 0 and sends the total as a field. */ -}}
+<form class="order-form" method="post" action="/api/form" id="bread-order">
+  <input type="hidden" name="_thanks" value="/order-received/">
+  <input type="hidden" name="Total" id="bread-total">
+  <fieldset>
+    <legend>How many of each?</legend>
+    {{- range .Page.Params.breads }}
+    {{- $price := .price }}
+    <p class="loaf-tier">{{ .tier }} · ${{ $price }}</p>
+    {{- range .loaves }}
+    <label class="loaf">
+      <span>{{ .name }} <em>{{ .flavor }}</em></span>
+      <input type="number" name="{{ .name }} (${{ $price }})" min="0" max="20" value="0" inputmode="numeric" data-price="{{ $price }}">
+    </label>
+    {{- end }}
+    {{- end }}
+    <p class="loaf-total" aria-live="polite">Total: <strong>$0</strong></p>
+  </fieldset>
+  <label>Customize your loaf <textarea name="Customizations" rows="3" maxlength="2000" placeholder="Extra cheese, a different mix-in, a loaf that's not on the menu…"></textarea></label>
+  <label>Pickup day
+    <select name="Pickup" required data-pickup-days></select>
+  </label>
+  <div class="form-row">
+    <label>Your name <input name="Name" autocomplete="name" required maxlength="100"></label>
+    <label>Phone <input name="Phone" type="tel" autocomplete="tel" required maxlength="30"></label>
+  </div>
+  <label>Email (optional) <input name="Email" type="email" autocomplete="email" maxlength="200"></label>
+  <label class="visually-hidden" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+  <button type="submit" class="button">Place My Order</button>
+  <p class="form-note">We'll text you to confirm your order and pickup details.</p>
+</form>
+<noscript><p class="form-note">This form needs JavaScript to add up your order.{{ with site.Params.phone }} To order without it, text us at <a href="tel:{{ site.Params.phoneLink }}">{{ . }}</a>.{{ end }}</p></noscript>
+<script>
+  (function () {
+    var form = document.getElementById('bread-order');
+    var loaves = form.querySelectorAll('[data-price]');
+
+    // Keep a running total so people know what they'll owe.
+    function total() {
+      var sum = 0;
+      loaves.forEach(function (input) { sum += (parseInt(input.value, 10) || 0) * Number(input.dataset.price); });
+      return sum;
+    }
+    form.addEventListener('input', function () {
+      form.querySelector('.loaf-total strong').textContent = '$' + total();
+    });
+    form.addEventListener('submit', function (e) {
+      if (total() === 0) {
+        e.preventDefault();
+        alert('Please choose at least one loaf.');
+        return;
+      }
+      // Only the loaves they chose are sent (a disabled field isn't), with the total they saw.
+      loaves.forEach(function (input) { if (!(parseInt(input.value, 10) > 0)) input.disabled = true; });
+      document.getElementById('bread-total').value = '$' + total();
+    });
+    // Coming back to the form (the Back button) must leave every loaf field usable.
+    window.addEventListener('pageshow', function () { loaves.forEach(function (input) { input.disabled = false; }); });
+
+    // Orders placed Wednesday–Friday are ready Tuesday; Saturday–Tuesday, Thursday.
+    // List the earliest pickup day first, then the next few after it.
+    var day = new Date();
+    day.setHours(0, 0, 0, 0);
+    var select = form.querySelector('[data-pickup-days]');
+    var dow = day.getDay();
+    var target = (dow >= 3 && dow <= 5) ? 2 : 4; // Wed–Fri → Tuesday, otherwise Thursday
+    var d = new Date(day);
+    do { d.setDate(d.getDate() + 1); } while (d.getDay() !== target);
+    for (var i = 0; i < 6; i++) {
+      var label = d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+      select.add(new Option(label + (i === 0 ? ' (earliest)' : ''), label));
+      do { d.setDate(d.getDate() + 1); } while (d.getDay() !== 2 && d.getDay() !== 4);
+    }
+  })();
+</script>

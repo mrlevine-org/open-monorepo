@@ -1,0 +1,47 @@
+{{- /* Cake cart booking request. heyyy emails every field to the owner, using each field's name as its label (heyyy ADR 0019). */ -}}
+<form class="order-form" method="post" action="/api/form">
+  <input type="hidden" name="_thanks" value="/booking-received/">
+  <div class="form-row">
+    <label>Your name <input name="Name" autocomplete="name" required maxlength="100"></label>
+    <label>Phone <input name="Phone" type="tel" autocomplete="tel" required maxlength="30"></label>
+  </div>
+  <label>Email <input name="Email" type="email" autocomplete="email" required maxlength="200"></label>
+  <div class="form-row">
+    <label>Event date <input name="Event date" type="date" required data-min-days="7"></label>
+    <label>Start time <input name="Start time" type="time"></label>
+  </div>
+  <label>What are you celebrating? <input name="Occasion" placeholder="Birthday, baby shower, wedding…" maxlength="200"></label>
+  <label>Event address <input name="Event address" autocomplete="street-address" required maxlength="300"></label>
+  <label>Package
+    <select name="Package" required>
+      <option value="">Choose a package</option>
+      {{- range .Page.Params.packages }}
+      <option>{{ .guests }} guests ({{ .price }})</option>
+      {{- end }}
+      <option>Not sure yet</option>
+    </select>
+  </label>
+  <fieldset>
+    <legend>Cakes you'd like</legend>
+    {{- range .Page.Params.cakes }}
+    <label class="check"><input type="checkbox" name="Cakes" value="{{ .name }}"> {{ .name }}</label>
+    {{- end }}
+    {{- range slice "Chocolate Cake" "Vanilla Cake" "Confetti Cake" "Red Velvet Cake" }}
+    <label class="check"><input type="checkbox" name="Cakes" value="{{ . }}"> {{ . }}</label>
+    {{- end }}
+    <label class="check"><input type="checkbox" name="Cakes" value="Build your own"> Build your own</label>
+  </fieldset>
+  <label>Anything else we should know? <textarea name="Notes" rows="4" maxlength="2000" placeholder="Theme, colors, allergies, alcohol-free whipped cream…"></textarea></label>
+  {{- /* Bots fill in every field; people never see this one. */}}
+  <label class="visually-hidden" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+  <button type="submit" class="button">Request My Booking</button>
+  <p class="form-note">This is a request, not a confirmed booking. We'll text you to confirm your date and the 50% deposit.</p>
+</form>
+<script>
+  // The cart needs at least a week's notice, so don't let people pick an earlier date.
+  document.querySelectorAll('[data-min-days]').forEach(function (input) {
+    var d = new Date();
+    d.setDate(d.getDate() + Number(input.dataset.minDays));
+    input.min = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  });
+</script>
