@@ -62,7 +62,7 @@ Shared code goes in `packages/`, only once two apps need it. Every site heyyy se
 
 ## Model and Effort
 
-At the start of each slice, Claude suggests a model and effort in one line, picking the cheapest that will do the job well, to save tokens, cost and carbon: for example a smaller model or lower effort for routine edits, Opus at high effort for a hard bug, a security review or a design decision. It's a click-quiz: go on the model he's on, or switch first. A switch applies only to his next message, so picking it ends the turn, and he types `/model` and goes on. Mr. Levine switches; Claude never assumes which one he's on.
+At the start of each slice, Claude suggests a model and effort in one line, picking the cheapest that will do the job well, to save tokens, cost and carbon: for example a smaller model or lower effort for routine edits, Opus at high effort for a hard bug, a security review or a design decision. It's a click-quiz: go on the model he's on, or switch first. He can switch with `/model` while the pop-up is open, so the quiz never ends the turn: Claude goes on with his answer, on whichever model he picked. Mr. Levine switches; Claude never assumes which one he's on.
 
 ## Agent skills
 
