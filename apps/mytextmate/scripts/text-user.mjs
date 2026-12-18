@@ -1,13 +1,23 @@
 // Sends one hand-written text to a user, from the MyTextMate number. Writes to production.
-//   npm run text -- 1234 "Sorry about that! ..."   (the last 4 digits of their number, then the text; more digits when
+//   npm run text -- 1234 "Your list ..."   (the last 4 digits of their number, then the text; more digits when
 //   several numbers share the last 4)
+//   npm run text -- 1234 "Your list ..." --at 2026-12-18T10:00-05:00   wait until then (a time with its UTC offset)
 // The text is saved in their thread as queued, so the Worker's every-minute retry sends it with its own Bandwidth
-// login, and this script waits up to 3 minutes to show how it went. Only send what Mr. Levine approved word for word.
+// login, and this script waits up to 3 minutes to show how it went (not with --at). Correction texts go 10 AM to 8 PM in
+// the user's time zone (use --at outside it). Only send what Mr. Levine approved word for word.
 
 import { spawnSync } from "node:child_process";
 
-const [last4, body] = process.argv.slice(2);
-if (!/^\d{4,10}$/.test(last4 ?? "") || !body?.trim()) throw new Error('usage: npm run text -- 1234 "the text"');
+const args = process.argv.slice(2);
+const atIndex = args.indexOf("--at");
+const at = atIndex >= 0 ? args.splice(atIndex, 2)[1] : undefined;
+const [last4, body] = args;
+if (!/^\d{4,10}$/.test(last4 ?? "") || !body?.trim()) throw new Error('usage: npm run text -- 1234 "the text" [--at 2026-12-18T10:00-05:00]');
+// A time with its UTC offset, still ahead, so a typo can't send it now or never.
+const sendAfter = at ? new Date(at) : undefined;
+if (at && (!/[+-]\d\d:\d\d$|Z$/.test(at) || Number.isNaN(sendAfter.getTime()) || sendAfter.getTime() <= Date.now())) {
+  throw new Error("--at needs a time still ahead, with its UTC offset: 2026-12-18T10:00-05:00");
+}
 // The retry sends the body as saved, without the plain-character pass replies get (see src/core/plainText.ts).
 if (/[^\x20-\x7e\n]/.test(body)) throw new Error("use plain characters only: no curly quotes, dashes, emoji or accents");
 // Windows can only start npx through a shell, where a double quote would end the SQL early.
@@ -35,8 +45,12 @@ if (user.optedOut) throw new Error(`${last4} texted STOP: carriers forbid textin
 
 const id = crypto.randomUUID();
 sql(
-  `INSERT INTO messages (id, userId, direction, kind, channel, body, status, attempts) VALUES (${quote(id)}, ${quote(user.id)}, 'out', 'note', 'Bandwidth', ${quote(body)}, 'queued', 0)`,
+  `INSERT INTO messages (id, userId, direction, kind, channel, body, status, attempts, sendAfter) VALUES (${quote(id)}, ${quote(user.id)}, 'out', 'note', 'Bandwidth', ${quote(body)}, 'queued', 0, ${sendAfter ? quote(sendAfter.toISOString()) : "NULL"})`,
 );
+if (sendAfter) {
+  console.log(`Queued for ${last4}, to go out at ${sendAfter.toISOString()}. The every-minute job sends it then, within 3 hours.`);
+  process.exit(0);
+}
 console.log(`Queued for ${last4}. The every-minute job sends it...`);
 
 for (let waited = 0; waited < 180; waited += 15) {

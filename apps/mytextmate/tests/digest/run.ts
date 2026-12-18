@@ -284,6 +284,22 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    // #765: a queued text with a sendAfter still ahead waits, then goes out at that time without "Sorry, this is late".
+    name: "a queued text waits for its sendAfter, then goes out on time",
+    async run() {
+      const t = setUp();
+      const due = new Date(NOW.getTime() + 60 * 60_000);
+      t.fake.sqlite.exec(`INSERT INTO messages (id, userId, direction, kind, channel, body, status, attempts, createdAt, sendAfter)
+        VALUES ('later', 'student', 'out', 'note', 'Test', 'Hello', 'queued', 0, '${NOW.toISOString()}', '${due.toISOString()}')`);
+      const sent: string[] = [];
+      const output: Output = { name: "Test", send: async (_address, body) => (sent.push(body), { id: "test" }) };
+      await sendQueued({ db: t.fake.db, outputs: { Test: output }, now: NOW });
+      const early = sent.length;
+      await sendQueued({ db: t.fake.db, outputs: { Test: output }, now: new Date(due.getTime() + 30_000) });
+      return early === 0 && sent.length === 1 && sent[0] === "Hello" ? undefined : JSON.stringify({ early, sent });
+    },
+  },
+  {
     // Security follow-up 3 (2026-11-05): 2 years with no text in and none sent deletes an account and all it holds; an
     // opted-out number is kept only so it's never texted again, and its new account starts opted out.
     name: "accounts unused for 2 years are deleted, keeping only opted-out numbers",

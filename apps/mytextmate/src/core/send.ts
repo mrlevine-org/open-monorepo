@@ -66,8 +66,8 @@ export async function sendQueued({
   outputs: Record<string, Output>;
   now: Date;
 }): Promise<void> {
-  for (const queued of await store.listQueued(db)) {
-    const ageMs = now.getTime() - new Date(queued.createdAt).getTime();
+  for (const queued of await store.listQueued(db, now)) {
+    const ageMs = now.getTime() - new Date(queued.dueAt).getTime();
     const output = outputs[queued.channel];
     if (ageMs > MAX_AGE_MS || !output || !queued.address || !queued.body) {
       await store.recordRetry(db, queued.id, { status: "gaveUp", error: ageMs > MAX_AGE_MS ? "gave up: too old" : "gave up: nothing to send it with" });

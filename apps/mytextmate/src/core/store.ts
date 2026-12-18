@@ -815,16 +815,20 @@ export interface QueuedText {
   address: string | null; // the user's address for that output, if they still have one
   body: string | null;
   attempts: number;
-  createdAt: string; // UTC ISO
+  dueAt: string; // UTC ISO: when it was due to go out (its sendAfter, else when it was queued)
 }
 
-export async function listQueued(db: D1Database): Promise<QueuedText[]> {
+// Queued texts that are due, oldest first: one with a sendAfter still ahead waits (#765).
+export async function listQueued(db: D1Database, now: Date): Promise<QueuedText[]> {
   const { results } = await db
     .prepare(
-      `SELECT messages.id, messages.userId, messages.channel, contacts.address, messages.body, messages.attempts, messages.createdAt
+      `SELECT messages.id, messages.userId, messages.channel, contacts.address, messages.body, messages.attempts,
+        COALESCE(messages.sendAfter, messages.createdAt) AS dueAt
       FROM messages LEFT JOIN contacts ON contacts.userId = messages.userId AND contacts.output = messages.channel
-      WHERE messages.status = 'queued' ORDER BY messages.createdAt LIMIT 100`,
+      WHERE messages.status = 'queued' AND (messages.sendAfter IS NULL OR messages.sendAfter <= ?)
+      ORDER BY dueAt LIMIT 100`,
     )
+    .bind(now.toISOString())
     .all<QueuedText>();
   return results;
 }
