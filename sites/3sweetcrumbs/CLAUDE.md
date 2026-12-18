@@ -13,13 +13,15 @@ Three Sweet Crumbs, at www.3sweetcrumbs.com: a friend's home bakery with a charc
 
 ## Rules
 
+- **She decides her menu.** When she asks to rename a loaf or change what's in it, do it. A loaf's `flavor` line holds its ingredients and options ("Pumpkin Spice, with or without cranberries"), so change that line. Use the fields that are already there: don't add a field, a layout or CSS for a menu edit. If the loaf isn't on the menu, or she hasn't said the new name, price tier or flavor, change nothing and say what you need.
+- **Her ordering and booking rules are hers.** The pickup days and the order windows (orders Wednesday to Friday are ready Tuesday, Saturday to Tuesday Thursday), the week's notice and the deposit change only as she says. If a request would change how ordering works and she hasn't said how, say what you need to know and change nothing.
 - **WCAG 2.1 AA.** One `h1` per page, a skip link, a label on every field, and alt text on every photo that says what it shows.
 - **No faces, no metadata, 1,400 px at most.** Every photo is resized and stripped (`ffmpeg -map_metadata -1`) before it is committed: it stays in git history for good.
 - **Test the forms only with your own details and "TEST" in the notes.** Every live copy emails her real inbox.
 
 ## Decided (by the owner, in the old repo)
 
-- Signature cakes stay unnamed. The bread menu's flavor names stay as they are.
+- Signature cakes stay unnamed.
 - Bread is picked up in Tamarac and paid for at pickup. The site gives only the city; she texts the address when she confirms.
 - Cart bookings need a week's notice. Every guest gets two cakes.
 
