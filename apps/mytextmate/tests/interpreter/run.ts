@@ -165,6 +165,12 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
     run: () => interpret("Changed schedule: Bio starts at a different time. 12:00pm tomorrow", { actions: [{ action: "createEvent", title: "Bio", date: "2026-11-18", when: "tomorrow", time: "12:00" }] }),
     expect: { actions: [{ type: "createEvent", title: "Bio", localDateTime: "2026-11-18T12:00" }] },
   },
+  // #759: late in the evening the model read "now" as tomorrow.
+  {
+    name: "\"between now and march\" starts today, even at 9 PM",
+    run: () => interpret("anything between now and march", { actions: [{ action: "readEvents", from: "2026-11-18", to: "2027-03-31" }] }, [], new Date("2026-11-17T21:00:00Z")),
+    expect: { actions: [{ type: "readEvents", from: "2026-11-17", through: "2027-03-31" }] },
+  },
   // Reflect 2026-11-19: a phone number is never a time ("(844) 625-5299" was saved at 8:44 AM).
   {
     name: "a phone number in a to-do is never a time",

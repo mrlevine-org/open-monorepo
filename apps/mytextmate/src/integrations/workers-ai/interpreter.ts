@@ -878,7 +878,8 @@ function spanOf(item: ModelAction, localNow: Date, text: string): { from: string
   const today = localNow.toISOString().slice(0, 10);
   const real = (date: string) => new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
   if (!real(from) || !real(to) || to < from || to < today) return undefined;
-  const start = from < today ? today : from;
+  // "Now" starts a stretch today, even late in the evening, when the model reads it as tomorrow (#759).
+  const start = from < today || /\b(?:between|from)\s+now\b/i.test(text) ? today : from;
   const days = (Date.parse(to) - Date.parse(start)) / 86_400_000;
   return days <= MAX_READ_DAYS ? { from: start, through: to } : undefined;
 }
