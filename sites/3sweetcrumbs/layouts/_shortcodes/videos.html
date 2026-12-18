@@ -1,0 +1,15 @@
+{{- /* Row of the videos listed under "eventVideos" in the page's front matter, from the shared media bucket (root ADR 0014).
+       Each `name` has <mediaURL>/videos/<name>.mp4, .vtt (captions, required) and .jpg (poster). */ -}}
+{{- $base := site.Params.mediaURL | default "https://media.mrlevine.com" -}}
+<div class="videos">
+  {{- range .Page.Params.eventVideos }}
+  <figure>
+    <video controls playsinline preload="none" poster="{{ $base }}/videos/{{ .name }}.jpg" aria-label="{{ .alt }}" crossorigin="anonymous">
+      <source src="{{ $base }}/videos/{{ .name }}.mp4" type="video/mp4">
+      <track kind="captions" src="{{ $base }}/videos/{{ .name }}.vtt" srclang="en" label="English" default>
+    </video>
+    <figcaption>{{ .caption }}</figcaption>
+  </figure>
+  {{- end }}
+</div>
+{{- /**/ -}}

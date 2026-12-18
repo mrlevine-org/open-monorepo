@@ -8,6 +8,7 @@ Three Sweet Crumbs, at www.3sweetcrumbs.com: a friend's home bakery with a charc
 - **Menus and prices live in a page's front matter,** and a shortcode renders them: `breads` on `content/sourdough/index.md` (a loaf is a `name`, a `flavor` and its `ingredients`, in a price tier; a tier can have a `unit`, like "pack of 6"), `packages` and `cakes` on `content/cake-cart/index.md`, `cards` and `hero` on `content/_index.md`. The booking and order forms read the same lists, so a new loaf or package shows in both.
 - **Her own look stays here:** the mint, gold and blush colors, script headings and card layouts (`assets/css/extended/style.css`, `layouts/_partials/`, the shortcodes in `layouts/_shortcodes/`). The photo gallery is the theme's.
 - **Forms post to heyyy** ([heyyy ADR 0019](../../apps/heyyy/docs/adr/0019-forms-email-the-owner.md)), which emails every field to the owner's sign-in email and then shows `/booking-received/` or `/order-received/`. The order form leaves out loaves at 0 and sends its own `Total`. The old Worker's date and time formatting is gone, so the email shows a date as `2026-12-31` and a time as `19:30`.
+- **Her event videos live in the shared media bucket,** not git ([root ADR 0014](../../docs/adr/0014-big-media-in-one-r2-bucket.md)): `videos/3sweetcrumbs-<name>.mp4`, `.vtt` (captions, required) and `.jpg` (poster) at media.mrlevine.com, listed as `eventVideos` on the cake cart page and shown by the `videos` shortcode. They have music and no speech, so the captions are music cues. Strip a new video's metadata (`-map_metadata -1`) before uploading.
 - **Her phone number is never in git** (root rule). Pages use the `text-us` shortcode and `site.Params.phone`, which the build fills from the `SITE_PARAMS` secret (`.github/actions/site-params`, #771). Pages must read fine with it empty: the agent's own checks build without it.
 - **`npm test`** builds the site and checks the pages (`test/`), including that no email or phone is in the source and no photo has metadata or is over 1,400 px. It needs Hugo installed.
 
@@ -28,4 +29,4 @@ Three Sweet Crumbs, at www.3sweetcrumbs.com: a friend's home bakery with a charc
 ## Open
 
 - Her answers: whether TikTok is @three.sweet.crumbs and the Facebook link is right, which toppings guests can pick for build-your-own cakes, and whether red velvet is one.
-- Her videos: compress them and add them to the pages.
+- Whether the Sweet 16 and farmers market videos (faces) are okay with the people in them. Mr. Levine assumed the owner is, since she approves the live site (2026-12-18).

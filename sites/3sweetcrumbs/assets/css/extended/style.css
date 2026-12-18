@@ -541,3 +541,31 @@ a:hover .button {
     padding: 1.25rem;
   }
 }
+
+/* Event videos on the cake cart page */
+.videos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.videos figure {
+  margin: 0;
+}
+
+.videos video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+  background: #000;
+  border-radius: var(--radius);
+}
+
+.videos figcaption {
+  margin-top: 0.4rem;
+  text-align: center;
+  color: var(--secondary);
+  font-size: 0.9rem;
+}

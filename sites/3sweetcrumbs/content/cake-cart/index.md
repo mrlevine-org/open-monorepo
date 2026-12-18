@@ -30,6 +30,16 @@ gallery:
     alt: A pineapple coconut tin cake piped with frosting and toasted coconut
   - src: images/tin-cakes-tools.jpg
     alt: Six tin cakes on a cooling rack next to gold measuring spoons, a whisk and a rolling pin
+eventVideos:
+  - name: 3sweetcrumbs-sweet-16
+    caption: A Sweet 16
+    alt: The cake cart at a Sweet 16 party, with guests building cakes at the toppings bar
+  - name: 3sweetcrumbs-farmers-market
+    caption: How to build your own
+    alt: Building a cake at a farmers market, step by step from cake to frosting to toppings
+  - name: 3sweetcrumbs-baby-shower
+    caption: Setting up the cart
+    alt: A walk around the cake cart set up for a party, with its umbrella, toppings and menu sign
 ---
 
 ![The Three Sweet Crumbs cake cart set up by a lake, with a fringed umbrella, pink tulips and a menu sign](images/cart.jpg)
@@ -47,6 +57,10 @@ Think of it as a charcuterie board for cakes. Each guest:
 1. Picks a cake: chocolate, vanilla or confetti.
 2. Picks a frosting: white chocolate ganache, milk chocolate ganache, or whipped cream (plain or with Grand Marnier).
 3. Adds their favorite toppings.
+
+## See It in Action
+
+{{< videos >}}
 
 ## Packages
 

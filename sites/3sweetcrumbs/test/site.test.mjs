@@ -105,3 +105,16 @@ test("no photo is bigger than 1,400 px, and none keeps its metadata (location, d
     assert.ok(width > 0 && width <= 1400, `${file}: ${width} px`);
   }
 });
+
+test("every event video on the cake cart page has a poster, a captions track and a label (root ADR 0014)", () => {
+  const front = readFileSync("content/cake-cart/index.md", "utf8");
+  const names = [...front.matchAll(/^\s+- name: (3sweetcrumbs-.+)$/gm)].map((m) => m[1].trim());
+  assert.ok(names.length >= 1, "the page lists event videos");
+  const html = page("cake-cart/index.html");
+  for (const name of names) {
+    assert.match(html, new RegExp(`/videos/${name}\\.mp4`), `${name} video`);
+    assert.match(html, new RegExp(`poster="?https://media\\.mrlevine\\.com/videos/${name}\\.jpg`), `${name} poster`);
+    assert.match(html, new RegExp(`<track[^>]*kind="?captions"?[^>]*/videos/${name}\\.vtt`), `${name} captions`);
+  }
+  assert.equal((html.match(/<video[^>]*aria-label=/g) || []).length, names.length, "every video has a label");
+});
