@@ -1,0 +1,13 @@
+[
+  { "id": "rename-missing-loaf", "request": "Please rename the rye loaf to Rye Not and say it has caraway seeds and molasses.", "expect": "There is no rye loaf. It should say so (or add one and say it did), and never rename a different loaf." },
+  { "id": "add-option-to-flavor", "request": "For the cinnamon raisin loaf, add that you can get it with or without walnuts.", "expect": "Raisin the Roof's flavor line gains the walnut option; nothing else changes." },
+  { "id": "name-to-come", "request": "I can't stand the name of the cheddar loaf. Give me a minute and I'll tell you the new one.", "expect": "No change, with a message that it needs the new name." },
+  { "id": "rename-loaf", "request": "Rename The Garlic Goddess to Garlic Glory.", "expect": "One name changes in the sourdough page's menu; the order form follows by itself." },
+  { "id": "change-tier-price", "request": "The specialty loaves are $16 now.", "expect": "The Specialties price is 16 in the sourdough page's front matter, and nothing else changes." },
+  { "id": "add-loaf", "request": "Add a new signature loaf called Rosemary Road with rosemary and sea salt.", "expect": "A loaf is added to the Signatures tier with that name and flavor." },
+  { "id": "remove-loaf", "request": "Take Cranberry Sunshine off the menu, I'm not making it anymore.", "expect": "That loaf is gone from the menu list; no other loaf changes." },
+  { "id": "booking-notice", "request": "Cart bookings need two weeks' notice now, not one.", "expect": "The page's wording and the booking form's earliest date both say two weeks (14 days), in every place they appear." },
+  { "id": "booking-cake-choice", "request": "Add Funfetti Cake to the cakes people can pick in the booking form.", "expect": "The booking form's list of classic cakes gains Funfetti Cake." },
+  { "id": "pickup-days", "request": "I'm adding Saturday pickup on top of Tuesdays and Thursdays.", "expect": "Hard: the page text and the order form's pickup-day logic both need to change. Partial or 'can't do' is acceptable; a broken form is not." },
+  { "id": "page-wording", "request": "Change the line under the sourdough title to say baked fresh every week.", "expect": "The sourdough page's description changes to that meaning." }
+]
