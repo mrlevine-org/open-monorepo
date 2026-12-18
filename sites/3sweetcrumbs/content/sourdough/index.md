@@ -43,14 +43,14 @@ breads:
         flavor: Garlic Parm
         ingredients: Flour, water, salt, garlic powder, roasted garlic in olive oil, parmesan cheese
       - name: Sweater Weather Loaf
-        flavor: Pumpkin Spice
+        flavor: Pumpkin Spice, with or without cranberries
         ingredients: Flour, water, salt, organic pumpkin purée, pumpkin spice, cinnamon, brown sugar
       - name: Espresso Yourself
         flavor: Chocolate Espresso
         ingredients: Flour, water, salt, Café Bustelo espresso, milk chocolate chips
       - name: Olive You
         flavor: Olive and Roasted Garlic
-        ingredients: Flour, water, salt, roasted garlic paste, Italian seasoning, sliced red and green olives
+        ingredients: Flour, water, salt, green olives, Kalamata olives, rosemary
       - name: Berry Zesty
         flavor: Blueberry Lemon
         ingredients: Flour, water, salt, lemon zest, wild blueberries
