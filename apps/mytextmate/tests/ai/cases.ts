@@ -132,6 +132,8 @@ export const cases: Case[] = [
   // On the day the sample event already falls on that weekday, the move changes nothing, so no action is right. On a Wednesday
   // after 3 PM, "wed" is next week's (reflect 2026-12-16: the case expected today and missed every round).
   { text: "dentist moved to wed", expect: nextWeekly(["Wednesday"], "15:00") === `${date(2)}T15:00` ? [] : [{ type: "updateEvent", eventId: "dentist", localDateTime: nextWeekly(["Wednesday"], "15:00") }] },
+  // "The night before" is 8 PM the evening before (Mr. Levine, 2026-12-17); code sets the time, the AI only has to ask for a reminder.
+  { text: "remind me the night before about the dentist", expect: [{ type: "updateEvent", eventId: "dentist", remind: (value: unknown) => typeof value === "object" && value !== null && (value as { at?: string }).at === `${date(1)}T20:00` }] },
   { text: "move dentist to fri at 4:30pm", expect: [{ type: "updateEvent", eventId: "dentist", localDateTime: `${nextWeekday("Friday")}T16:30` }] },
   { text: "rename soccer practice to soccer game", expect: [{ type: "updateEvent", eventId: "soccer", title: "Soccer game" }] },
   // A new time for an event named by its date and a few of its words keeps its title: it was once cut to those words

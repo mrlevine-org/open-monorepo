@@ -148,6 +148,17 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
     run: () => interpret("remind me later tonight to do the lab writeup", { actions: [{ action: "updateEvent", event: "E1", remind: true }] }, [labToday], new Date("2026-11-17T20:30:00Z")),
     expect: { actions: [{ type: "updateEvent", eventId: "lab", remind: true }] },
   },
+  // Reflect 2026-12-12: "remind me the night before" texts at 8 PM the evening before.
+  {
+    name: "\"remind me the night before\" is a reminder at 8 PM the evening before",
+    run: () => interpret("remind me the night before about the dentist", { actions: [{ action: "updateEvent", event: "E1", remind: "early" }] }, [dentist]),
+    expect: { actions: [{ type: "updateEvent", eventId: "dentist", remind: { at: "2026-11-18T20:00" } }] },
+  },
+  {
+    name: "a new event's night-before reminder is 8 PM the evening before",
+    run: () => interpret("remind me the night before: chem exam fri 9am", { actions: [{ action: "createEvent", title: "Chem exam", date: "2026-11-20", when: "fri", time: "09:00", remind: true }] }),
+    expect: { actions: [{ type: "createEvent", title: "Chem exam", localDateTime: "2026-11-20T09:00", appointment: true, remind: { at: "2026-11-19T20:00" } }] },
+  },
   // Reflect 2026-11-19: a phone number is never a time ("(844) 625-5299" was saved at 8:44 AM).
   {
     name: "a phone number in a to-do is never a time",

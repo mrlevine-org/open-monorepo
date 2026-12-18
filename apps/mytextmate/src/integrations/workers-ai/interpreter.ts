@@ -236,7 +236,7 @@ function readResult(result: WorkersAiResult, context: InterpreterContext, text: 
     valid.filter((action, index) => valid.findIndex((other) => JSON.stringify(other) === JSON.stringify(action)) === index),
     text,
   );
-  const remindTonight = tonightAt(kept, text, context);
+  const remindTonight = nightBeforeAt(tonightAt(kept, text, context), text, context);
   // "ok i booked the hotel" finishes a saved "Book hotel in Tampa", whatever the model made of it (reflect 2026-11-17).
   const finished = pastTenseDone(context.events, text);
   const actions = finished.length ? withDone(remindTonight, finished) : remindTonight;
@@ -311,6 +311,31 @@ function tonightAt(actions: Action[], text: string, { events, localNow }: Interp
     if (action.type !== "updateEvent" || !action.eventId || !action.remind || "skip" in action) return action;
     const event = events.find((each) => each.id === action.eventId);
     return dueTonight(action.localDateTime ?? event?.localDateTime, action.allDay ?? event?.allDay) ? { ...action, remind: at } : action;
+  });
+}
+
+// "Remind me the night before" texts at 8 PM the evening before the item's day, not at the item's own time (reflect
+// 2026-12-12; 8 PM decided by Mr. Levine, 2026-12-17). Not for a repeat, nor once that 8 PM has passed.
+const NIGHT_BEFORE = /\b(night|evening) before\b/i;
+
+function nightBeforeAt(actions: Action[], text: string, { events, localNow }: InterpreterContext): Action[] {
+  if (!NIGHT_BEFORE.test(text) || !REMIND_WORDS.test(text)) return actions;
+  const now = localNow.toISOString().slice(0, 16);
+  const at = (localDateTime: string | null | undefined): { at: string } | undefined => {
+    if (!localDateTime) return undefined;
+    const evening = `${new Date(Date.parse(`${localDateTime.slice(0, 10)}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)}T${TONIGHT_HOUR}`;
+    return evening > now ? { at: evening } : undefined;
+  };
+  return actions.map((action) => {
+    if (action.type === "createEvent" && action.remind && !action.repeat) {
+      const remind = at(action.localDateTime);
+      return remind ? { ...action, remind } : action;
+    }
+    if (action.type !== "updateEvent" || !action.eventId || !action.remind || "skip" in action) return action;
+    const event = events.find((each) => each.id === action.eventId);
+    if (event?.repeat) return action;
+    const remind = at(action.localDateTime ?? event?.localDateTime);
+    return remind ? { ...action, remind } : action;
   });
 }
 
