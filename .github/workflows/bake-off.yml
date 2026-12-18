@@ -1,0 +1,50 @@
+# A bake-off for heyyy's agent on one site (#107): runs a list of made-up requests several times each through the same agent
+# and checks as real requests (apps/heyyy/scripts/answer-request.ts), on copies of sites/<name>. Started by hand from the
+# Actions tab; the answers and diffs are saved as a download, and the summary is on the run's page. Nothing is committed,
+# published or emailed. Secrets: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN (Workers AI rights only).
+name: bake-off
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: The site's folder name in sites/
+        default: 3sweetcrumbs
+      rounds:
+        description: How many times to run each request
+        default: "3"
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: ./.github/actions/install-hugo
+      - run: npm ci
+      - uses: ./.github/actions/site-params
+        with:
+          site: ${{ inputs.site }}
+          params: ${{ secrets.SITE_PARAMS }}
+      - name: Run the requests
+        env:
+          SITE: ${{ inputs.site }}
+          ROUNDS: ${{ inputs.rounds }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
+        run: |
+          if ! [[ "$SITE" =~ ^[a-z0-9-]+$ ]] || ! [[ "$ROUNDS" =~ ^[1-9]$ ]]; then echo "::error::Bad site or rounds."; exit 1; fi
+          node apps/heyyy/scripts/bake-off.ts "sites/$SITE" "apps/heyyy/test/bake-off/$SITE.json" "$ROUNDS" "$RUNNER_TEMP/bake-off"
+      - name: Summary
+        if: always()
+        run: '[ -f "$RUNNER_TEMP/bake-off/summary.md" ] && cat "$RUNNER_TEMP/bake-off/summary.md" >> "$GITHUB_STEP_SUMMARY" || true'
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: bake-off-${{ inputs.site }}
+          path: ${{ runner.temp }}/bake-off
