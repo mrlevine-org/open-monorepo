@@ -3,10 +3,11 @@
   {{- range .Page.Params.breads }}
   <section>
     <h3>{{ .tier }}</h3>
-    <p class="bread-menu-price">${{ .price }}</p>
+    <p class="bread-menu-price">${{ .price }}{{ with .unit }} <small>/ {{ . }}</small>{{ end }}</p>
     <ul>
       {{- range .loaves }}
-      <li><strong>{{ .name }}</strong> <em>{{ .flavor }}</em></li>
+      <li><strong>{{ .name }}</strong> <em>{{ .flavor }}</em>
+        {{- with .ingredients }} <small class="ingredients">{{ . }}</small>{{ end }}</li>
       {{- end }}
     </ul>
   </section>

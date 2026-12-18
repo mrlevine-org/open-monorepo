@@ -6,15 +6,16 @@
     <legend>How many of each?</legend>
     {{- range .Page.Params.breads }}
     {{- $price := .price }}
-    <p class="loaf-tier">{{ .tier }} · ${{ $price }}</p>
+    {{- $unit := .unit }}
+    <p class="loaf-tier">{{ .tier }} · ${{ $price }}{{ with $unit }} per {{ . }}{{ end }}</p>
     {{- range .loaves }}
     <label class="loaf">
       <span>{{ .name }} <em>{{ .flavor }}</em></span>
-      <input type="number" name="{{ .name }} (${{ $price }})" min="0" max="20" value="0" inputmode="numeric" data-price="{{ $price }}">
+      <input type="number" name="{{ .name }}{{ with $unit }}, {{ . }}{{ end }} (${{ $price }})" min="0" max="20" value="0" inputmode="numeric" data-price="{{ $price }}">
     </label>
     {{- end }}
     {{- end }}
-    <p class="loaf-total" aria-live="polite">Total: <strong>$0</strong></p>
+    <p class="loaf-total" aria-live="polite">Total due at pickup: <strong>$0</strong></p>
   </fieldset>
   <label>Customize your loaf <textarea name="Customizations" rows="3" maxlength="2000" placeholder="Extra cheese, a different mix-in, a loaf that's not on the menu…"></textarea></label>
   <label>Pickup day
@@ -26,7 +27,7 @@
   </div>
   <label>Email (optional) <input name="Email" type="email" autocomplete="email" maxlength="200"></label>
   <label class="visually-hidden" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
-  <button type="submit" class="button">Place My Order</button>
+  <button type="submit" class="button">Request Pickup (Pay at Pickup)</button>
   <p class="form-note">We'll text you to confirm your order and pickup details.</p>
 </form>
 <noscript><p class="form-note">This form needs JavaScript to add up your order.{{ with site.Params.phone }} To order without it, text us at <a href="tel:{{ site.Params.phoneLink }}">{{ . }}</a>.{{ end }}</p></noscript>
@@ -57,13 +58,13 @@
     // Coming back to the form (the Back button) must leave every loaf field usable.
     window.addEventListener('pageshow', function () { loaves.forEach(function (input) { input.disabled = false; }); });
 
-    // Orders placed Wednesday–Friday are ready Tuesday; Saturday–Tuesday, Thursday.
+    // Orders placed Wednesday–Sunday are ready Tuesday; Monday–Tuesday, Thursday.
     // List the earliest pickup day first, then the next few after it.
     var day = new Date();
     day.setHours(0, 0, 0, 0);
     var select = form.querySelector('[data-pickup-days]');
     var dow = day.getDay();
-    var target = (dow >= 3 && dow <= 5) ? 2 : 4; // Wed–Fri → Tuesday, otherwise Thursday
+    var target = (dow === 1 || dow === 2) ? 4 : 2; // Mon–Tue → Thursday, otherwise Tuesday
     var d = new Date(day);
     do { d.setDate(d.getDate() + 1); } while (d.getDay() !== target);
     for (var i = 0; i < 6; i++) {

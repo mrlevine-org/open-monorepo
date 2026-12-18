@@ -55,7 +55,7 @@ test("the sourdough menu lists every loaf from the page, in its tier, and the or
   for (const name of names) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\!]/g, "\\$&").replace(/'/g, "(?:'|&#39;)");
     assert.match(html, new RegExp(`<strong>${escaped}</strong>`), `${name} is on the menu`);
-    assert.match(html, new RegExp(`name="?${escaped.replace(/&/g, "&amp;")} \\(\\$\\d+\\)"?`), `${name} is on the order form`);
+    assert.match(html, new RegExp(`name="?${escaped.replace(/&/g, "&amp;")}(?:, [^"(]+)? \\(\\$\\d+\\)"?`), `${name} is on the order form`);
   }
 });
 

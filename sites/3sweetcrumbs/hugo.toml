@@ -26,6 +26,9 @@ theme = "theme"
   disableThemeToggle = true
   instagram = "3sweetcrumbs"
   payments = "Cash, Zelle, Cash App and Venmo"
+  [params.footer]
+    text = "Sourdough pickup in Tamarac, FL · Cake cart from Port St. Lucie to Homestead"
+
   # Her phone and its tel: link (`phone`, `phoneLink`) come from the SITE_PARAMS secret at build, never from git (#771).
 
   [params.label]

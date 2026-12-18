@@ -179,6 +179,13 @@ a:hover .button {
   font-size: 1.15rem;
 }
 
+.home-area {
+  margin: 0.5rem auto 0;
+  max-width: 26rem;
+  font-size: 0.95rem;
+  color: var(--secondary);
+}
+
 .home .social-icons a svg {
   height: 28px;
   width: 28px;
@@ -347,13 +354,24 @@ a:hover .button {
   font-weight: 500;
 }
 
+.bread-menu-price small {
+  font-size: 1rem;
+  font-weight: normal;
+  color: var(--secondary);
+}
+
+/* A card left alone on the last row (like Pan Casero) spans the whole row. */
+.bread-menu section:last-child:nth-child(3n + 1) {
+  grid-column: 1 / -1;
+}
+
 .md-content .bread-menu ul {
   padding: 0;
   list-style: none;
 }
 
 .md-content .bread-menu li {
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.9rem;
   line-height: 1.3;
 }
 
@@ -362,6 +380,15 @@ a:hover .button {
   display: block;
   font-size: 0.85rem;
   color: var(--secondary);
+}
+
+.bread-menu .ingredients {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--secondary);
+  opacity: 0.85;
 }
 
 /* A boxed note, like "Customize your loaf!" under the bread menu. */
