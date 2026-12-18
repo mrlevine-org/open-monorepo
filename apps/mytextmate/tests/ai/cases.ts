@@ -440,6 +440,9 @@ export const cases: Case[] = [
 
   // One time of a repeat off is skipped, not a to-do (Mr. Levine, 2026-11-23: "no ... Dec 3" became a to-do).
   { text: `no choir ${monthDay(date(11)).replace(/^(\w{3})\w*/, "$1").toLowerCase()}, it's closed`, expect: [{ type: "updateEvent", eventId: "choir", skip: date(11) }] },
+  // Reflect 2026-12-12: naming one day of a repeat removes only that day, never the whole repeat (code turns it into a skip).
+  { text: `remove the ${monthDay(date(11))} choir one`, expect: [{ type: "updateEvent", eventId: "choir", skip: date(11) }] },
+  { text: "remove choir", expect: [{ type: "deleteEvent", eventId: "choir" }] },
   // Reflect 2026-11-23: midnight on a day is the end of it, never 12:00 AM that morning (one was deleted unseen).
   { text: `${slash(date(20))} midnight HIS week 12 discussion post`, expect: [{ type: "createEvent", title: any, localDateTime: `${date(20)}T23:59`, allDay: any, appointment: any }] },
   // Each item goes on the date written before it (2 of 7 landed on the date after).

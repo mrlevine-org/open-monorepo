@@ -187,6 +187,17 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
     run: () => interpret("no game night dec 3, it's closed", { actions: [{ action: "updateEvent", event: "E1", skip: true, date: "2026-12-03", when: "dec 3" }] }, [gameNight]),
     expect: { actions: [{ type: "updateEvent", eventId: "game", skip: "2026-12-03" }] },
   },
+  // Reflect 2026-12-12: "remove the Dec 23 one" deleted a whole repeat.
+  {
+    name: "\"remove the dec 3 one\" on a repeat removes only that day",
+    run: () => interpret("remove the game night dec 3 one", { actions: [{ action: "deleteEvent", event: "E1", date: "2026-12-03", when: "dec 3" }] }, [gameNight]),
+    expect: { actions: [{ type: "updateEvent", eventId: "game", skip: "2026-12-03" }] },
+  },
+  {
+    name: "deleting a repeat with no day named still removes the whole repeat",
+    run: () => interpret("remove game night", { actions: [{ action: "deleteEvent", event: "E1" }] }, [gameNight]),
+    expect: { actions: [{ type: "deleteEvent", eventId: "game" }] },
+  },
   {
     name: "a skip on a day the repeat doesn't fall on does nothing",
     run: () => interpret("no game night dec 4", { actions: [{ action: "updateEvent", event: "E1", skip: true, date: "2026-12-04", when: "dec 4" }] }, [gameNight]),
