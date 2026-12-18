@@ -159,6 +159,12 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
     run: () => interpret("remind me the night before: chem exam fri 9am", { actions: [{ action: "createEvent", title: "Chem exam", date: "2026-11-20", when: "fri", time: "09:00", remind: true }] }),
     expect: { actions: [{ type: "createEvent", title: "Chem exam", localDateTime: "2026-11-20T09:00", appointment: true, remind: { at: "2026-11-19T20:00" } }] },
   },
+  // Reflect 2026-12-16: a schedule notice is its class at the new time, titled by the class alone.
+  {
+    name: "\"at a different time\" in a schedule notice is a time, never a place added to the title",
+    run: () => interpret("Changed schedule: Bio starts at a different time. 12:00pm tomorrow", { actions: [{ action: "createEvent", title: "Bio", date: "2026-11-18", when: "tomorrow", time: "12:00" }] }),
+    expect: { actions: [{ type: "createEvent", title: "Bio", localDateTime: "2026-11-18T12:00" }] },
+  },
   // Reflect 2026-11-19: a phone number is never a time ("(844) 625-5299" was saved at 8:44 AM).
   {
     name: "a phone number in a to-do is never a time",

@@ -1026,8 +1026,12 @@ const PLACE = /(?:\bat|@)\s+([^,;\n]+)/gi;
 const NOT_PLACE_WORD = /^(on|by|for|to|and|from|with|until|til|before|after|this|next|every|each)$/i;
 const SMALL_WORDS = new Set(["the", "a", "an", "my", "our", "of", "and"]);
 
+// "At a different time" is a schedule notice's time, not a place (#755).
+const NOT_A_PLACE = /^(?:a |an |the )?(?:different|new|later|earlier|another|same)\s+time\b/i;
+
 function placeIn(text: string): string | undefined {
   for (const match of text.matchAll(PLACE)) {
+    if (NOT_A_PLACE.test(match[1].trim())) continue;
     const words: string[] = [];
     for (const word of match[1].trim().split(/\s+/)) {
       const bare = word.replace(/[.!?:]+$/, "");

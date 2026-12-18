@@ -443,6 +443,9 @@ export const cases: Case[] = [
   // Reflect 2026-12-12: naming one day of a repeat removes only that day, never the whole repeat (code turns it into a skip).
   { text: `remove the ${monthDay(date(11))} choir one`, expect: [{ type: "updateEvent", eventId: "choir", skip: date(11) }] },
   { text: "remove choir", expect: [{ type: "deleteEvent", eventId: "choir" }] },
+  // Reflect 2026-12-16 (#755): "at a different time" in a schedule notice is a time, not a place, so it never ends the title.
+  { text: "Changed schedule: Spanish 2 starts at a different time. 12:00pm tomorrow", expect: [{ type: "createEvent", title: (title: unknown) => /^spanish 2$/i.test(String(title)), localDateTime: `${date(1)}T12:00`, appointment: any }] },
+  { text: "Schedule change: Art club meets at a new time. 3:30pm friday", expect: [{ type: "createEvent", title: (title: unknown) => /^art club( meets)?$/i.test(String(title)), localDateTime: `${nextWeekday("Friday")}T15:30`, appointment: any }] },
   // Reflect 2026-11-23: midnight on a day is the end of it, never 12:00 AM that morning (one was deleted unseen).
   { text: `${slash(date(20))} midnight HIS week 12 discussion post`, expect: [{ type: "createEvent", title: any, localDateTime: `${date(20)}T23:59`, allDay: any, appointment: any }] },
   // Each item goes on the date written before it (2 of 7 landed on the date after).
