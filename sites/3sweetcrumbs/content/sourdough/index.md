@@ -49,7 +49,7 @@ breads:
         flavor: Chocolate Espresso
         ingredients: Flour, water, salt, Café Bustelo espresso, milk chocolate chips
       - name: Olive You
-        flavor: Olive and Roasted Garlic
+        flavor: Olive and Rosemary
         ingredients: Flour, water, salt, green olives, Kalamata olives, rosemary
       - name: Berry Zesty
         flavor: Blueberry Lemon
