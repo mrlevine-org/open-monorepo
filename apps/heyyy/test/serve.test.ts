@@ -40,6 +40,10 @@ test("only one-level names under heyyy.website are sites", () => {
   assert.equal(siteName("www.mrslevine.com"), "mrslevine");
   assert.equal(siteName("mrslevine.com"), null);
   assert.equal(siteName("evil.mrslevine.com"), null);
+  assert.equal(siteName("www.3sweetcrumbs.com"), "3sweetcrumbs");
+  assert.equal(siteName("3sweetcrumbs.com"), null);
+  assert.equal(siteName("evil.3sweetcrumbs.com"), null);
+  assert.equal(siteName("www.3sweetcrumbs.com.evil.com"), null);
 });
 
 test("a site's home page comes from its live version", async () => {
@@ -135,6 +139,11 @@ test("the bare mrslevine.com goes to www with its path and query kept, and no ot
   for (const host of ["www.mrslevine.com", "heyyy.website", "potato.heyyy.website", "evil.mrslevine.com", "mrslevine.com.evil.com"]) {
     assert.equal(redirectFor(new URL(`https://${host}/`)), null, host);
   }
+});
+
+test("the bare 3sweetcrumbs.com goes to www with its path and query kept", () => {
+  assert.equal(redirectFor(new URL("https://3sweetcrumbs.com/sourdough/?a=1")), "https://www.3sweetcrumbs.com/sourdough/?a=1");
+  assert.equal(redirectFor(new URL("https://www.3sweetcrumbs.com/")), null);
 });
 
 test("old /videos/ links on mrlevine go to the media bucket, and nothing else does (#644)", async () => {

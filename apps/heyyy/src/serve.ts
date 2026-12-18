@@ -17,12 +17,14 @@ const RESERVED = new Set(["www"]);
 const OWN_DOMAINS = new Map([
   ["www.mrlevine.com", "mrlevine"],
   ["www.mrslevine.com", "mrslevine"],
+  ["www.3sweetcrumbs.com", "3sweetcrumbs"],
 ]);
 
 // A bare domain that goes to its www address, with the path and query kept.
 const REDIRECTS = new Map([
   ["mrslevine.com", "www.mrslevine.com"],
   ["mrlevine.com", "www.mrlevine.com"],
+  ["3sweetcrumbs.com", "www.3sweetcrumbs.com"],
 ]);
 
 export function redirectFor(url: URL): string | null {
