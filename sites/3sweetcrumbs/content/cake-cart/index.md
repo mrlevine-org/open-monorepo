@@ -1,5 +1,6 @@
 ---
 title: Charcuterie Cake Cart
+seoTitle: Charcuterie Cake Cart for Events | South Florida | Three Sweet Crumbs
 description: This isn't just dessert. It's an experience.
 cakesImage: images/signature-cakes.jpg
 cakesAlt: Three tin cakes on a floured board with "Three Sweet Crumbs" written in the flour

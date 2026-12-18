@@ -1,5 +1,6 @@
 ---
 title: Sourdough Bread
+seoTitle: Fresh Sourdough Bread | Tamarac, FL | Three Sweet Crumbs
 description: Real ingredients. Freshly baked. Right here in our community!
 breads:
   - tier: Classic

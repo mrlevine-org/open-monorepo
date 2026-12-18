@@ -1,5 +1,6 @@
 ---
 title: Three Sweet Crumbs
+seoTitle: Three Sweet Crumbs | Sourdough Bakery & Cake Cart | South Florida
 tagline: Fresh • Local • Homemade
 hero:
   page: /cake-cart
