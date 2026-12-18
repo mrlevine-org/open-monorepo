@@ -10,6 +10,7 @@ Each app has its own glossary: its few nouns, used the same way in code, the dat
 - [209](./apps/classroom/209/GLOSSARY.md): the lab logins, inside classroom. Students, rosters, periods, lab accounts, slips and the testing account.
 - [mrlevine](./sites/mrlevine/GLOSSARY.md): Mr. Levine's classes. Courses, lessons, units, concepts and Unit Journals.
 - [mrslevine](./sites/mrslevine/GLOSSARY.md): Mrs. Levine's teaching site. Thoughts, centers and photos.
+- [3sweetcrumbs](./sites/3sweetcrumbs/GLOSSARY.md): the home bakery's site. Loaves, tiers, the cake cart, packages, bookings and orders.
 
 ## Relationships
 
