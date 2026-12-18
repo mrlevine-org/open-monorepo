@@ -520,28 +520,6 @@ a:hover .button {
   color: var(--secondary);
 }
 
-@media (max-width: 700px) {
-  .home-hero,
-  .home-cards,
-  .cakes,
-  .bread-menu,
-  .form-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .home-hero-photo {
-    aspect-ratio: 1;
-  }
-
-  .gallery {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .order-form {
-    padding: 1.25rem;
-  }
-}
-
 /* Event videos on the cake cart page */
 .videos {
   display: grid;
@@ -568,4 +546,39 @@ a:hover .button {
   text-align: center;
   color: var(--secondary);
   font-size: 0.9rem;
+}
+
+@media (max-width: 700px) {
+  .home-hero,
+  .home-cards,
+  .cakes,
+  .bread-menu,
+  .form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-hero-photo {
+    aspect-ratio: 1;
+  }
+
+  .gallery {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  /* Swipeable row so each video stays big enough to watch. */
+  .videos {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 70%;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+
+  .videos figure {
+    scroll-snap-align: start;
+  }
+
+  .order-form {
+    padding: 1.25rem;
+  }
 }
