@@ -118,3 +118,9 @@ test("every event video on the cake cart page has a poster, a captions track and
   }
   assert.equal((html.match(/<video[^>]*aria-label=/g) || []).length, names.length, "every video has a label");
 });
+
+test("the cake cart's big photo is height-capped like the old site's, and the home page's area line sits under the tagline", () => {
+  assert.match(page("cake-cart/index.html"), /<img[^>]*class="?content-photo"?/);
+  const home = page("index.html");
+  assert.ok(home.indexOf("home-tagline") < home.indexOf("home-area") && home.indexOf("home-area") < home.indexOf("home-intro"), "tagline, then area line, then intro");
+});

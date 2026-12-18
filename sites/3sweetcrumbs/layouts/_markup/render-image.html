@@ -1,0 +1,7 @@
+{{- /* Resize page-bundle photos so phones don't download full-size images. */ -}}
+{{- with .PageInner.Resources.Get .Destination -}}
+  {{- partial "photo.html" (dict "img" . "alt" $.PlainText "width" 1200 "class" "content-photo") -}}
+{{- else -}}
+  <img src="{{ .Destination | safeURL }}" alt="{{ .PlainText }}">
+{{- end -}}
+{{- /**/ -}}

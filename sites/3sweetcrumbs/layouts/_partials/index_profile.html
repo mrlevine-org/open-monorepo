@@ -7,9 +7,9 @@
       {{- end }}
       <h1 class="visually-hidden">{{ site.Title }}</h1>
       <p class="home-tagline">{{ .Params.tagline }}</p>
-      <div class="home-intro">{{ .Content }}</div>
       {{- /* Same where-we-are line as the footer, so visitors see it right away. */}}
       <p class="home-area">{{ site.Params.footer.text }}</p>
+      <div class="home-intro">{{ .Content }}</div>
       {{- partial "social_icons.html" (dict "align" "center") }}
     </div>
     {{- with .Params.hero }}
