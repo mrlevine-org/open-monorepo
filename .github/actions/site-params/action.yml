@@ -1,0 +1,32 @@
+# Fills a site's private details at build (#771): a site's pages keep {{< param phone >}} and the number itself lives only in
+# the SITE_PARAMS secret, never in git (root rule: no one's phone number or email in this repo). The secret is JSON:
+# {"<site>": {"phone": "...", "phoneLink": "..."}}. Each entry becomes Hugo's HUGO_PARAMS_<KEY> for the steps after this
+# one. A site with no entry, or a run without the secret (the agent's own checks), builds with them empty.
+name: Site params
+description: Sets Hugo params for one site from the SITE_PARAMS secret.
+inputs:
+  site:
+    description: The site's folder name in sites/.
+    required: true
+  params:
+    description: The SITE_PARAMS secret.
+    required: false
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SITE: ${{ inputs.site }}
+        PARAMS: ${{ inputs.params }}
+      run: |
+        [ -n "$PARAMS" ] || exit 0
+        python3 - <<'PY'
+        import json, os, re
+        params = json.loads(os.environ["PARAMS"]).get(os.environ["SITE"], {})
+        with open(os.environ["GITHUB_ENV"], "a") as env:
+            for key, value in params.items():
+                # Only plain names and one-line values, so an entry can never add another variable.
+                if re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", key) and "\n" not in str(value):
+                    print(f"::add-mask::{value}")
+                    env.write(f"HUGO_PARAMS_{key.upper()}={value}\n")
+        PY

@@ -71,6 +71,12 @@ jobs:
           issue="${HEAD_REF#request/}"
           if ! [[ "$issue" =~ ^[0-9]+$ ]] || [ -z "$PROGRESS_TOKEN" ]; then exit 0; fi
           node main/apps/heyyy/scripts/fetch-photos.ts "$issue" "pr/sites/$SITE"
+      # From main, like the other scripts: the site's private details (a phone number) come from a secret (#771).
+      - uses: ./main/.github/actions/site-params
+        if: github.event.action != 'closed'
+        with:
+          site: ${{ steps.site.outputs.name }}
+          params: ${{ secrets.SITE_PARAMS }}
       - name: Build
         if: github.event.action != 'closed'
         env:

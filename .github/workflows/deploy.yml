@@ -120,6 +120,11 @@ jobs:
         run: npm test --workspace "sites/$SITE" --if-present
         env:
           SITE: ${{ matrix.site }}
+      # The site's private details (a phone number) come from a secret, never from git (#771).
+      - uses: ./.github/actions/site-params
+        with:
+          site: ${{ matrix.site }}
+          params: ${{ secrets.SITE_PARAMS }}
       - run: hugo --minify --gc --source "sites/$SITE" --destination "$RUNNER_TEMP/built"
         env:
           SITE: ${{ matrix.site }}
