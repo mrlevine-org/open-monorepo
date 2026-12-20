@@ -18,6 +18,8 @@ const OWN_DOMAINS = new Map([
   ["www.mrlevine.com", "mrlevine"],
   ["www.mrslevine.com", "mrslevine"],
   ["www.3sweetcrumbs.com", "3sweetcrumbs"],
+  // The privacy policy and terms (#624). The bare address is the site's own: it has no www.
+  ["mrlevine.org", "mrlevine-org"],
 ]);
 
 // A bare domain that goes to its www address, with the path and query kept.

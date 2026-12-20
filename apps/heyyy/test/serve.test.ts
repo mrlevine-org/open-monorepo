@@ -44,6 +44,9 @@ test("only one-level names under heyyy.website are sites", () => {
   assert.equal(siteName("3sweetcrumbs.com"), null);
   assert.equal(siteName("evil.3sweetcrumbs.com"), null);
   assert.equal(siteName("www.3sweetcrumbs.com.evil.com"), null);
+  assert.equal(siteName("mrlevine.org"), "mrlevine-org");
+  assert.equal(siteName("evil.mrlevine.org"), null);
+  assert.equal(siteName("mrlevine.org.evil.com"), null);
 });
 
 test("a site's home page comes from its live version", async () => {

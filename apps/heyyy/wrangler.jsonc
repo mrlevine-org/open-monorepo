@@ -22,7 +22,10 @@
     // Rollback: attach both names back to the Worker `3sweetcrumbs` (still deployed, from the old repo; Workers > Domains
     // or PUT /accounts/<id>/workers/domains), detach them here, and revert this change. Never drop these two names.
     { "pattern": "www.3sweetcrumbs.com", "custom_domain": true },
-    { "pattern": "3sweetcrumbs.com", "custom_domain": true }
+    { "pattern": "3sweetcrumbs.com", "custom_domain": true },
+    // The privacy policy and terms (#624), sites/mrlevine-org. mrlevine.org's mail records stay as they are.
+    // Rollback: detach it here, and its address goes dark; the same site is still at mrlevine-org.heyyy.website.
+    { "pattern": "mrlevine.org", "custom_domain": true }
   ],
   // Each site is a repo here (ADR 0002). `remote` makes `wrangler dev` use the real repos, not a local copy.
   "artifacts": [{ "binding": "ARTIFACTS", "namespace": "sites", "remote": true }],
