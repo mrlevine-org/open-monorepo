@@ -4,6 +4,14 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "test": "node 209/test/run.mjs"
+    "dev": "wrangler dev",
+    "types": "wrangler types",
+    "check": "tsc --noEmit",
+    "test:worker": "node tests/run.ts",
+    "test": "npm run check && npm run test:worker && node 209/test/run.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "wrangler": "^4.170.0"
   }
 }

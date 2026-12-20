@@ -1,0 +1,15 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "classroom",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-18",
+  "observability": { "enabled": true },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    // The game pages reach classroom at the address they're served from (ADR 0004). A route takes precedence over
+    // heyyy's custom domain on www.mrlevine.com, so only /api/ comes here and heyyy never sees a student record.
+    // Rollback: remove this route; heyyy then answers /api/ with its 404.
+    { "pattern": "www.mrlevine.com/api/*", "zone_name": "mrlevine.com" }
+  ]
+}
