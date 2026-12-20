@@ -10,6 +10,8 @@ terms stay word for word: carriers check them.
 
 # Terms of Use
 
+Last updated: December 20, 2026
+
 ## Intro: mrlevine.org
 
 These terms are an agreement between you and Lazy Texts, LLC, a Florida company run by me, Mr. Levine ("we"), for MyTextMate, heyyy.website and the sites it hosts, www.mrlevine.com and its games. Using any of them means you agree. Each app's page shows these shared terms plus its own section.

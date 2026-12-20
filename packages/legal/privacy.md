@@ -10,6 +10,8 @@ Mr. Levine. Keep it true: change this file in the same pull request that changes
 
 # Privacy Policy
 
+Last updated: December 20, 2026
+
 ## Intro: mrlevine.org
 
 This policy covers everything I make: MyTextMate, heyyy.website and the sites it hosts, www.mrlevine.com and its games, and the tools I use for my own classes. "We" means me, Mr. Levine. Lazy Texts, LLC, a Florida company, is the legal home for all of it.
