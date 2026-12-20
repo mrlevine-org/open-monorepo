@@ -2,7 +2,9 @@
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "classroom",
   "main": "src/index.ts",
-  "compatibility_date": "2026-12-18",
+  "compatibility_date": "2026-12-01",
+  // better-auth needs Node APIs (crypto, AsyncLocalStorage).
+  "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "workers_dev": false,
   "preview_urls": false,
@@ -11,5 +13,9 @@
     // heyyy's custom domain on www.mrlevine.com, so only /api/ comes here and heyyy never sees a student record.
     // Rollback: remove this route; heyyy then answers /api/ with its 404.
     { "pattern": "www.mrlevine.com/api/*", "zone_name": "mrlevine.com" }
+  ],
+  // Sign-in's users and sessions (migrations/), later scores. Created 2026-12-20 with Mr. Levine's OK.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "classroom", "database_id": "82033030-b97f-4c15-ac24-b2fb98449e84" }
   ]
 }

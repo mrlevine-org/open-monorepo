@@ -5,13 +5,20 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "types": "wrangler types",
+    "types": "wrangler types --env-file .dev.vars.example",
     "check": "tsc --noEmit",
-    "test:worker": "node tests/run.ts",
-    "test": "npm run check && npm run test:worker && node 209/test/run.mjs"
+    "test:worker": "node --import ./tests/register.mjs tests/run.ts",
+    "test": "npm run check && npm run test:worker && node 209/test/run.mjs",
+    "db:local": "wrangler d1 migrations apply classroom --local"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
     "wrangler": "^4.170.0"
+  },
+  "dependencies": {
+    "@better-auth/drizzle-adapter": "1.7.31",
+    "better-auth": "1.7.31",
+    "better-auth-cloudflare": "0.4.1",
+    "drizzle-orm": "0.45.4"
   }
 }

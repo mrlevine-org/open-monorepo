@@ -1,0 +1,7 @@
+# Copy to .dev.vars for `npm run dev` (never committed). In production these are Worker secrets.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# openssl rand -base64 32
+BETTER_AUTH_SECRET=
+# Local only: wrangler dev reports the route's host, so sign-in needs the real local address.
+BETTER_AUTH_URL=http://localhost:8787

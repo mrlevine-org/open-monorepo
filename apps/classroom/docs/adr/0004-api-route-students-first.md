@@ -1,5 +1,7 @@
 # 0004. classroom owns www.mrlevine.com/api by a Workers route; students sign in first
 
+Replaced in part by [0005](0005-any-google-account.md) on 2026-12-20: any Google account signs in, not only students. The route stands.
+
 Date: 2026-12-20. Decided by Mr. Levine (#296).
 
 ## Decision
