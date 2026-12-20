@@ -1,0 +1,13 @@
+{{- /* Shows packages/legal/<name>.md for this site: everything except the title, the HTML comment and the other
+       products' intros. This site's own intro stays, with its heading removed. */ -}}
+{{- $file := printf "legal/%s.md" (.Get 0) -}}
+{{- with resources.Get $file -}}
+  {{- $s := .Content -}}
+  {{- $s = replaceRE `(?s)<!--.*?-->\s*` "" $s -}}
+  {{- $s = replaceRE `(?m)^# [^\n]*\n+` "" $s -}}
+  {{- $s = replaceRE `(?m)^## Intro: mrlevine\.org\n+` "" $s -}}
+  {{- $s = replaceRE `(?s)## Intro: MyTextMate\n.*?\n(## )` "${1}" $s -}}
+  {{- $.Page.RenderString (dict "display" "block") $s -}}
+{{- else -}}
+  {{- errorf "legal: packages/legal/%s.md is missing" ($.Get 0) -}}
+{{- end -}}

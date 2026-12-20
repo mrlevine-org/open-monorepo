@@ -1,0 +1,46 @@
+# mrlevine.org, served by heyyy (root ADR 0013, #624): the privacy policy and terms for everything under the Mr. Levine brand.
+baseURL = "https://mrlevine.org/"
+locale = "en-us"
+title = "Mr. Levine"
+disableKinds = ["rss", "taxonomy", "term"]
+
+# heyyy's shared theme (heyyy ADR 0021).
+themesDir = "../../packages"
+theme = "theme"
+
+# The policy and terms are written once, in packages/legal, and read from there (the legal shortcode).
+[module]
+  [[module.mounts]]
+    source = "../../packages/legal"
+    target = "assets/legal"
+  [[module.mounts]]
+    source = "content"
+    target = "content"
+  [[module.mounts]]
+    source = "layouts"
+    target = "layouts"
+  [[module.mounts]]
+    source = "static"
+    target = "static"
+
+[[menus.main]]
+  name = "Privacy"
+  pageRef = "/privacy"
+  weight = 10
+
+[[menus.main]]
+  name = "Terms"
+  pageRef = "/terms"
+  weight = 20
+
+[params]
+  description = "The privacy policy and terms of use for everything Mr. Levine makes: MyTextMate, heyyy.website, www.mrlevine.com and his classroom games."
+  hideMeta = true
+  defaultTheme = "light"
+  disableThemeToggle = true
+  ShowReadingTime = false
+  ShowBreadCrumbs = false
+
+  [params.homeInfoParams]
+    Title = "Mr. Levine"
+    Content = "I'm Mr. Levine, a computer science teacher. I make MyTextMate, heyyy.website, www.mrlevine.com and its classroom games. One privacy policy and one set of terms cover all of them. Questions, or to see or delete your information: privacy@mrlevine.org."
