@@ -4,8 +4,9 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 
 | # | Decision | Date |
 |---|---|---|
-| [0001](0001-completion-grading.md) | Completion grading, synced to Canvas, from Q3 (sign-in replaced by 0002) | 2026-12-02 |
+| [0001](0001-completion-grading.md) | Completion grading, synced to Canvas, from Q3 (sign-in replaced by 0002; the binary sprint by 0006) | 2026-12-02 |
 | [0002](0002-no-pages.md) | No pages: a scheduled Worker, with holds in the park | 2026-12-06 |
 | [0003](0003-scores-google-sign-in.md) | Players sign in with Google (games and scores' home replaced in part by root 0019) | 2026-12-06 |
 | [0004](0004-api-route-students-first.md) | classroom owns www.mrlevine.com/api by a Workers route; students sign in first (students-only replaced by 0005) | 2026-12-20 |
 | [0005](0005-any-google-account.md) | Any Google account can sign in | 2026-12-20 |
+| [0006](0006-list-tracer.md) | The first game is List Tracer | 2026-12-21 |

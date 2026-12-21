@@ -4,6 +4,8 @@ Moved to `apps/classroom` on 2026-12-15 ([root ADR 0019](../../../../docs/adr/00
 
 Student sign-in and app.mrlevine.com replaced by [0002](0002-no-pages.md) on 2026-12-06. Moved from `apps/mrlevine` the same day, when grading became ungraded and games became arcade ([root ADR 0011](../../../../docs/adr/0011-arcade-and-ungraded.md)).
 
+The binary sprint replaced by List Tracer in [0006](0006-list-tracer.md) on 2026-12-21.
+
 Date: 2026-12-02. Decided by Mr. Levine.
 
 ## Decision
