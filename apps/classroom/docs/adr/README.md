@@ -10,3 +10,4 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0004](0004-api-route-students-first.md) | classroom owns www.mrlevine.com/api by a Workers route; students sign in first (students-only replaced by 0005) | 2026-12-20 |
 | [0005](0005-any-google-account.md) | Any Google account can sign in | 2026-12-20 |
 | [0006](0006-list-tracer.md) | The first game is List Tracer | 2026-12-21 |
+| [0007](0007-plays-trusted-within-limits.md) | A game's plays are trusted, within limits | 2026-12-21 |
