@@ -8,11 +8,13 @@ Replaces the binary sprint in [0001](0001-completion-grading.md), as root [ADR 0
 
 - **List Tracer, for AP CSP's Lists, Loops, and Traversals unit.** The player sees a list and a line or two of App Lab code, and taps the list it ends as, out of 4.
 - **App Lab's JavaScript** (index from 0), what students write in class. An AP-pseudocode level can come before the May exam.
-- **A level per lesson:** lists, loops and traversals, each linked from its lesson and each its own classwork, so Q3 has its 3.
+- **A level per lesson:** lists, loops and traversals, each its own classwork, so Q3 has its 3.
+- **Embedded in the lesson** as a card in the assignment, one of its todos. Tapping Play fills the screen for the 2 minutes, then returns to the card with the result.
+- **And at /games/, like the glossary:** /games/ lists every game, and each game's page has all its levels and the lessons that feature it, so students can replay their favorites (root [ADR 0019](../../../../docs/adr/0019-content-in-the-site-records-in-classroom.md)'s /games/<game>/).
 - **The rule:** 2 minutes a play; 100 at 10 right, or after 10 tries the best play's progress. The target is tuned after Mr. Levine plays it, before Jan 5.
 - **Mistakes cost only time:** a wrong answer shows the right list with the change marked; no point is taken away.
 - **Guessing doesn't pay:** the answers are shuffled each question, and a play counts only when at least half its answers are right.
-- **Anyone can play.** After a play, the game offers Google sign-in to save the score; sign-in shows only inside a game.
+- **Anyone can play, and sign in before or after.** Signed out, the card offers Google sign-in to save scores, and so does a play's result. Signed in, it shows the player's name, best play and progress to 100. Sign-in shows only inside a game.
 
 ## Why
 
