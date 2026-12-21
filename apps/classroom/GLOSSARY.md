@@ -4,9 +4,9 @@ classroom's nouns. Use them the same way in code, the database and chat. 209's l
 
 | Noun | Means |
 |---|---|
-| **Game** | A short, replayable computer-science activity, such as List Tracer: a page at www.mrlevine.com/games/. Each game has levels and a rule. |
+| **Game** | A short, replayable computer-science activity, such as List Tracer or Next Word: a page at www.mrlevine.com/games/. Each game has levels and a rule. |
 | **Level** | The part of a game for one lesson, linked from that lesson, such as List Tracer's loops. Each level is its own classwork. |
-| **Rule** | What finishes a level, such as a target score or a number of tries. A play counts toward it only when at least half its answers are right. |
+| **Rule** | What finishes a level, such as a target score or a number of tries. In List Tracer, a play counts toward it only when at least half its answers are right. |
 | **Player** | Someone who signs in with Google to play. Known by their email. |
 | **Play** | One go at a game by a player. |
 | **Score** | How many a player got right in one play, out of its answers. Classwork grades come from scores. |

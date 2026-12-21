@@ -12,3 +12,4 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0006](0006-list-tracer.md) | The first game is List Tracer | 2026-12-21 |
 | [0007](0007-plays-trusted-within-limits.md) | A game's plays are trusted, within limits | 2026-12-21 |
 | [0008](0008-code-org-and-journals-stay.md) | Code.org counts as classwork, and unit journals stay, in Q3 | 2026-12-21 |
+| [0009](0009-next-word.md) | The second game is Next Word | 2026-12-21 |
