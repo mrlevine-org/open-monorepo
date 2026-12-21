@@ -10,6 +10,8 @@ The game runs in the player's browser and reports each play to classroom: its ga
 - the score is at most the answers, and the answers at most 60 (2 seconds each for 2 minutes);
 - the player saved no play of that level in the last 2 minutes.
 
+These are List Tracer's limits. Each game sets its own, in `src/plays.ts` (Next Word's: [0009](0009-next-word.md)).
+
 Every saved play is kept; only those at least half right count toward the rule (ADR 0006).
 
 ## Why

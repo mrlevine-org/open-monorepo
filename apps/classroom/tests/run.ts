@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlatformProxy } from "wrangler";
 import worker from "../src/index.ts";
-import { checkPlay, GAP_MS, readLevels, savePlay } from "../src/plays.ts";
+import { checkPlay, GAP_MS, NEXT_WORD_GAP_MS, readLevels, savePlay } from "../src/plays.ts";
 
 const call = (path: string, method = "GET", env = {} as Env) =>
   worker.fetch(new Request(`https://www.mrlevine.com${path}`, { method }), env);
@@ -41,6 +41,14 @@ assert.equal(typeof checkPlay({ game: "list-tracer", level: "lists", score: 11, 
 assert.equal(typeof checkPlay({ game: "list-tracer", level: "lists", score: 10, answers: 61 }), "string", "too many answers for 2 minutes");
 assert.equal(typeof checkPlay({ game: "list-tracer", level: "lists", score: 1.5, answers: 3 }), "string");
 assert.equal(typeof checkPlay({ game: "List Tracer!", level: "lists", score: 1, answers: 3 }), "string");
+assert.equal(typeof checkPlay({ game: "made-up", level: "lists", score: 1, answers: 3 }), "string", "not a game");
+const word = { game: "next-word", level: "little-context", score: 350, answers: 7 };
+assert.deepEqual(checkPlay(word), word);
+assert.deepEqual(checkPlay({ ...word, score: 700 }), { ...word, score: 700 }, "7 top words");
+assert.equal(typeof checkPlay({ ...word, score: 701 }), "string", "over 100 an answer");
+assert.equal(typeof checkPlay({ ...word, answers: 8 }), "string", "a play is 7 sentences");
+assert.deepEqual(checkPlay({ ...word, score: 100, answers: 1 }), { ...word, score: 100, answers: 1 }, "ended early");
+assert.equal(typeof checkPlay({ ...word, score: 101, answers: 1 }), "string");
 const play = { game: "list-tracer", level: "lists", score: 7, answers: 9 };
 assert.deepEqual(checkPlay({ ...play, extra: "ignored" }), play);
 
@@ -54,6 +62,16 @@ assert.deepEqual(await readLevels(db, "p1", "list-tracer"), {
   loops: { plays: 1, best: null }, // 2 of 9 isn't half right, so it doesn't count
 });
 assert.deepEqual(await readLevels(db, "p2", "list-tracer"), {});
+
+// Next Word: a shorter gap, and every play counts, a low one too.
+assert.equal(await savePlay(db, "p1", { ...word, score: 40 }, t), true);
+assert.equal(await savePlay(db, "p1", word, t + NEXT_WORD_GAP_MS - 1), false, "one play a level every 30 seconds");
+assert.equal(await savePlay(db, "p1", { ...word, score: 90 }, t + NEXT_WORD_GAP_MS + 1), true);
+assert.equal(await savePlay(db, "p1", { ...word, level: "lots-of-context", score: 5 }, t + 1), true);
+assert.deepEqual(await readLevels(db, "p1", "next-word"), {
+  "little-context": { plays: 2, best: 90 },
+  "lots-of-context": { plays: 1, best: 5 }, // 5 of 700 counts: no half-right rule
+});
 
 // The route: signed out reads nothing, can't save, and only the site may post.
 // Only the database from the proxy: it also reads .dev.vars, which a run on Mr. Levine's Pi has and CI doesn't.
