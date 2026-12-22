@@ -1,5 +1,7 @@
 # 0026. Motivation comes from the inside; rewards are a quiet floor
 
+Its third point replaced by [0027](0027-motivation-on-mrlevine-com.md) on 2026-12-22: urgency is fine when it's true, recoverable and feels good afterwards.
+
 Date: 2026-12-22. Decided by Mr. Levine, while planning #904.
 
 Replaces his 2026-11-09 choice for MyTextMate, that Octalysis has no fixed rules.

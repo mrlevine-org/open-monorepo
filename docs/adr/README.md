@@ -29,7 +29,8 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0023](0023-a-lessons-assignment-is-a-path.md) | A lesson's assignment is one numbered path of steps (its step limit replaced by 0024) | 2026-12-21 |
 | [0024](0024-a-paths-time-budget.md) | A lesson's path fits its class periods, not a number of steps | 2026-12-21 |
 | [0025](0025-leave-time-to-teach.md) | A class period is 10 minutes of teaching and 35 of student work | 2026-12-22 |
-| [0026](0026-motivation-from-the-inside.md) | Motivation comes from the inside; rewards are a quiet floor | 2026-12-22 |
+| [0026](0026-motivation-from-the-inside.md) | Motivation comes from the inside; rewards are a quiet floor (its Black Hat point replaced by 0027) | 2026-12-22 |
+| [0027](0027-motivation-on-mrlevine-com.md) | What motivates students on mrlevine.com, drive by drive | 2026-12-22 |
 
 Recorded in closed issues instead, all 2026-11-30:
 
