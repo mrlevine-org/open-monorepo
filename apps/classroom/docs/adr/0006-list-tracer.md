@@ -1,5 +1,7 @@
 # 0006. The first game is List Tracer
 
+Its rule and "each its own classwork" were replaced by [0011](0011-every-play-gets-a-grade.md) on 2026-12-21.
+
 Date: 2026-12-21. Decided by Mr. Levine (#113).
 
 Replaces the binary sprint in [0001](0001-completion-grading.md), as root [ADR 0022](../../../../docs/adr/0022-shrink-the-jan-4-mvps.md) asked: the first game follows the unit the class is on. 0001's grading rule stands: 100 when the rule is met, otherwise the progress toward it.

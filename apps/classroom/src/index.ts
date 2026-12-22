@@ -44,7 +44,7 @@ export default {
     const play = checkPlay(await request.json().catch(() => null));
     if (typeof play === "string") return json({ error: play }, 400);
     if (!(await savePlay(env.DB, session.user.id, play))) {
-      return json({ error: "That level was played under 2 minutes ago." }, 429);
+      return json({ error: "That level was just played. Finish a new play first." }, 429);
     }
     return json({ player: { name: session.user.name }, levels: await readLevels(env.DB, session.user.id, play.game) }, 201);
   },

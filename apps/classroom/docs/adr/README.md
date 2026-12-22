@@ -13,3 +13,5 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0007](0007-plays-trusted-within-limits.md) | A game's plays are trusted, within limits | 2026-12-21 |
 | [0008](0008-code-org-and-journals-stay.md) | Code.org counts as classwork, and unit journals stay, in Q3 | 2026-12-21 |
 | [0009](0009-next-word.md) | The second game is Next Word | 2026-12-21 |
+| [0010](0010-next-word-is-multiple-choice.md) | Next Word is multiple choice | 2026-12-21 |
+| [0011](0011-every-play-gets-a-grade.md) | Every play gets a grade; classwork is one grade per unit | 2026-12-21 |

@@ -1,5 +1,7 @@
 # 0009. The second game is Next Word
 
+Its rule was replaced by [0011](0011-every-play-gets-a-grade.md) on 2026-12-21.
+
 Its typing, scoring and clock were replaced by [0010](0010-next-word-is-multiple-choice.md) on 2026-12-21.
 
 Date: 2026-12-21. Decided by Mr. Levine, in a grill (#842, #859).

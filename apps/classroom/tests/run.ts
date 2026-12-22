@@ -42,15 +42,20 @@ assert.equal(typeof checkPlay({ game: "list-tracer", level: "lists", score: 10, 
 assert.equal(typeof checkPlay({ game: "list-tracer", level: "lists", score: 1.5, answers: 3 }), "string");
 assert.equal(typeof checkPlay({ game: "List Tracer!", level: "lists", score: 1, answers: 3 }), "string");
 assert.equal(typeof checkPlay({ game: "made-up", level: "lists", score: 1, answers: 3 }), "string", "not a game");
-const word = { game: "next-word", level: "little-context", score: 350, answers: 7 };
+const word = { game: "next-word", level: "little-context", score: 350, answers: 7, grade: null, good: null };
 assert.deepEqual(checkPlay(word), word);
 assert.deepEqual(checkPlay({ ...word, score: 700 }), { ...word, score: 700 }, "7 top words");
 assert.equal(typeof checkPlay({ ...word, score: 701 }), "string", "over 100 an answer");
 assert.equal(typeof checkPlay({ ...word, answers: 8 }), "string", "a play is 7 sentences");
 assert.deepEqual(checkPlay({ ...word, score: 100, answers: 1 }), { ...word, score: 100, answers: 1 }, "ended early");
 assert.equal(typeof checkPlay({ ...word, score: 101, answers: 1 }), "string");
-const play = { game: "list-tracer", level: "lists", score: 7, answers: 9 };
+const play = { game: "list-tracer", level: "lists", score: 7, answers: 9, grade: null, good: null };
 assert.deepEqual(checkPlay({ ...play, extra: "ignored" }), play);
+
+// Grades (ADR 0011): a whole number up to 100, with whether the play was good.
+assert.deepEqual(checkPlay({ ...play, grade: 70, good: true }), { ...play, grade: 70, good: true });
+for (const bad of [{ grade: 101, good: true }, { grade: -1, good: true }, { grade: 70.5, good: true }, { grade: 70 }, { good: true }, { grade: 70, good: 1 }])
+  assert.equal(typeof checkPlay({ game: "list-tracer", level: "lists", score: 7, answers: 9, ...bad }), "string", JSON.stringify(bad));
 
 const t = 1_800_000_000_000;
 assert.equal(await savePlay(db, "p1", play, t), true);
@@ -58,20 +63,35 @@ assert.equal(await savePlay(db, "p1", { ...play, score: 9 }, t + GAP_MS - 1), fa
 assert.equal(await savePlay(db, "p1", { ...play, level: "loops", score: 2, answers: 9 }, t + 1), true, "another level can be played now");
 assert.equal(await savePlay(db, "p1", { ...play, score: 3, answers: 8 }, t + GAP_MS + 1), true);
 assert.deepEqual(await readLevels(db, "p1", "list-tracer"), {
-  lists: { plays: 2, best: 7 },
-  loops: { plays: 1, best: null }, // 2 of 9 isn't half right, so it doesn't count
+  lists: { plays: 2, best: 7, top: null, extra: 0, grade: null }, // from before grades
+  loops: { plays: 1, best: null, top: null, extra: 0, grade: null },
 });
 assert.deepEqual(await readLevels(db, "p2", "list-tracer"), {});
 
-// Next Word: a shorter gap, and every play counts, a low one too.
+// Next Word: a shorter gap.
 assert.equal(await savePlay(db, "p1", { ...word, score: 40 }, t), true);
 assert.equal(await savePlay(db, "p1", word, t + NEXT_WORD_GAP_MS - 1), false, "one play a level every 30 seconds");
 assert.equal(await savePlay(db, "p1", { ...word, score: 90 }, t + NEXT_WORD_GAP_MS + 1), true);
 assert.equal(await savePlay(db, "p1", { ...word, level: "lots-of-context", score: 5 }, t + 1), true);
 assert.deepEqual(await readLevels(db, "p1", "next-word"), {
-  "little-context": { plays: 2, best: 90 },
-  "lots-of-context": { plays: 1, best: 5 }, // 5 of 700 counts: no half-right rule
+  "little-context": { plays: 2, best: 90, top: null, extra: 0, grade: null },
+  "lots-of-context": { plays: 1, best: 5, top: null, extra: 0, grade: null },
 });
+
+// A level's grade: the best play, +10 for each other good play, up to 100.
+await db.prepare("INSERT INTO users (id, name, email) VALUES ('p3', 'Graded Player', 'graded@example.com')").run();
+let at = t;
+const graded = async (grade: number, good: boolean) => {
+  assert.equal(await savePlay(db, "p3", { ...word, grade, good }, (at += NEXT_WORD_GAP_MS + 1)), true);
+  const { top, extra, grade: level } = (await readLevels(db, "p3", "next-word"))["little-context"];
+  return [top, extra, level];
+};
+assert.deepEqual(await graded(70, true), [70, 0, 70]);
+assert.deepEqual(await graded(65, true), [70, 1, 80]);
+assert.deepEqual(await graded(40, false), [70, 1, 80], "a play under half right adds nothing");
+assert.deepEqual(await graded(75, false), [75, 2, 95], "the best play needn't be good; the 2 good ones still add");
+assert.deepEqual(await graded(75, true), [75, 2, 95], "of two best plays, the good one is the best");
+assert.deepEqual(await graded(90, true), [90, 3, 100], "never over 100");
 
 // The route: signed out reads nothing, can't save, and only the site may post.
 // Only the database from the proxy: it also reads .dev.vars, which a run on Mr. Levine's Pi has and CI doesn't.
