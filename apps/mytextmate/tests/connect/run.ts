@@ -2444,7 +2444,7 @@ It changes with your list's time, like "Good evening" at night.` &&
   },
   {
     // Mr. Levine, 2026-11-23: "no game night Dec 3" became a to-do. Skipping one time keeps the repeat, moves it past
-    // that day when it was next, and the lists and later times leave it out.
+    // that day when it was next, and the lists and later times leave it out. Next year's date shows its year (#874).
     name: "skipping one time of a weekly repeat moves past it and keeps the repeat",
     async run() {
       const fake = fakeD1();
@@ -2458,7 +2458,7 @@ It changes with your list's time, like "Good evening" at night.` &&
       const reply = await textActions(fake, "no game night this week", [{ type: "updateEvent", eventId: "game", skip: day }]);
       const row = fake.sqlite.prepare("SELECT dateTime, repeat FROM events WHERE id = 'game'").get() as { dateTime: string; repeat: string };
       const weekLater = new Date(first.getTime() + 7 * 86_400_000).toISOString();
-      const ok = row.dateTime === weekLater && row.repeat === `weekly:${first.getUTCDay()}|skip:${day}` && /^Skipped \w{3}, \w{3} \d+: Game night\. Next one: \w{3}, \w{3} \d+, \d+:00 PM\.$/.test(reply);
+      const ok = row.dateTime === weekLater && row.repeat === `weekly:${first.getUTCDay()}|skip:${day}` && /^Skipped \w{3}, \w{3} \d+: Game night\. Next one: \w{3}, \w{3} \d+, (?:\d{4}, )?\d+:00 PM\.$/.test(reply);
       return ok ? undefined : JSON.stringify({ row, weekLater, reply });
     },
   },
