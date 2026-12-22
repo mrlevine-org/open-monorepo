@@ -9,7 +9,7 @@ classroom's nouns. Use them the same way in code, the database and chat. 209's l
 | **Rule** | What finishes a level, such as a target score or a number of tries. In List Tracer, a play counts toward it only when at least half its answers are right. |
 | **Player** | Someone who signs in with Google to play. Known by their email. |
 | **Play** | One go at a game by a player. |
-| **Score** | What a player got in one play: List Tracer's is how many right out of its answers; Next Word's is points, up to 100 an answer. Classwork grades come from scores. |
+| **Score** | What a player got in one play: List Tracer's is how many right out of its answers; Next Word's is points, up to 100 an answer, by the AI's rank of the word picked. Classwork grades come from scores. |
 | **Student** | Someone on Mr. Levine's Canvas roster. Matched to a player by their school email. |
 | **Gradable** | Classwork, a quiz or a test: something that becomes a grade. Due at the end of its quarter. Not "ungradable". |
 | **Classwork** | Practice done by playing a level of a game, or Code.org progress (ADR 0008). At least 3 a quarter, more is fine. 100 when the game's rule is met, otherwise the progress toward it. Not "CW" in conversation; "CW" stays only in Canvas assignment names. |
