@@ -1,5 +1,7 @@
 # 0001. Completion grading, synced to Canvas, from Q3
 
+Classwork grades visible in Canvas right away replaced by [0012](0012-a-units-grade-by-minutes.md) on 2026-12-22: they reach Canvas after the due date.
+
 Moved to `apps/classroom` on 2026-12-15 ([root ADR 0019](../../../../docs/adr/0019-content-in-the-site-records-in-classroom.md)).
 
 Student sign-in and app.mrlevine.com replaced by [0002](0002-no-pages.md) on 2026-12-06. Moved from `apps/mrlevine` the same day, when grading became ungraded and games became arcade ([root ADR 0011](../../../../docs/adr/0011-arcade-and-ungraded.md)).

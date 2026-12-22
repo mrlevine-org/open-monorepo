@@ -1,5 +1,7 @@
 # 0002. ungraded has no pages: a scheduled Worker, with holds in the park
 
+Students seeing grades only in Canvas replaced by [0012](0012-a-units-grade-by-minutes.md) on 2026-12-22: they also see their classwork grade so far on the unit's page.
+
 Moved to `apps/classroom` on 2026-12-15 ([root ADR 0019](../../../../docs/adr/0019-content-in-the-site-records-in-classroom.md)). Students see their game progress on www.mrlevine.com, not in arcade, and classroom now also saves scores, still with no pages.
 
 Date: 2026-12-06. Decided by Mr. Levine.

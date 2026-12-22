@@ -14,7 +14,7 @@ classroom's nouns. Use them the same way in code, the database and chat. 209's l
 | **Score** | What a player got in one play: List Tracer's is how many right out of its answers; Next Word's is points, up to 100 an answer, by the AI's rank of the word picked. |
 | **Student** | Someone on Mr. Levine's Canvas roster. Matched to a player by their school email. |
 | **Gradable** | Classwork, a quiz or a test: something that becomes a grade. Due at the end of its quarter. Not "ungradable". |
-| **Classwork** | One grade for a unit, building up from the unit's work, such as its games' grades and Code.org progress. 3 a quarter. How each unit's is worked out is still open (ADR 0011). Not "CW" in conversation; "CW" stays only in Canvas assignment names. |
+| **Classwork** | One grade for a unit, its minutes finished ÷ all the minutes in its steps: games, Code.org and the Unit Journal (ADR 0012). 3 a quarter. Not "CW" in conversation; "CW" stays only in Canvas assignment names. |
 | **Quiz** | An open-note vocab quiz built and scored in Canvas, with unlimited retries. Exactly 3 a quarter. |
 | **Test** | An original project, turned in on Canvas with the AI chats used to make it. Exactly 3 a quarter. |
 | **AI chat** | A conversation a student had with an AI while making a project. Welcome, and turned in with the project. |

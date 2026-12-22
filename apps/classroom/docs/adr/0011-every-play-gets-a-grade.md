@@ -1,5 +1,7 @@
 # 0011. Every play gets a grade; classwork is one grade per unit
 
+How a unit's grade is worked out, open here, is settled by [0012](0012-a-units-grade-by-minutes.md) on 2026-12-22.
+
 Date: 2026-12-21. Decided by Mr. Levine (#887, #888).
 
 Replaces the rule in [0006](0006-list-tracer.md) and [0009](0009-next-word.md) (100 at the target, or after 10 tries the best play's progress), and 0006's "each its own classwork".
