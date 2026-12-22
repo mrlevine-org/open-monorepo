@@ -28,6 +28,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0022](0022-shrink-the-jan-4-mvps.md) | The Jan 4 MVPs shrink to six issues (replaces 0008's grading half) | 2026-12-16 |
 | [0023](0023-a-lessons-assignment-is-a-path.md) | A lesson's assignment is one numbered path of steps (its step limit replaced by 0024) | 2026-12-21 |
 | [0024](0024-a-paths-time-budget.md) | A lesson's path fits its class periods, not a number of steps | 2026-12-21 |
+| [0025](0025-leave-time-to-teach.md) | A class period is 10 minutes of teaching and 35 of student work | 2026-12-22 |
 
 Recorded in closed issues instead, all 2026-11-30:
 

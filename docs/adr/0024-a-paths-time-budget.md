@@ -1,5 +1,7 @@
 # 0024. A lesson's path fits its class periods, not a number of steps
 
+The 45 minutes of steps, up to 50, replaced by [0025](0025-leave-time-to-teach.md) on 2026-12-22: about 35, up to 40, to leave time to teach.
+
 Date: 2026-12-21. Decided by Mr. Levine (#853).
 
 Replaces part of [0023](0023-a-lessons-assignment-is-a-path.md): "a numbered path of at most 5 steps".
