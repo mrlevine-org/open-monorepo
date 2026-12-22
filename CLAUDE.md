@@ -56,6 +56,7 @@ Shared code goes in `packages/`, only once two apps need it. Every site heyyy se
 ## Shared Values
 
 - **ADHD-first.** Lead with the action, one step at a time, visible wins.
+- **Motivating from the inside.** The activity is the reward; grades and other outside rewards are a quiet floor. Name the Octalysis drives a feature uses ([ADR 0026](docs/adr/0026-motivation-from-the-inside.md)).
 - **Accessible.** Every page meets WCAG 2.1 AA and is checked before it ships.
 - **Simple and short.** Keep the repo as small as it can be: fewer files, fewer parts, shorter docs. It costs fewer tokens and is easier to change ([ADR 0015](docs/adr/0015-port-mrlevine-as-one-site.md)).
 - **Built on Cloudflare** (Workers, D1, Workers AI) and written in TypeScript, except where an app says otherwise.
