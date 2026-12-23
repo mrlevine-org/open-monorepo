@@ -31,6 +31,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0025](0025-leave-time-to-teach.md) | A class period is 10 minutes of teaching and 35 of student work | 2026-12-22 |
 | [0026](0026-motivation-from-the-inside.md) | Motivation comes from the inside; rewards are a quiet floor (its Black Hat point replaced by 0027) | 2026-12-22 |
 | [0027](0027-motivation-on-mrlevine-com.md) | What motivates students on mrlevine.com, drive by drive | 2026-12-22 |
+| [0028](0028-one-goal-and-its-standards.md) | A lesson shows one goal and its standards (replaces part of 0015) | 2026-12-22 |
 
 Recorded in closed issues instead, all 2026-11-30:
 

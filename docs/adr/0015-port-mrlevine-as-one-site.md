@@ -2,6 +2,8 @@
 
 Its line that there is no library for other teachers is replaced by [0020](0020-share-the-site-as-a-public-mirror.md) on 2026-12-15.
 
+Its "No standards for now" is replaced by [0028](0028-one-goal-and-its-standards.md) on 2026-12-22.
+
 Date: 2026-12-10. Decided by Mr. Levine, in a grill.
 
 Replaces [0012](0012-library-and-courses.md) (the library and courses split, units with gradables, no dates, and old URLs ending) and the library and courses parts of [0013](0013-heyyy-sites-in-the-monorepo.md). 0013's rule that every heyyy site lives in `sites/<name>` still stands.

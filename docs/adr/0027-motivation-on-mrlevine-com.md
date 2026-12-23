@@ -1,5 +1,7 @@
 # 0027. What motivates students on mrlevine.com, drive by drive
 
+Its line that lessons written by 2026-12-22 don't change has an exception, their goals and standards: [0028](0028-one-goal-and-its-standards.md).
+
 Date: 2026-12-22. Decided by Mr. Levine, in a grill of 10 questions.
 
 Applies [0026](0026-motivation-from-the-inside.md) to www.mrlevine.com, and replaces part of its third point: a test for Black Hat, not a ban on it.
