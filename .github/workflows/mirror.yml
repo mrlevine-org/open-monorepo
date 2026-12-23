@@ -2,6 +2,7 @@
 # so other teachers can fork it. No monorepo history goes over: each change is one new commit there.
 # The copy builds on its own: the site at its root, the theme in themes/theme, the repo's LICENSE and .github/mirror/README.md.
 # Its CLAUDE.md is .github/mirror/CLAUDE-remix.md (not named CLAUDE.md here, so the monorepo's Claude doesn't load it), for a teacher remixing it; the site's own CLAUDE.md becomes LESSONS.md, which it loads.
+# Two skills go too, grilling and domain-modeling, because that CLAUDE.md uses them (#942).
 # Secret: MIRROR_DEPLOY_KEY, the private half of the write deploy key "monorepo mirror" on mrlevine-org/mrlevine.com.
 name: mirror
 on:
@@ -11,6 +12,8 @@ on:
       - sites/mrlevine/**
       - packages/theme/**
       - .github/mirror/**
+      - .claude/skills/grilling/**
+      - .claude/skills/domain-modeling/**
       - .github/workflows/mirror.yml
       - LICENSE
   workflow_dispatch:
@@ -43,6 +46,8 @@ jobs:
           cp .github/mirror/README.md "$copy/README.md"
           mv "$copy/CLAUDE.md" "$copy/LESSONS.md"
           cp .github/mirror/CLAUDE-remix.md "$copy/CLAUDE.md"
+          mkdir -p "$copy/.claude/skills"
+          cp -a .claude/skills/grilling .claude/skills/domain-modeling "$copy/.claude/skills/"
           # In the monorepo the theme is in ../../packages; in the copy it's in Hugo's default themes/.
           sed -i '/^themesDir = /d' "$copy/hugo.toml"
           subject=$(git log -1 --format=%s)
