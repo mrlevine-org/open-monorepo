@@ -33,6 +33,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0027](0027-motivation-on-mrlevine-com.md) | What motivates students on mrlevine.com, drive by drive | 2026-12-22 |
 | [0028](0028-one-goal-and-its-standards.md) | A lesson shows one goal and its standards (replaces part of 0015; 0029 adds to it) | 2026-12-22 |
 | [0029](0029-ideas-as-questions.md) | A lesson's ideas are questions, and its goal is its summary (adds to 0028) | 2026-12-24 |
+| [0030](0030-open-item-banks.md) | Item banks are open, one per unit, for its prep game and Canvas (replaces part of classroom 0001) | 2026-12-24 |
 
 Recorded in closed issues instead, all 2026-11-30:
 
