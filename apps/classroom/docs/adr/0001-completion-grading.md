@@ -1,5 +1,7 @@
 # 0001. Completion grading, synced to Canvas, from Q3
 
+"Answer keys live only in Canvas, never in this repo" replaced by [root ADR 0030](../../../../docs/adr/0030-open-item-banks.md) on 2026-12-24.
+
 Classwork grades visible in Canvas right away replaced by [0012](0012-a-units-grade-by-minutes.md) on 2026-12-22: they reach Canvas after the due date.
 
 Moved to `apps/classroom` on 2026-12-15 ([root ADR 0019](../../../../docs/adr/0019-content-in-the-site-records-in-classroom.md)).
