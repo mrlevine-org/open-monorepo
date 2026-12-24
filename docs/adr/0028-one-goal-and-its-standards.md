@@ -4,6 +4,8 @@ Date: 2026-12-22. Decided by Mr. Levine, in a grill (#940).
 
 Replaces [0015](0015-port-mrlevine-as-one-site.md)'s "No standards for now", and is an exception to [0027](0027-motivation-on-mrlevine-com.md)'s line that lessons written by 2026-12-22 don't change.
 
+[0029](0029-ideas-as-questions.md) adds to it: the goal is also the lesson's summary, and its ideas are questions.
+
 ## Decision
 
 - **One goal:** a single line that starts with a verb, built from the plan's objectives and checked against each one. No "I can". A project gets one too. Tests, chill days and catch-up days get none.
