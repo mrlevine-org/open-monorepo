@@ -69,7 +69,7 @@ export async function serveSite(files: SiteFiles, name: string, request: Request
   const video = videoRedirect(name, new URL(request.url));
   if (video) return Response.redirect(video, 301);
   const preview = previewHost ? parseLive(await files.getText(previewKey(name))) : null;
-  const response = await serveVersion(files, name, preview ?? parseLive(await files.getText(liveKey(name))), request);
+  const response = await serveVersion(files, name, preview ?? parseLive(await files.getText(liveKey(name))), request, !previewHost);
   if (!preview) return response;
   const headers = new Headers(response.headers);
   headers.set("x-robots-tag", "noindex, nofollow");
@@ -78,7 +78,7 @@ export async function serveSite(files: SiteFiles, name: string, request: Request
   return new Response(response.body, { status: response.status, headers });
 }
 
-async function serveVersion(files: SiteFiles, name: string, live: { version: string } | null, request: Request): Promise<Response> {
+async function serveVersion(files: SiteFiles, name: string, live: { version: string } | null, request: Request, keepPages: boolean): Promise<Response> {
   if (!live) return noSite();
 
   const url = new URL(request.url);
@@ -93,7 +93,7 @@ async function serveVersion(files: SiteFiles, name: string, live: { version: str
   const key = (p: string) => versionKey(name, live.version, p);
   const wanted = path === "" || path.endsWith("/") ? `${path}index.html` : path;
   const file = await files.getFile(key(wanted));
-  if (file) return send(file, 200, request);
+  if (file) return send(file, 200, request, cacheControl(wanted, file.contentType, keepPages));
 
   // /about -> /about/ when about/index.html exists, as Hugo's links expect.
   if (!path.endsWith("/") && (await files.getFile(key(`${path}/index.html`)))) {
@@ -105,7 +105,7 @@ async function serveVersion(files: SiteFiles, name: string, live: { version: str
 
 async function notFound(files: SiteFiles, name: string, version: string, request: Request): Promise<Response> {
   const page = await files.getFile(versionKey(name, version, "404.html"));
-  if (page) return send(page, 404, request);
+  if (page) return send(page, 404, request, CHECK_BACK);
   return new Response("Page not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
 }
 
@@ -113,13 +113,21 @@ function noSite(): Response {
   return new Response("There's no site at this address yet.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
 }
 
-function send(file: { body: ReadableStream<Uint8Array>; contentType: string; etag: string }, status: number, request: Request): Response {
-  const html = file.contentType.startsWith("text/html");
+const CHECK_BACK = "public, max-age=0, must-revalidate";
+
+// How long a browser may reuse a file. On a site's own domain a page is kept 5 minutes, so one fetched ahead opens at once
+// (#1001). Its heyyy address can start showing a waiting change at any time, so there a page always checks back. Hugo names
+// its styles after what's in them, so they never change: a kept page still finds its styles after the next publish.
+function cacheControl(path: string, contentType: string, keepPages: boolean): string {
+  if (/\.[0-9a-f]{64}\.(css|js)$/.test(path)) return "public, max-age=31536000, immutable";
+  return contentType.startsWith("text/html") && !keepPages ? CHECK_BACK : "public, max-age=300";
+}
+
+function send(file: { body: ReadableStream<Uint8Array>; contentType: string; etag: string }, status: number, request: Request, cache: string): Response {
   const headers = {
     "content-type": file.contentType,
     etag: file.etag,
-    // Pages update on every build, so browsers check back; other files can be kept a little longer.
-    "cache-control": html ? "public, max-age=0, must-revalidate" : "public, max-age=300",
+    "cache-control": cache,
     "x-content-type-options": "nosniff",
   };
   if (request.headers.get("if-none-match") === file.etag && status === 200) {

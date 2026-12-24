@@ -73,6 +73,20 @@ test("files keep their type and can be cached a little", async () => {
   assert.equal(response.headers.get("cache-control"), "public, max-age=300");
 });
 
+test("a page is kept 5 minutes on a site's own domain, but checks back on its heyyy address and when it's missing (#1001)", async () => {
+  const { store } = memoryStore();
+  builder.files = () => store;
+  await store.put("mrlevine/live.json", JSON.stringify({ version: "v1", commit: "a", publishedAt: "", files: 3 }), 0, "application/json");
+  const styles = `assets/css/stylesheet.${"a1".repeat(32)}.css`;
+  for (const [path, type] of [["index.html", "text/html; charset=utf-8"], ["404.html", "text/html; charset=utf-8"], [styles, "text/css"]]) await store.put(`mrlevine/v1/${path}`, "x", 1, type);
+  const env = testEnv();
+  const cache = async (host: string, path: string) => (await worker.fetch(new Request(`https://${host}/${path}`), env)).headers.get("cache-control");
+  assert.equal(await cache("www.mrlevine.com", ""), "public, max-age=300");
+  assert.equal(await cache("www.mrlevine.com", "nope"), "public, max-age=0, must-revalidate");
+  assert.equal(await cache("www.mrlevine.com", styles), "public, max-age=31536000, immutable");
+  assert.equal(await cache("mrlevine.heyyy.website", ""), "public, max-age=0, must-revalidate");
+});
+
 test("a missing page uses the site's own 404.html when it has one", async () => {
   const plain = await potato();
   assert.equal((await plain("/nope")).status, 404);
