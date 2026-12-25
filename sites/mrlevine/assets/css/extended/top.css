@@ -3,7 +3,7 @@
 .header-nav { align-items: center; column-gap: 16px; padding-top: 10px; line-height: 1.5; }
 .header .logo { min-height: 44px; }
 .header .theme-toggle { display: grid; place-items: center; min-height: 44px; }
-.header-nav .top-search { position: relative; flex: 1; box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 34px; max-width: 320px; margin-left: auto; padding: 0 14px; border: 1px solid var(--secondary); border-radius: 17px; background: var(--theme); color: var(--secondary); font-size: 16px; white-space: nowrap; }
+.header-nav .top-search { position: relative; flex: 1; box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 34px; max-width: 200px; margin-left: auto; padding: 0 14px; border: 1px solid var(--secondary); border-radius: 17px; background: var(--theme); color: var(--secondary); font-size: 16px; white-space: nowrap; }
 .top-search svg { flex: none; width: 18px; height: 18px; }
 .top-search:hover { border-color: var(--primary); }
 .top-search:focus-visible { outline: 3px solid var(--today-accent); outline-offset: 2px; }
