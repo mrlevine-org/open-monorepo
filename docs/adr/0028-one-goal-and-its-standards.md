@@ -6,6 +6,8 @@ Replaces [0015](0015-port-mrlevine-as-one-site.md)'s "No standards for now", and
 
 [0029](0029-ideas-as-questions.md) adds to it: the goal is also the lesson's summary, and its ideas are questions.
 
+Its "each tap opens one level" was replaced by Mr. Levine on 2026-12-24 (#1038): Standards starts closed, and one tap opens all of it.
+
 ## Decision
 
 - **One goal:** a single line that starts with a verb, built from the plan's objectives and checked against each one. No "I can". A project gets one too. Tests, chill days and catch-up days get none.
