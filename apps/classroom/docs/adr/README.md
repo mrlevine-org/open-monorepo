@@ -16,3 +16,4 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0010](0010-next-word-is-multiple-choice.md) | Next Word is multiple choice | 2026-12-21 |
 | [0011](0011-every-play-gets-a-grade.md) | Every play gets a grade; classwork is one grade per unit | 2026-12-21 |
 | [0012](0012-a-units-grade-by-minutes.md) | A unit's classwork grade is its minutes finished, shown as students go | 2026-12-22 |
+| [0013](0013-progress-is-a-bar.md) | Progress shows as a bar, not a check mark | 2026-12-25 |

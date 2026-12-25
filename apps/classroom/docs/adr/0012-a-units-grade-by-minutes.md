@@ -1,5 +1,7 @@
 # 0012. A unit's classwork grade is its minutes finished, shown as students go
 
+Its check marks are replaced by the bars in [0013](0013-progress-is-a-bar.md) on 2026-12-25.
+
 Date: 2026-12-22. Decided by Mr. Levine, in a grill (#904).
 
 Settles what [0011](0011-every-play-gets-a-grade.md) left open (how a unit's classwork grade is worked out). Replaces part of [0001](0001-completion-grading.md) (grades visible in Canvas right away) for classwork, part of [0002](0002-no-pages.md) (students see grades only in Canvas), and the 2026-12-20 rule on #113 that sign-in shows only inside a game.
