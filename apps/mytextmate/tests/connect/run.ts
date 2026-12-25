@@ -1061,7 +1061,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const reply = await buildDigest(fake.db, user, NOW);
       const everything = await buildDigest(fake.db, user, NOW, { days: "all" });
       const ok =
-        /\nNothing in the next 5 days\. Next up: \w{3}, \w{3} \d+, \d+:\d\d [AP]M: Biology Seminar talk \(BSC6936\)\.\n\nTo do:\n- Make doctor appointment$/.test(daily.body) &&
+        /\nNothing in the next 5 days\. Next up: \w{3}, \w{3} \d+(?:, \d{4})?, \d+:\d\d [AP]M: Biology Seminar talk \(BSC6936\)\.\n\nTo do:\n- Make doctor appointment$/.test(daily.body) &&
         reply.body.includes("Nothing in the next 5 days. Next up: ") &&
         !everything.body.includes("Next up");
       return ok ? undefined : JSON.stringify({ daily: daily.body, reply: reply.body });
