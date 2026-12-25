@@ -14,6 +14,9 @@
     // the Pages project www-mrlevine-com. Wrangler keeps exactly the custom domains listed here, so never drop these.
     { "pattern": "www.mrlevine.com", "custom_domain": true },
     { "pattern": "mrlevine.com", "custom_domain": true },
+    // Its contact form (heyyy ADR 0019). classroom's route has the rest of www.mrlevine.com/api/, and the more specific route wins.
+    // Rollback: remove this route; the form then gets classroom's 404.
+    { "pattern": "www.mrlevine.com/api/form", "zone_name": "mrlevine.com" },
     // Mrs. Levine's site (#106), live 2026-12-14. Its bare mrslevine.com redirects to www through a Cloudflare redirect rule.
     // Rollback: detach www.mrslevine.com here, add the CNAME www -> www-mrslevine-com.pages.dev (proxied), and re-add
     // www.mrslevine.com to the Pages project www-mrslevine-com.
