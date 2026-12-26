@@ -2,6 +2,8 @@
 
 Its line that lessons written by 2026-12-22 don't change has an exception, their goals and standards: [0028](0028-one-goal-and-its-standards.md).
 
+Finished steps getting checked off, in its point 2, replaced by progress bars in [classroom 0013](../../apps/classroom/docs/adr/0013-progress-is-a-bar.md) on 2026-12-25.
+
 Date: 2026-12-22. Decided by Mr. Levine, in a grill of 10 questions.
 
 Applies [0026](0026-motivation-from-the-inside.md) to www.mrlevine.com, and replaces part of its third point: a test for Black Hat, not a ban on it.
