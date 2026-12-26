@@ -1,5 +1,7 @@
 # 0029. A lesson's ideas are questions, and its goal is its summary
 
+Where a term goes replaced by [0034](0034-a-term-goes-above-the-answer.md) on 2026-12-26.
+
 Date: 2026-12-24. Decided by Mr. Levine, after comparing three versions of Traversals Practice (#940).
 
 Adds to [0028](0028-one-goal-and-its-standards.md).
