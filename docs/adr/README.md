@@ -26,7 +26,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0020](0020-share-the-site-as-a-public-mirror.md) | Other teachers get the site's source as a public mirror (replaces part of 0015) | 2026-12-15 |
 | [0021](0021-what-a-remix-keeps.md) | What a remix keeps: the license, the credit and the source link (adds to 0020) | 2026-12-15 |
 | [0022](0022-shrink-the-jan-4-mvps.md) | The Jan 4 MVPs shrink to six issues (replaces 0008's grading half) | 2026-12-16 |
-| [0023](0023-a-lessons-assignment-is-a-path.md) | A lesson's assignment is one numbered path of steps (its step limit replaced by 0024) | 2026-12-21 |
+| [0023](0023-a-lessons-assignment-is-a-path.md) | A lesson's assignment is one numbered path of steps (its step limit replaced by 0024, its how-to pages by 0031) | 2026-12-21 |
 | [0024](0024-a-paths-time-budget.md) | A lesson's path fits its class periods, not a number of steps | 2026-12-21 |
 | [0025](0025-leave-time-to-teach.md) | A class period is 10 minutes of teaching and 35 of student work | 2026-12-22 |
 | [0026](0026-motivation-from-the-inside.md) | Motivation comes from the inside; rewards are a quiet floor (its Black Hat point replaced by 0027) | 2026-12-22 |
@@ -34,6 +34,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0028](0028-one-goal-and-its-standards.md) | A lesson shows one goal and its standards (replaces part of 0015; 0029 adds to it) | 2026-12-22 |
 | [0029](0029-ideas-as-questions.md) | A lesson's ideas are questions, and its goal is its summary (adds to 0028) | 2026-12-24 |
 | [0030](0030-open-item-banks.md) | Item banks are open, one per unit, for its prep game and Canvas (replaces part of classroom 0001) | 2026-12-24 |
+| [0031](0031-how-to-use-a-place-is-a-popup.md) | How to use a place is a popup, not a page (replaces part of 0023) | 2026-12-25 |
 
 Recorded in closed issues instead, all 2026-11-30:
 

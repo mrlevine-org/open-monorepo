@@ -2,6 +2,8 @@
 
 The limit of 5 steps replaced by a time budget in [0024](0024-a-paths-time-budget.md) the same day.
 
+The how-to pages replaced by popups in [0031](0031-how-to-use-a-place-is-a-popup.md) on 2026-12-25.
+
 Date: 2026-12-21. Decided by Mr. Levine, in a grill (#841, #848), after comparing 3 mock-ups on 3 real lesson days.
 
 ## Decision
