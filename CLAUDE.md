@@ -11,6 +11,7 @@ Mr. Levine's products, in one place. They share one way of working, written here
 | `apps/classroom` | (no pages) | Mr. Levine the teacher's records and chores (root ADR 0019): Google sign-in and game scores, grading to Canvas, and his lab logins in `209/` (a PowerShell module on his PC). Every student record lives here. |
 | `sites/mrlevine` | www.mrlevine.com | Mr. Levine's classes: each course's dated lessons, a glossary of concepts, and the games at `/games/`. Public content only; heyyy serves it. |
 | `apps/admin` | The park | Mr. Levine's admin portal for every app, with the park, a cozy pixel town that grows from real production data. Behind Cloudflare Access, so the code is public and the numbers stay private. Not started yet. |
+| `apps/agent` | The agent | Runs the monorepo a job at a time, so Mr. Levine only makes the big decisions, in the park (root ADR 0033). Until it can, Claude Code plays its part. Not started yet. |
 
 Shared code goes in `packages/`, only once two apps need it. Every site heyyy serves, Mr. Levine's included, lives in `sites/<name>` (root ADR 0013).
 

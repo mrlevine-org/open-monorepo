@@ -1,5 +1,7 @@
 # 0017. A daily watcher in apps/admin
 
+Where it runs replaced by [0033](0033-an-agent-runs-the-monorepo.md) on 2026-12-25: the watcher is one of the agent's jobs, and admin shows what it finds.
+
 Date: 2026-12-13. Decided by Mr. Levine (#603). Replaces [0005](0005-park-is-the-admin-portal.md)'s name and folder.
 
 ## Decision

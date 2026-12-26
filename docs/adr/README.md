@@ -20,7 +20,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0014](0014-big-media-in-one-r2-bucket.md) | Big media lives in one R2 bucket at media.mrlevine.com | 2026-12-09 |
 | [0015](0015-port-mrlevine-as-one-site.md) | www.mrlevine.com is ported as one site, close to what it was (replaces 0012 and parts of 0013) | 2026-12-10 |
 | [0016](0016-private-admin-data-in-the-park-database.md) | Private admin data lives in the park's own database | 2026-12-12 |
-| [0017](0017-a-daily-watcher-in-admin.md) | A daily watcher in apps/admin finds misses, files issues and texts Mr. Levine | 2026-12-13 |
+| [0017](0017-a-daily-watcher-in-admin.md) | A daily watcher in apps/admin finds misses, files issues and texts Mr. Levine (where it runs replaced by 0033) | 2026-12-13 |
 | [0018](0018-one-mr-levine-brand.md) | One Mr. Levine brand, run by Lazy Texts, LLC | 2026-12-13 |
 | [0019](0019-content-in-the-site-records-in-classroom.md) | Content in the site, records in apps/classroom (replaces 0011) | 2026-12-15 |
 | [0020](0020-share-the-site-as-a-public-mirror.md) | Other teachers get the site's source as a public mirror (replaces part of 0015) | 2026-12-15 |
@@ -36,6 +36,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0030](0030-open-item-banks.md) | Item banks are open, one per unit, for its prep game and Canvas (replaces part of classroom 0001) | 2026-12-24 |
 | [0031](0031-how-to-use-a-place-is-a-popup.md) | How to use a place is a popup, not a page (replaces part of 0023) | 2026-12-25 |
 | [0032](0032-one-short-shape-for-each-step.md) | Each kind of step has one short shape (replaces part of 0023) | 2026-12-25 |
+| [0033](0033-an-agent-runs-the-monorepo.md) | An agent runs the monorepo, and Mr. Levine decides in the park (replaces part of 0017) | 2026-12-25 |
 
 Recorded in closed issues instead, all 2026-11-30:
 
