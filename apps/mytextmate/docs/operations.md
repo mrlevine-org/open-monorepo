@@ -372,7 +372,9 @@ then `wrangler d1 delete mytextmate-drill --skip-confirmation`. First drill: 5 s
 - Legacy's Stripe subscriptions: all 13 canceled quietly 2026-11-13, after legacy's webhook was disabled (it texted on
   a cancel). iOS waits for the stores (renewals keep going after the app leaves, so bring it back then). Keep legacy's
   Stripe webhook disabled: turned back on, it would text anyone whose plan changes.
-- Toll-free opt-in (2026-11-05): the website's sign-up became "Text START" with CTIA's disclosures (website slice 2).
+- Toll-free opt-in (2026-11-05): the website's sign-up became "Text START" with CTIA's disclosures (website slice 2). The
+  toll-free network sends its own reply to STOP (seen Nov 7 to 8: 17 delivered, each the minute of a STOP, while ours was
+  refused with 4475). The number's verification is #736.
 - Bandwidth throughput (answered 2026-11-06 by our Customer Success Manager): sending is limited
   per account, not per number: 15 messages per second for SMS, and Bandwidth queues the overflow for up to 240
   minutes. That covers the partner-school announcement: 3,000 segments at 8 AM go out in about 3.5 minutes, and a few thousand
@@ -384,11 +386,10 @@ then `wrangler d1 delete mytextmate-drill --skip-confirmation`. First drill: 5 s
   so `npm run hecvat` works there (about 2 minutes). Remove this item once done.
 - Files from the move on Mr. Levine's computers are deleted once legacy retires (the switch-back needs them until then).
 - Before any school sees the HECVAT: everything `npm run hecvat` lists as "Double-check before sending", one at a time.
-- Patents (Lazy Texts, LLC): US 11,729,126 ("User-controlled message reminders",
-  granted 2023-08-15, the broader claim, no syllabus or OCR needed) is active. US 11,444,898 (narrower: claim 1
-  needs syllabus reminders by API or OCR) expired
-  2026-09-13. Weigh the patents when
-  choosing the open-source license (Apache 2.0, for one, grants a patent license with the code).
+- Patents (Lazy Texts, LLC): US 11,729,126 ("User-controlled message reminders", granted 2023-08-15, the broader claim, no
+  syllabus or OCR needed) is active. US 11,444,898 (narrower: claim 1 needs syllabus reminders by API or OCR) expired
+  2026-09-13. Weigh the patents when choosing the open-source license (Apache 2.0, for one, grants a patent license with
+  the code).
 - The fictitious name MyTextMate (owned by Lazy Texts, LLC, Florida registration G21000084245) expires 2026-12-31:
   Mr. Levine renews it on sunbiz.org before then.
 - Ideas from move day (2026-11-02), for a reflect to weigh: (1) a list a carrier refuses for a fixable reason (too long)
@@ -396,7 +397,7 @@ then `wrangler d1 delete mytextmate-drill --skip-confirmation`. First drill: 5 s
   test:ai` retries a miss once and reports only misses that happen twice, since about 3% of runs miss at random and each
   full run takes 10+ minutes.
 - From move morning's first partner-school lists (2026-11-02), for the next reflect: class labels are our partner school's whole course code
-  ("MAC 1105 - CRN 12348 - MWF - 202608"), about 30 characters an item. Counted 2026-11-03 (286 pulled students, all
+  ("MAC 1105 - CRN 12345 - MWF - 202608"), about 30 characters an item. Counted 2026-11-03 (286 pulled students, all
   who get lists; the other 56 working logins are opted out or have no send time): all 858 this-term courses have that
   shape, keeping what's before the first " - " gives 0 clashes within any student's courses (1,290 pairs), and it
   would cut the average partner-school list from 409 to about 308 characters and lists over 3 segments from 112 to 42 of 244.
@@ -413,7 +414,7 @@ then `wrangler d1 delete mytextmate-drill --skip-confirmation`. First drill: 5 s
 - Titles that repeat the class code (2026-11-03): partner-school calendar events like "MAA 5228 - CRN 12345 - Modern Analysis I
   Conference" now end "(MAA 5228)" too. 75 items, 7 students: later, small reach. Also 5 of 384 Respondus titles keep
   a note the teacher typed ("Quiz 7 (Respondus) (LockDown + webcam)").
-- Bandwidth token 429s (2026-10-23, 12:36 to 2:49 PM ET): Bandwidth support asked which limit was hit
+- Bandwidth token 429s (2026-10-23, 12:36 to 2:49 PM ET): we asked Bandwidth which limit was hit
   and whether sends can skip OAuth tokens. Legacy never sees this: it sends with `node-bandwidth` using an API token and
   secret (HTTP Basic), with no token request. It came back 2026-10-26, about 1:48 to 2:41 PM ET: one reply was retried
   54 times and sent 53 minutes late with "Sorry, this is late:". Nothing was lost.
@@ -480,7 +481,8 @@ Numbers only, no users' texts.
   42, Office 31. Paused until the park moves to apps/admin (#21), then regraded (Mr. Levine, reflect 2026-12-16: 1
   visit Dec 12 to 16).
 - Bet (Reflect Nov 23 slices, 2026-11-23): a time after a "Want a different time?" text sets the list: worked (2 of 2,
-  0 saved as events, reflect 2026-12-12). Skipping one time of a repeat: didn't (1 of 1: removing one date deleted the whole repeat; monorepo #529). Still open: 0 "midnight" deadlines at 12:00 AM, 0 late-night "tomorrow"
+  0 saved as events, reflect 2026-12-12). Skipping one time of a repeat: didn't (1 of 1: removing one date deleted
+  the whole repeat; monorepo #529). Still open: 0 "midnight" deadlines at 12:00 AM, 0 late-night "tomorrow"
   saved for the day after, 0 date-first lists with an item on the wrong date (no such texts Nov 23 to Dec 12).
 - Note (2026-11-23): the AI case "show club fair" (bring back one hidden Canvas item) fails 3 of 3 on the code before and after Reflect Nov 23 (the model reads it as "what is coming up"): fix it in code with the next reflect slices. Also intermittent on both: "Remind me to do the essay Saturday at 7:30" read as 7:30 PM in 1 to 2 of 3 runs.
 - Bet (Reflect Nov 17 slices, 2026-11-17): 0 texts listing weekdays in order save a later item before an earlier one
@@ -538,7 +540,7 @@ Numbers only, no users' texts.
 - Question (Mr. Levine, 2026-11-10): would lists read better with each class's title ("Essay 2 (Elementary Calculus
   I)") than its short code ("(MAC 2233)")? The settings page shows the title under the code since then. Of 2,166 partner-school
   classes on working connections, 1,888 have a title beyond the code, about 20 characters against the code's 8 (about
-  half a segment more a list,). Canvas sends a student's own nickname for a
+  half a segment more a list). Canvas sends a student's own nickname for a
   course as its name ("BIO", "Math", "CHEM", "DONE"), so a title can be the student's own words. No student has asked;
   look for one who refers to a class by its title, not its code.
 - Question (2026-10-28): do Canvas students want announcements? After the first real Canvas student has had a
@@ -565,10 +567,11 @@ Numbers only, no users' texts.
   yet: 0 of 88 capped lists got a "what's coming up".
 - Question (Mr. Levine, 2026-11-03): how fast does word of mouth grow MyTextMate? Each reflect counts new users by
   where they came from: moved from legacy (`tipsHeld = 1`), invite (their thread starts with our `invite`), the partner-school
-  Canvas announcement once it's posted (first text the school's name), and word of mouth (anyone else who isn't a tester). A new
+  Canvas announcement once it's posted (first text is the school's name), and word of mouth (anyone else who isn't a tester). A new
   partner-school user who texts "canvas" before the announcement likely heard from a student who reconnected. Baseline: the
   number opened to everyone on move day (2026-11-02, 9:25 AM ET); by Nov 3, 10 PM, 2 word-of-mouth users, both at
-  schools without the key and saved as leads. Both got the Eastern default time zone, since nothing asks a new user where they are; one in another time zone was corrected that night, with Mr. Levine's OK. Nov 4: 0 more.
+  schools without the key and saved as leads. Both got the Eastern default time zone, since nothing asks a new user where
+  they are; one in another time zone was corrected that night, with Mr. Levine's OK. Nov 4 to 12: 6 more.
 - Question (2026-10-29): once an empty list goes quiet (roadmap step 9), do quiet users drift away? If `/reflect` shows
   they stop texting, plan a prompt to bring them back (Mr. Levine: avoid repeated texts, prompt to engage if needed).
 - Question (2026-10-29), parked until move day: which kinds of people does MyTextMate help most? None of the 14 testers
