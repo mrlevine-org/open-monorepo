@@ -101,7 +101,7 @@ afterwards. Every change is recorded in version control with its reason.
 | Bandwidth | Text messaging | Its customer agreement |
 | Instructure (Canvas) | The school's Canvas, through the school's developer key | The school's Canvas agreement and developer key terms |
 | Anthropic (Claude) | The AI assistant the founder uses to review recent conversations and find and fix the service's mistakes | Its commercial terms |
-| Google (Firebase) | The older MyTextMate system, holding some accounts' data until it shuts down in November 2026 | Google Cloud's terms and Data Processing Addendum |
+| Google (Firebase) | The older MyTextMate system, holding some accounts' data until it's deleted | Google Cloud's terms and Data Processing Addendum |
 
 Before adding a vendor that touches students' data, its security and privacy terms are reviewed. Every year, each
 vendor's security reports are reviewed again and filed.
