@@ -5,7 +5,7 @@ import { cleanOptions } from "./click-quiz.ts";
 import type { QuizBrain } from "./quiz.ts";
 import type { SplitBrain } from "./split.ts";
 
-export const MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1017";
+export const MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
 const MAX_OUTPUT_TOKENS = 4096;
 
 // The Workers AI binding, as much of it as a turn needs.
