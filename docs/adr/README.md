@@ -32,12 +32,13 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0026](0026-motivation-from-the-inside.md) | Motivation comes from the inside; rewards are a quiet floor (its Black Hat point replaced by 0027) | 2026-12-22 |
 | [0027](0027-motivation-on-mrlevine-com.md) | What motivates students on mrlevine.com, drive by drive | 2026-12-22 |
 | [0028](0028-one-goal-and-its-standards.md) | A lesson shows one goal and its standards (replaces part of 0015; 0029 adds to it) | 2026-12-22 |
-| [0029](0029-ideas-as-questions.md) | A lesson's ideas are questions, and its goal is its summary (adds to 0028; where a term goes replaced by 0034) | 2026-12-24 |
+| [0029](0029-ideas-as-questions.md) | A lesson's ideas are questions, and its goal is its summary (adds to 0028; where a term goes is in 0035) | 2026-12-24 |
 | [0030](0030-open-item-banks.md) | Item banks are open, one per unit, for its prep game and Canvas (replaces part of classroom 0001) | 2026-12-24 |
 | [0031](0031-how-to-use-a-place-is-a-popup.md) | How to use a place is a popup, not a page (replaces part of 0023) | 2026-12-25 |
 | [0032](0032-one-short-shape-for-each-step.md) | Each kind of step has one short shape (replaces part of 0023) | 2026-12-25 |
 | [0033](0033-an-agent-runs-the-monorepo.md) | An agent runs the monorepo, and Mr. Levine decides in the park (replaces part of 0017) | 2026-12-25 |
-| [0034](0034-a-term-goes-above-the-answer.md) | A term goes above the answer (replaces part of 0029) | 2026-12-26 |
+| [0034](0034-a-term-goes-above-the-answer.md) | A term goes above the answer (replaced by 0035) | 2026-12-26 |
+| [0035](0035-a-term-opens-its-answer.md) | A term opens its answer (replaces 0034) | 2026-12-26 |
 
 Recorded in closed issues instead, all 2026-11-30:
 
