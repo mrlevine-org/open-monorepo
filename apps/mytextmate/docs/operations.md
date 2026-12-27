@@ -150,7 +150,7 @@ Mr. Levine doesn't run these himself: he asks, and Claude runs them and shows th
   a day), so about $0.0012; D1 on move day read 7M rows and wrote 98k (25B and 50M a month included); about 3,000
   requests a day (10M included). A full `npm run test:ai` is 1,000 to 2,000 AI calls, about $1 to $2. Check again
   if users grow 10 times.
-- **HECVAT** (schools slice 2): `npm run hecvat -- <EDUCAUSE's .xlsx>` grades `docs/hecvat.json` against EDUCAUSE's
+- **HECVAT** (schools slice 2): `npm run hecvat -- <EDUCAUSE's .xlsx>` grades `~/secrets/hecvat.json` against EDUCAUSE's
   compliant responses (what a school's copy will flag, by importance, and what's unanswered by tab); add an output path
   to write the filled workbook. EDUCAUSE's HECVAT 4.1.6 is at `~/mytextmate-schools/HECVAT416.xlsx` (outside the repo,
   never committed: download a new version in a browser, since their site blocks scripts).

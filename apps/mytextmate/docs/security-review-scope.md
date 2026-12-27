@@ -21,7 +21,7 @@ Find what an attacker could do to students' data, to our number, or to the servi
 2. **Texts in as an attack surface**: every text is untrusted input read by an AI that turns it into actions (prompt injection, a text that makes the AI act on another user's data, resource abuse, texting loops).
 3. **Secrets and data at rest**: Canvas logins are encrypted with a key held as a Worker secret. Check how secrets are stored, used and rotated, and that no secret or student data is in the repo or its history.
 4. **Dependencies and build**: `npm audit`, the Worker's configuration (`wrangler.jsonc`), security headers, CSP.
-5. **Our written claims**: `docs/security-and-privacy.md` and the answers in `docs/hecvat.json`, checked against the code. Anything untrue is a finding.
+5. **Our written claims**: `docs/security-and-privacy.md` and our HECVAT answers (sent to the reviewer privately), checked against the code. Anything untrue is a finding.
 6. **The monthly scan and quarterly access review**: are they enough, and what's missing.
 
 ## Out of scope

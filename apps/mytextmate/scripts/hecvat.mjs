@@ -1,8 +1,9 @@
 // The HECVAT, EDUCAUSE's security questionnaire for schools, filled and graded from our answers (schools slice 2,
 // decided 2026-11-04).
-//   npm run hecvat -- <EDUCAUSE's HECVAT .xlsx>                  grades docs/hecvat.json, writes nothing
+//   npm run hecvat -- <EDUCAUSE's HECVAT .xlsx>                  grades ~/secrets/hecvat.json, writes nothing
 //   npm run hecvat -- <EDUCAUSE's HECVAT .xlsx> <filled .xlsx>   also writes the filled workbook
-// The answers live in docs/hecvat.json, one per question ID, each with its evidence in the code or setup. The workbook
+// The answers live in ~/secrets/hecvat.json until every one is confirmed, one per question ID, each with its evidence in
+// the code or setup. The workbook
 // is EDUCAUSE's (downloaded in a browser: their site blocks scripts) and is never committed, blank or filled.
 // Filling writes only the answer cells (columns C and D of each question's row), so every scoring formula, chart and
 // dropdown stays as EDUCAUSE made it, and Excel recalculates the scores when the file opens.
@@ -10,11 +11,13 @@
 // copy will flag, by importance, before we send it.
 
 import { readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { readZip, writeZip } from "./zip.mjs";
 
 const [input, output] = process.argv.slice(2);
 if (!input) throw new Error("usage: npm run hecvat -- <EDUCAUSE's HECVAT .xlsx> [filled .xlsx]");
-const { version, answers, ask = {} } = JSON.parse(readFileSync(new URL("../docs/hecvat.json", import.meta.url), "utf8"));
+const { version, answers, ask = {} } = JSON.parse(readFileSync(join(homedir(), "secrets", "hecvat.json"), "utf8"));
 
 const entries = readZip(readFileSync(input));
 const file = (name) => entries.find((entry) => entry.name === name);
@@ -85,7 +88,7 @@ function applies(id) {
 
 // Our answers, checked: every ID is EDUCAUSE's, and a scored question gets Yes, No or N/A.
 const problems = [];
-if (found !== version) problems.push(`docs/hecvat.json answers version ${version}, but this workbook is ${found ?? "unknown"}`);
+if (found !== version) problems.push(`hecvat.json answers version ${version}, but this workbook is ${found ?? "unknown"}`);
 for (const [id, { answer }] of Object.entries(answers)) {
   if (!homes.has(id)) problems.push(`${id}: not a question in this workbook`);
   else if (["Yes", "No"].includes(questions.get(id).compliant) && !["Yes", "No", "N/A"].includes(answer)) problems.push(`${id}: answer must be Yes, No or N/A, not "${answer}"`);
@@ -113,7 +116,7 @@ for (const id of flagged) {
 const unverified = Object.entries(answers).filter(([, { verify }]) => verify);
 for (const [id, { verify }] of unverified) console.log(`Double-check before sending: ${id}: ${verify}`);
 const asking = missing.filter((id) => ask[id]);
-if (asking.length) console.log(`Waiting on Mr. Levine ("ask" in docs/hecvat.json): ${asking.length}`);
+if (asking.length) console.log(`Waiting on Mr. Levine ("ask" in hecvat.json): ${asking.length}`);
 if (missing.length) console.log(`Unanswered: ${Object.entries(bySheet).map(([sheet, count]) => `${sheet} ${count}`).join(", ")}`);
 
 if (!output) process.exit(0);
