@@ -2,7 +2,7 @@
 // and that it goes out once on Friday from 6 AM Eastern, again after a failure, and by hand. No network.
 //   npm run test:report
 
-import { REPORTS, sendDueReports } from "../../src/schoolReport.ts";
+import { FRIDAYS, sendDueReports } from "../../src/schoolReport.ts";
 import { fakeD1 } from "../digest/fakeD1.ts";
 
 type Sent = { to: unknown; bcc: unknown; subject: string; text: string; attachments: { filename: string; content: Uint8Array }[] };
@@ -63,7 +63,7 @@ function seeded() {
 }
 
 // Reports to schools are off until Mr. Levine starts them (2026-11-09); most cases test them on.
-const emailing = (on: boolean) => REPORTS.forEach((report) => (report.emailing = on));
+const emailing = (on: boolean) => (FRIDAYS.emailing = on);
 
 const cases: { name: string; run: () => Promise<string | undefined> }[] = [
   {

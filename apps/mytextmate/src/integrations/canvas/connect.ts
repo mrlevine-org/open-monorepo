@@ -6,6 +6,7 @@ import { textUser } from "../../core/send";
 import * as store from "../../core/store";
 import { connectedText } from "../../core/format";
 import { ICON_LINKS } from "../../icons";
+import { partner } from "../../partner";
 
 // Connecting a student's Canvas with the developer key inherited from legacy (roadmap step 8).
 // Texting "canvas" gets a link to a school picker, which sends the student to their school's Canvas login.
@@ -55,7 +56,10 @@ export const canvasConnect: Connect = {
   word: "canvas",
   label: "Canvas",
   url: (token) => `${RETURN}/canvas/${token}`,
-  places: { school: "school.instructure.com" },
+  get places() {
+    const school = partner();
+    return school ? { [school.keyword]: school.domain } : {};
+  },
 };
 
 // The Canvas pages on app.mytextmate.com (and beta, for links made before legacy retired), or null for any other address.
@@ -127,7 +131,7 @@ async function connect(
   });
   const user = await store.findUser(db, userId);
   if (user) await textUser(db, outputs, { userId, kind: "notice", body: connectedText(user.sendTime, user.skipDays), actions: "connected" }); // connecting counts as active (src/core/active.ts)
-  if (REPORT_SCHOOLS.has(domain)) await saveSchoolProfile(db, userId, domain, tokens.access_token);
+  if (domain === partner()?.domain) await saveSchoolProfile(db, userId, domain, tokens.access_token);
   // The first pull right away, so "what's coming up" shows assignments before the next digest. Canvas once refused the
   // first request with a 403 less than a second after the login was made, and the same login worked minutes later
   // (2026-10-29), so a failed first pull gets one more try a few seconds on.
@@ -140,10 +144,8 @@ async function connect(
   return page(connectedPage(settingsLink && (await settingsLink(userId).catch(() => null))));
 }
 
-// Schools that pay for MyTextMate and get a weekly usage report, which lists each student by legal name and school
-// email (school reports, 2026-11-06). Only their students' Canvas profiles are read, as the privacy notice says.
-const REPORT_SCHOOLS = new Set(["school.instructure.com"]);
-
+// Our partner school's weekly usage report lists each student by legal name and school email (school reports,
+// 2026-11-06). Only its students' Canvas profiles are read, as the privacy notice says.
 // Reads the student's Canvas profile (a scope the key already has) for their legal name and school email. A failure
 // only leaves the report's row as it was, so it never stops the connection.
 async function saveSchoolProfile(db: D1Database, userId: string, domain: string, accessToken: string): Promise<void> {
@@ -256,10 +258,10 @@ export const KNOWN_SCHOOLS: Record<string, string> = {
 // connection, working or not, else our partner school, where nearly every student who connects is (Mr. Levine, 2026-11-09), so
 // connecting is one tap (an invited student searched 4 times without picking one, 2026-11-03). The search for a
 // different school stays below the button.
-const DEFAULT_SCHOOL = "school.instructure.com";
-async function knownSchool(db: D1Database, userId: string): Promise<{ domain: string; name: string }> {
+async function knownSchool(db: D1Database, userId: string): Promise<{ domain: string; name: string } | null> {
   const connection = await store.findConnection(db, userId, canvasConnect.word);
-  return schoolOf(connection?.domain ?? DEFAULT_SCHOOL);
+  const domain = connection?.domain ?? partner()?.domain;
+  return domain ? schoolOf(domain) : null;
 }
 
 function schoolOf(domain: string): { domain: string; name: string } {
@@ -274,10 +276,12 @@ function picker(token: string, known: { domain: string; name: string } | null): 
     ? `<a class="known" href="/canvas/${token}/go?${escapeHtml(new URLSearchParams({ domain: known.domain, name: known.name }).toString())}">Continue with ${escapeHtml(known.name)}</a>
 <p>Different school? Find it here.</p>`
     : "";
+  // An example of what to type: our partner school, short, as its students would say it.
+  const example = KNOWN_SCHOOLS[partner()?.domain ?? ""]?.replace(/ University$/, "");
   return `<h1>Connect Canvas</h1>
 ${button}
 <label for="school">Find your school</label>
-<input id="school" type="search" autocomplete="off"${known ? "" : " autofocus"} placeholder="Like your school">
+<input id="school" type="search" autocomplete="off"${known ? "" : " autofocus"} placeholder="${example ? `Like ${escapeHtml(example)}` : "Your school's name"}">
 <p id="note" role="status"></p>
 <ul id="schools"></ul>
 <script>

@@ -20,6 +20,7 @@ import * as store from "../../src/core/store.ts";
 import type { StoredEvent } from "../../src/core/store.ts";
 import { digestText, EMPTY_LIST_TEXT, howToText, openerChangeText, quietText } from "../../src/core/format.ts";
 import { canvasConnect, canvasPage } from "../../src/integrations/canvas/connect.ts";
+import { env } from "cloudflare:workers";
 import { canvasPull } from "../../src/integrations/canvas/pull.ts";
 import { textOnlyPage } from "../../src/textOnly.ts";
 import { invitePage, inviteTexts, joinWord } from "../../src/invite.ts";
@@ -810,6 +811,32 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
         reply.startsWith("Welcome to MyTextMate! I will automatically text you") && reply.includes("Canvas account: https://app.mytextmate.com/canvas/") &&
         domain === "school.instructure.com" && page.includes(">Continue with Our Partner School</a>") && !actions.startsWith("connect");
       return ok ? undefined : JSON.stringify({ reply, domain, button: page.includes("Continue with"), actions });
+    },
+  },
+  {
+    // Someone else's copy has no partner school, and a mistyped secret must never stop texts (2026-12-27).
+    name: "with no partner school, or an unreadable one, its keyword is only a text, and CANVAS and START still work",
+    async run() {
+      const settings = env as { PARTNER_SCHOOL?: string };
+      const saved = settings.PARTNER_SCHOOL;
+      const problems: string[] = [];
+      try {
+        for (const value of [undefined, "", "{oops", '{"name":"SCHOOL"}', "null"]) {
+          settings.PARTNER_SCHOOL = value;
+          const fake = fakeD1();
+          await text(fake, "SCHOOL");
+          const asker = fakeD1();
+          const page = (await (await visit(asker, `/canvas/${tokenOf(await text(asker, "canvas"))}`))?.text()) ?? "";
+          const start = await chat(fake, "START K7Q2", "+15550000002");
+          const actions = (fake.sqlite.prepare("SELECT actions FROM messages WHERE direction = 'in' ORDER BY createdAt, rowid LIMIT 1").get() as { actions: string | null }).actions ?? "";
+          if (actions.startsWith("connect")) problems.push(`${value}: the keyword got a link`);
+          if (!page.includes("Find your school") || page.includes("Continue with")) problems.push(`${value}: picker`);
+          if (!start.startsWith("Welcome to MyTextMate!")) problems.push(`${value}: START got ${start.slice(0, 40)}`);
+        }
+      } finally {
+        settings.PARTNER_SCHOOL = saved;
+      }
+      return problems.join("; ") || undefined;
     },
   },
   {

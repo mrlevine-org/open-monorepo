@@ -9,6 +9,7 @@
 // Fridays still save the counts, which the park's Office bars read.
 
 import { toLocal } from "./core/time";
+import { type Partner, partner } from "./partner";
 import { peakActive as peakOf, signalsSql, type Signal } from "./core/active";
 
 const TIME_ZONE = "America/New_York";
@@ -21,10 +22,8 @@ const BCC = "charlie@mytextmate.com";
 // The site logo with its white text made dark (public/site/img/mytextmate-logo-dark.png), since emails are white.
 const LOGO = "https://www.mytextmate.com/site/img/mytextmate-logo-dark.png";
 
-// The schools that get one, by Canvas address.
-export const REPORTS: { domain: string; school: string; emailing: boolean }[] = [
-  { domain: "school.instructure.com", school: "SCHOOL", emailing: false },
-];
+// Whether the Friday email goes out. Our partner school is the only one with a report.
+export const FRIDAYS = { emailing: false };
 
 // Who signs the email (the Worker secret REPORT_SIGNATURE, as JSON), kept out of the code.
 export interface Signature {
@@ -72,20 +71,20 @@ const BY_HAND = "now";
 // Called every minute. Each Friday from 6 AM Eastern, saves each school's counts and emails the report if that school's
 // emails are on (a failed one is tried again each hour that day); also sends any report asked for by hand.
 export async function sendDueReports(db: D1Database, email: SendEmail, signature: Signature | null, now: Date): Promise<void> {
+  const report = partner();
   const today = toLocal(now, TIME_ZONE).toISOString().slice(0, 10);
   const { results: asked } = await db.prepare("SELECT school FROM reportLog WHERE date = ?").bind(BY_HAND).all<{ school: string }>();
   for (const { school } of asked) {
     await db.prepare("DELETE FROM reportLog WHERE school = ? AND date = ?").bind(school, BY_HAND).run();
-    const report = REPORTS.find((each) => each.domain === school);
-    if (report) await runReport(db, email, signature, report, now, `${today} by hand ${now.toISOString()}`, true);
+    if (report?.domain === school) await runReport(db, email, signature, report, now, `${today} by hand ${now.toISOString()}`, true);
   }
   const local = toLocal(now, TIME_ZONE);
   if (local.getUTCDay() !== 5 || local.getUTCHours() < SEND_HOUR || now.getUTCMinutes() !== 0) return;
-  for (const report of REPORTS) await runReport(db, email, signature, report, now, today, report.emailing);
+  if (report) await runReport(db, email, signature, report, now, today, FRIDAYS.emailing);
 }
 
 // Saves one school's counts for `date`, and emails the report if `emailing`, unless that's already done.
-async function runReport(db: D1Database, email: SendEmail, signature: Signature | null, report: (typeof REPORTS)[number], now: Date, date: string, emailing: boolean) {
+async function runReport(db: D1Database, email: SendEmail, signature: Signature | null, report: Partner, now: Date, date: string, emailing: boolean) {
   const claimed = await db
     .prepare("INSERT INTO reportLog (school, date, emailed) VALUES (?, ?, ?) ON CONFLICT (school, date) DO UPDATE SET error = NULL WHERE error IS NOT NULL")
     .bind(report.domain, date, emailing ? 1 : 0)
@@ -105,11 +104,11 @@ async function runReport(db: D1Database, email: SendEmail, signature: Signature 
       .prepare(`UPDATE reportLog SET messageId = ?, error = NULL, ${fields.map((field) => `${field} = ?`).join(", ")} WHERE school = ? AND date = ?`)
       .bind(messageId, ...fields.map((field) => counts[field]), report.domain, date)
       .run();
-    console.log(`School report for ${report.school} ${emailing ? "sent" : "saved, not emailed"}: ${counts.users} users, ${counts.receiving} receiving texts`);
+    console.log(`School report for ${report.name} ${emailing ? "sent" : "saved, not emailed"}: ${counts.users} users, ${counts.receiving} receiving texts`);
   } catch (error) {
     const why = error instanceof Error ? `${(error as { code?: string }).code ?? ""} ${error.message}`.trim() : String(error);
     await db.prepare("UPDATE reportLog SET error = ? WHERE school = ? AND date = ?").bind(why.slice(0, 500), report.domain, date).run();
-    console.error(`School report for ${report.school} failed: ${why}`);
+    console.error(`School report for ${report.name} failed: ${why}`);
   }
 }
 
@@ -197,14 +196,14 @@ async function weekCounts(db: D1Database, domain: string, rows: Row[], now: Date
 
 // The email, in legacy's shape (a title bar, "Good Morning", the numbers, a signature) with the change since the last
 // report up top, and the CSV of active students attached with legacy's columns and file name.
-export function reportEmail(report: (typeof REPORTS)[number], rows: Row[], counts: Counts, last: Last, signature: Signature | null, now: Date) {
+export function reportEmail(report: Partner, rows: Row[], counts: Counts, last: Last, signature: Signature | null, now: Date) {
   const n = (value: number) => value.toLocaleString("en-US");
   const percent = (value: number, of: number) => (of ? Math.round((value / of) * 1000) / 10 : 0);
   const share = (value: number) => `${n(value)} (${Math.round(percent(value, counts.users))}%)`;
   const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: TIME_ZONE });
   const local = toLocal(now, TIME_ZONE).toISOString().slice(0, 10);
   const [year, month, date] = local.split("-");
-  const title = `MyTextMate at ${report.school} Data Report ${month}-${date}-${year}`;
+  const title = `MyTextMate at ${report.name} Data Report ${month}-${date}-${year}`;
   const lastDay = last ? new Date(`${last.date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "";
   // The students who got a text this week, the same number the park shows (Mr. Levine, 2026-11-18).
   const change = last ? counts.texted - last.texted : 0;
@@ -219,7 +218,7 @@ export function reportEmail(report: (typeof REPORTS)[number], rows: Row[], count
     `${n(counts.deadlinesAhead)} Canvas deadlines coming up in the next 7 days`,
     `${n(counts.stoppedThisWeek)} ${counts.stoppedThisWeek === 1 ? "student" : "students"} opted out (${percent(counts.stoppedThisWeek, counts.users)}% of users)`,
   ];
-  const usersLine = `${n(counts.users)} students use MyTextMate at ${report.school}:`;
+  const usersLine = `${n(counts.users)} students use MyTextMate at ${report.name}:`;
   const text = [
     title,
     "",
@@ -279,7 +278,7 @@ ${
     subject: title,
     text,
     html,
-    attachments: [{ content: new TextEncoder().encode(csv), filename: `mytextmate-${report.school.toLowerCase()}-data-${local}.csv`, type: "text/csv", disposition: "attachment" as const }],
+    attachments: [{ content: new TextEncoder().encode(csv), filename: `mytextmate-${report.name.toLowerCase()}-data-${local}.csv`, type: "text/csv", disposition: "attachment" as const }],
   };
 }
 

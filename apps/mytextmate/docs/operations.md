@@ -150,6 +150,9 @@ Mr. Levine doesn't run these himself: he asks, and Claude runs them and shows th
   a day), so about $0.0012; D1 on move day read 7M rows and wrote 98k (25B and 50M a month included); about 3,000
   requests a day (10M included). A full `npm run test:ai` is 1,000 to 2,000 AI calls, about $1 to $2. Check again
   if users grow 10 times.
+- **Our partner school** is the Worker secret `PARTNER_SCHOOL` (`src/partner.ts`), as JSON: its name, keyword, Canvas
+  address and our texting minimum. The copy is `~/secrets/mytextmate-partner-school.json`. To change it, edit that file,
+  then `npx wrangler secret put PARTNER_SCHOOL < ~/secrets/mytextmate-partner-school.json`, and text the keyword to check.
 - **HECVAT** (schools slice 2): `npm run hecvat -- <EDUCAUSE's .xlsx>` grades `~/secrets/hecvat.json` against EDUCAUSE's
   compliant responses (what a school's copy will flag, by importance, and what's unanswered by tab); add an output path
   to write the filled workbook. EDUCAUSE's HECVAT 4.1.6 is at `~/mytextmate-schools/HECVAT416.xlsx` (outside the repo,
@@ -601,6 +604,7 @@ Numbers only, no users' texts.
    It holds three files, each described above:
    - `claude-firebase.json`: the Firebase service account key (legacy Firestore and Cloud Functions).
    - `bandwidth-claude.env`: the investigating Bandwidth login (`/reflect` delivery counts).
+   - `mytextmate-partner-school.json`: our partner school's settings (the Worker secret `PARTNER_SCHOOL`).
    - `canvas-legacy.env`: the Canvas developer key's client ID and secret.
    - Optional: `stripe-claude.env` (`STRIPE_KEY`, a restricted, agent-tagged Stripe key: Read on customers, charges,
      invoices, balance, balance transactions and payouts; Write on subscriptions, webhook endpoints, products, prices

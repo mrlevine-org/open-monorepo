@@ -9,11 +9,10 @@
 // until then); rare, and support can help (Mr. Levine, 2026-11-10).
 
 import * as store from "./core/store";
+import { partner } from "./partner";
 import { phoneWords } from "./textOnly";
 
 const LINK = "mytextmate.com/i/";
-// Students of a paying school are free because their school pays, not because of the beta (Mr. Levine, 2026-11-10).
-const FREE_AT: Record<string, string> = { "school.instructure.com": "Free for SCHOOL students." };
 
 // The inviter's Canvas school when they actually get Canvas deadlines (a working connection, at any school), else null.
 async function workingCanvas(db: D1Database, userId: string): Promise<string | null> {
@@ -57,9 +56,12 @@ export async function invitePage(
   // Simple and quick to take in (Mr. Levine, 2026-11-10): a headline, two short lines, one button that fits on one line,
   // and the fine print. The number shows only on a computer, which can't open a texting app from the button.
   const word = inviter ? code : "START";
+  // Our partner school's students are free because it pays, not because of the beta (Mr. Levine, 2026-11-10).
+  const paying = partner();
+  const free = school && school === paying?.domain ? `Free for ${paying.name} students.` : "Free while in beta.";
   const title = school ? "Get your Canvas deadlines by text" : "Never forget what's coming up";
   const about = school
-    ? `<p>A friend invited you. Every morning, one text with what's due. ${FREE_AT[school] ?? "Free while in beta."}</p>`
+    ? `<p>A friend invited you. Every morning, one text with what's due. ${free}</p>`
     : "<p>A friend invited you. Text what you need to remember, and every morning get one text with what's coming up. Free while in beta.</p>";
   const sms = `sms:${number}?&body=${encodeURIComponent(word)}`;
   const body = `<h1 class="blog-post-title">${title}</h1><div class="w-richtext">${about}

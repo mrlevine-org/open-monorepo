@@ -4,6 +4,7 @@ import { registerHooks } from "node:module";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === "cloudflare:workers") return nextResolve(new URL("./cloudflare.mjs", import.meta.url).href, context);
     try {
       return nextResolve(specifier, context);
     } catch (error) {

@@ -1,4 +1,5 @@
 import { localToUtc, toLocal } from "./core/time";
+import { partner } from "./partner";
 
 // The win-back invite to quiet partner-school students, sent on its own (roadmap step 13, decided 2026-11-03): one a minute, 10 AM
 // to 8 PM Eastern, every day, until everyone is invited (Mr. Levine, 2026-11-04: as soon as possible). Spread out, so
@@ -11,8 +12,8 @@ import { localToUtc, toLocal } from "./core/time";
 
 const INVITES_PER_DAY = 600;
 // Mr. Levine's wording, word for word: one goal, reconnecting Canvas. The same as scripts/invite.mjs.
-export const INVITE = "Hi from MyTextMate! Want your SCHOOL deadlines texted again? Reply CANVAS for a link to reconnect. Reply STOP to opt out.";
-const DOMAIN = "school.instructure.com";
+const inviteText = (school: string) =>
+  `Hi from MyTextMate! Want your ${school} deadlines texted again? Reply CANVAS for a link to reconnect. Reply STOP to opt out.`;
 const TIME_ZONE = "America/New_York";
 const WINDOW = { from: "10:00", until: "20:00" };
 const EVERY_MS = 60_000;
@@ -28,7 +29,8 @@ export const BLOCK_CODES = ["4470", "4481", "4770", "4771", "4772", "4780", "478
 
 // Run every minute: queues the next invite when it's time. The every-minute retry of queued texts sends it.
 export async function sendWinbackInvite(db: D1Database, now: Date): Promise<void> {
-  if (INVITES_PER_DAY <= 0) return;
+  const school = partner();
+  if (INVITES_PER_DAY <= 0 || !school) return;
   const local = toLocal(now, TIME_ZONE).toISOString();
   const clock = local.slice(11, 16);
   if (clock < WINDOW.from || clock >= WINDOW.until) return;
@@ -66,6 +68,6 @@ export async function sendWinbackInvite(db: D1Database, now: Date): Promise<void
           AND NOT EXISTS (SELECT 1 FROM messages AS m WHERE m.userId = u.id AND (m.kind = 'invite' OR m.direction = 'in'))
         ORDER BY u.id LIMIT 1`,
     )
-    .bind(crypto.randomUUID(), INVITE, now.toISOString(), DOMAIN)
+    .bind(crypto.randomUUID(), inviteText(school.name), now.toISOString(), school.domain)
     .run();
 }

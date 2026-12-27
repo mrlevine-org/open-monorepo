@@ -52,9 +52,10 @@ export function codeOf(body: string): string | undefined {
   return /^[a-hj-np-z2-9]{4}$/.test(text) ? text.toUpperCase() : undefined;
 }
 
-export function joinOf(body: string): { word: string; code: string } | undefined {
-  const match = asWord(body).match(/^(school|start)\s+([a-z0-9]{4})$/);
-  return match ? { word: match[1], code: match[2].toUpperCase() } : undefined;
+export function joinOf(body: string, connects: Connect[]): { word: string; code: string } | undefined {
+  const match = asWord(body).match(/^([a-z0-9]+)\s+([a-z0-9]{4})$/);
+  const known = match && (match[1] === "start" || connects.some((connect) => Object.hasOwn(connect.places ?? {}, match[1])));
+  return known ? { word: match[1], code: match[2].toUpperCase() } : undefined;
 }
 
 // The input a text asks to connect, and the place it named, if any.

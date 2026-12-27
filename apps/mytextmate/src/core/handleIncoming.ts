@@ -163,7 +163,7 @@ export async function handleIncoming(
   // for an inviter whose Canvas works, else "start", and someone new remembers who invited them (referral slice 1). A bare code counts
   // only as a new number's first text, since codes can spell ordinary words ("SURE"), and STOP, START and HELP always
   // win. "<SCHOOL> K7Q2" and "START K7Q2" work too. Their own code doesn't count.
-  let join: { word: string; code: string; place?: string } | undefined = joinOf(message.body);
+  let join: { word: string; code: string; place?: string } | undefined = joinOf(message.body, connects);
   const bare = !join && isNew && joinWord && !keywordOf(message.body) ? codeOf(message.body) : undefined;
   if (bare) {
     const joined = await joinWord!(bare);
