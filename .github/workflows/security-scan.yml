@@ -5,9 +5,11 @@
 #     or change data.
 #   - Nuclei: known vulnerabilities, misconfigurations and exposed files, on every web address we serve.
 #   - npm audit: known vulnerabilities in the Worker's dependencies.
-# Reports are kept as the run's artifacts (90 days). /reflect or the monthly review reads them (`gh run download`);
-# findings are fixed by severity. Run by hand any time: Actions > Security scan > Run workflow, or
-# `gh workflow run security-scan.yml`.
+# This repo's runs are public (#1214), so nothing a scanner finds is printed here or kept as a download. The reports go to the
+# private Cloudflare bucket mrlevine-private, in security-scan/<date>/. /reflect or the monthly review reads them
+# (`npx wrangler r2 object get mrlevine-private/security-scan/<date>/<file> --remote --file <file>`; the files are zap-web.json,
+# zap-canvas-link.json, zap-inbound.json, nuclei.jsonl and npm-audit.json); findings are fixed by severity. Run by hand any time:
+# Actions > Security scan > Run workflow, or `gh workflow run security-scan.yml`.
 
 name: Security scan
 
@@ -34,24 +36,37 @@ jobs:
             target: https://beta.mytextmate.com/canvas/AAAAAAAAAAAAAAAAAAAAAA # a token that never existed
           - name: inbound
             target: https://beta.mytextmate.com/bandwidth/inbound
+    env:
+      FILE: zap-${{ matrix.name }}.json
     steps:
-      - uses: zaproxy/action-full-scan@v0.12.0
-        with:
-          target: ${{ matrix.target }}
-          allow_issue_writing: false # reports stay private in the run, not in public issues
-          fail_action: false
-          artifact_name: zap-${{ matrix.name }}
+      # ZAP exits with an error when it finds something, so the report being there is what says it finished.
+      - name: Scan
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -m 777 report
+          docker run --rm -v "$PWD/report:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable zap-full-scan.py -t "$TARGET" -J "$FILE" > /dev/null 2>&1 || true
+      - name: Save the report privately
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [ -s "report/$FILE" ] || { echo "::error::The scan left no report."; exit 1; }
+          npx --yes wrangler@4 r2 object put "mrlevine-private/security-scan/$(date -u +%F)/$FILE" --file "report/$FILE" --remote
 
   nuclei:
     name: Nuclei
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      FILE: nuclei.jsonl
     steps:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
       - name: Install Nuclei
         run: go install -v github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest
+      # Its first line says the scan finished, so a clean scan still leaves a report.
       - name: Scan
         run: |
           printf '%s\n' \
@@ -59,17 +74,22 @@ jobs:
             https://app.mytextmate.com \
             https://mytextmate.com \
             https://www.mytextmate.com > targets.txt
-          mkdir -p nuclei
-          nuclei -l targets.txt -severity info,low,medium,high,critical -jsonl -o nuclei/findings.jsonl -me nuclei/report -silent -no-color || true
-          echo "Findings by severity:" && (jq -r '.info.severity' nuclei/findings.jsonl 2>/dev/null | sort | uniq -c || echo "none")
-      - uses: actions/upload-artifact@v4
-        with:
-          name: nuclei
-          path: nuclei
+          mkdir report
+          nuclei -l targets.txt -severity info,low,medium,high,critical -jsonl -o findings.jsonl -silent -no-color > /dev/null 2>&1
+          { echo '{"finished":true}'; cat findings.jsonl 2>/dev/null || true; } > "report/$FILE"
+      - name: Save the report privately
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [ -s "report/$FILE" ] || { echo "::error::The scan left no report."; exit 1; }
+          npx --yes wrangler@4 r2 object put "mrlevine-private/security-scan/$(date -u +%F)/$FILE" --file "report/$FILE" --remote
 
   dependencies:
     name: npm audit
     runs-on: ubuntu-latest
+    env:
+      FILE: npm-audit.json
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -77,10 +97,12 @@ jobs:
           node-version: 24
       - name: Audit
         run: |
-          mkdir -p audit
-          npm audit --workspace apps/mytextmate --json > audit/npm-audit.json || true
-          npm audit --workspace apps/mytextmate || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: npm-audit
-          path: audit
+          mkdir report
+          npm audit --workspace apps/mytextmate --json > "report/$FILE" || true
+      - name: Save the report privately
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [ -s "report/$FILE" ] || { echo "::error::The scan left no report."; exit 1; }
+          npx --yes wrangler@4 r2 object put "mrlevine-private/security-scan/$(date -u +%F)/$FILE" --file "report/$FILE" --remote
