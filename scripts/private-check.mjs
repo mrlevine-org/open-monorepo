@@ -1,12 +1,14 @@
-// Stops private things before they go out (#1166): keys, emails, phone numbers, photos that say where they were taken, and the
-// words on Mr. Levine's private list. It never prints what it found, because logs are public too.
+// Stops private things before they go out (#1166): keys, emails, phone numbers, photos nobody has looked at or that say where
+// they were taken, and the words on Mr. Levine's private list. It never prints what it found, because logs are public too.
 //   node scripts/private-check.mjs --staged        a commit being made (.githooks/pre-commit)
 //   node scripts/private-check.mjs --message <file> its message (.githooks/commit-msg)
-//   node scripts/private-check.mjs --pull-request  a pull request, from env: TITLE, BODY, BASE and HEAD
+//   node scripts/private-check.mjs --pull-request  a pull request, from env: TITLE, BODY, AUTHOR, BASE and HEAD
 //   node scripts/private-check.mjs --claude        a command Claude is about to run (.claude/settings.json), as JSON on stdin
 // The private list can't be in the repo: it's ~/secrets/private-words.txt, one per line, and the PRIVATE_WORDS secret on GitHub.
-// Something found that's really fine to publish goes in scripts/private-ok.txt, with Mr. Levine's OK.
+// Something found that's really fine to publish goes in scripts/private-ok.txt, with Mr. Levine's OK. So does each new photo,
+// as "photo <the code this prints>", once Claude has looked at it: one that shows a face or a name needs Mr. Levine's OK first.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +19,7 @@ const EMAILS = /[\w.%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 // Made-up addresses, GitHub's own, and the products' public ones.
 const FINE_EMAIL = /@(?:[\w-]+\.)*(?:example(?:\.\w+)?|test|invalid|noreply\.github\.com)$|^(?:git@github\.com|noreply@(?:github|anthropic)\.com)$|@(?:mytextmate\.com|heyyy\.website|mrlevine\.(?:com|org))$/i;
 const PHONES = /(?<![\w.\/=-])(?:\+?1[ .-]?)?\(?([2-9]\d{2})\)?[ .-]?([2-9]\d{2})[ .-]?(\d{4})(?![\w-]|\.\d)/g;
-const PHOTO = /\.(?:jpe?g|png|webp|heic|heif|tiff?|avif)$/i;
+const PHOTO = /\.(?:jpe?g|png|webp|gif|heic|heif|tiff?|avif)$/i;
 
 const digits = (text) => text.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
 const listed = (text) => text.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#"));
@@ -53,6 +55,17 @@ export function hasPlace(bytes) {
   const first = tiff + u32(tiff + 4);
   for (let i = 0; i < u16(first); i++) if (u16(first + 2 + i * 12) === 0x8825) return true;
   return bytes.includes("GPSLatitude");
+}
+
+// A short code for exactly this photo: any change to it makes a new one.
+export const photoCode = (bytes) => createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+
+// What's wrong with a new photo, if anything.
+export function photoProblems(bytes, ok = []) {
+  const problems = [];
+  if (hasPlace(bytes)) problems.push("a photo that says where it was taken");
+  if (!ok.includes(`photo ${photoCode(bytes)}`)) problems.push(`a new photo to look at first (photo ${photoCode(bytes)})`);
+  return problems;
 }
 
 // The lines a diff adds, by file.
@@ -95,8 +108,12 @@ function main([mode, file]) {
   const check = (where, text) => { for (const kind of findPrivate(text, options)) problems.push(`${where}: ${kind}`); };
   const checkDiff = (range, blob) => {
     for (const [name, lines] of Object.entries(addedLines(git("diff", "--no-ext-diff", "--no-renames", "-U0", ...range)))) check(name, `${name}\n${lines.join("\n")}`);
-    for (const name of git("diff", "--name-only", "--no-renames", "--diff-filter=AM", "-z", ...range).split("\0").filter((name) => PHOTO.test(name)))
-      if (hasPlace(execFileSync("git", ["show", `${blob}:${name}`], { maxBuffer: 1e9 }))) problems.push(`${name}: a photo that says where it was taken`);
+    // The ones an owner sent through heyyy were checked there: by a model, then by Mr. Levine (heyyy ADR 0023).
+    const checked = process.env.AUTHOR === "heyyy-requests[bot]";
+    for (const name of git("diff", "--name-only", "--no-renames", "--diff-filter=AM", "-z", ...range).split("\0").filter((name) => PHOTO.test(name))) {
+      const bytes = execFileSync("git", ["show", `${blob}:${name}`], { maxBuffer: 1e9 });
+      for (const problem of photoProblems(bytes, checked ? [`photo ${photoCode(bytes)}`] : options.ok)) problems.push(`${name}: ${problem}`);
+    }
   };
   if (mode === "--staged") checkDiff(["--cached"], "");
   else if (mode === "--message") check("The commit message", readFileSync(file, "utf8").split("\n").filter((line) => !line.startsWith("#")).join("\n"));
@@ -114,7 +131,7 @@ function main([mode, file]) {
   if (!words && (mode === "--claude" || mode === "--staged") && /mrlevine-org\/monorepo/.test(git("remote", "-v"))) problems.push("The private list is missing: put it at ~/secrets/private-words.txt");
   if (!words && mode === "--pull-request") console.log("::notice::PRIVATE_WORDS isn't set, so only keys, emails, phone numbers and photos were checked.");
   if (!problems.length) return;
-  console.error(`Stopped, because this repo is public:\n${problems.map((problem) => `- ${problem}`).join("\n")}\nTake it out. If it's really fine to publish, ask Mr. Levine, then add it to scripts/private-ok.txt.`);
+  console.error(`Stopped, because this repo is public:\n${problems.map((problem) => `- ${problem}`).join("\n")}\nTake it out. If it's really fine to publish, ask Mr. Levine, then add it to scripts/private-ok.txt.${problems.some((problem) => problem.includes("to look at first")) ? "\nLook at each new photo. No face and no name anyone could read: add its \"photo ...\" line to scripts/private-ok.txt. A face or a name: Mr. Levine decides first." : ""}`);
   process.exit(mode === "--claude" ? 2 : 1); // 2 is how a Claude Code hook refuses a command
 }
 

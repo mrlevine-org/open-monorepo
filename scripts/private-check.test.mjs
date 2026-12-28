@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addedLines, findPrivate, hasPlace, postedText } from "./private-check.mjs";
+import { addedLines, findPrivate, hasPlace, photoCode, photoProblems, postedText } from "./private-check.mjs";
 
 // Everything here is made up, and split up so this file passes its own check.
 const at = "@", dash = "-";
@@ -45,4 +45,12 @@ test("a photo with a place in it is found", () => {
   assert.equal(hasPlace(exif(0x8825)), true);
   assert.equal(hasPlace(exif(0x0112)), false);
   assert.equal(hasPlace(Buffer.from("no photo data")), false);
+});
+
+test("a new photo waits until someone has looked at it, and a changed one waits again", () => {
+  const photo = Buffer.from("a made-up photo"), changed = Buffer.from("a made-up photo.");
+  const ok = [`photo ${photoCode(photo)}`];
+  assert.match(photoProblems(photo)[0], /a new photo to look at first/);
+  assert.deepEqual(photoProblems(photo, ok), []);
+  assert.equal(photoProblems(changed, ok).length, 1);
 });
