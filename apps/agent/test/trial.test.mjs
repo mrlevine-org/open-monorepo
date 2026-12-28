@@ -32,6 +32,29 @@ test("the proxy adds the key and the model, counts the cost, and stops at the ca
   proxy.close(), upstream.close();
 });
 
+test("the proxy asks again when the model goes silent, and passes on only the answer", async () => {
+  let asked = 0;
+  const upstream = createServer((request, response) => {
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    if (++asked % 3) return response.write('data: {"choices":[{"delta":{"role":"assistant","content":""}}]}\n\n'); // then nothing
+    response.end('data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":1}}\n\n');
+  });
+  let total;
+  const address = await listen(upstream);
+  const start = async (silence, cap) => makeProxy({ url: address, token: "made-up", model: "real/model", price: { in: 1, out: 1 }, cap, silence, save: (now) => (total = now) });
+  const ask = async (proxy) => fetch(`${await listen(proxy)}/v1/chat/completions`, { method: "POST", body: JSON.stringify({ stream: true, messages: [] }) });
+  const patient = await start(50, 1);
+  const text = await (await ask(patient)).text();
+  assert.match(text, /"hi"/);
+  assert.doesNotMatch(text, /"role"/);
+  assert.deepEqual([asked, total.errors.silent, total.requests, total.guessed], [3, 2, 3, 2]);
+  // The cap holds between tries.
+  const broke = await start(50, 0.000001);
+  assert.equal((await ask(broke)).status, 502);
+  assert.equal(asked, 4);
+  patient.close(), broke.close(), upstream.closeAllConnections(), upstream.close();
+});
+
 test("a try passes only when the issue's tests pass and nothing that worked breaks", () => {
   const before = passes("pass  a\nFAIL  b: got 1\n✔ c (1.2ms)\n");
   assert.deepEqual([...before], ["a", "c"]);
