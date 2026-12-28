@@ -2,9 +2,11 @@
 // shell, so SQL with quotes works the same on Windows, macOS and Linux.
 
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 
-const WRANGLER = fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url));
+const WRANGLER = join(dirname(createRequire(import.meta.url).resolve("wrangler/package.json")), "bin/wrangler.js");
+export { WRANGLER };
 
 // The rows of one statement. Tried up to 3 times: D1 sometimes refuses for a moment (code 7403, 2026-11-03).
 export function d1(sql) {
