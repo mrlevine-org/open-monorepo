@@ -9,6 +9,8 @@ export const costOf = (price, usage) => {
 };
 
 export function makeProxy({ url, token, model, price, cap, save = () => {}, ask = fetch }) {
+  // One name for the whole try, so Workers AI sends every question to the same machine, which remembers what it already read.
+  const session = crypto.randomUUID();
   const total = { requests: 0, input: 0, cached: 0, output: 0, cost: 0, seconds: 0, refused: 0, errors: {}, guessed: 0 };
   return createServer(async (request, response) => {
     const stop = (status, message) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ error: { message, type: "trial" } }));
@@ -21,7 +23,7 @@ export function makeProxy({ url, token, model, price, cap, save = () => {}, ask 
     try {
       const body = { ...JSON.parse(text), model };
       if (body.stream) body.stream_options = { include_usage: true };
-      const upstream = await ask(url, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+      const upstream = await ask(url, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "x-session-affinity": session }, body: JSON.stringify(body) });
       const headers = { "content-type": upstream.headers.get("content-type") ?? "application/json" };
       if (upstream.headers.get("retry-after")) headers["retry-after"] = upstream.headers.get("retry-after");
       response.writeHead(upstream.status, headers);

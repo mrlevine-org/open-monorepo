@@ -16,7 +16,7 @@ test("the proxy adds the key and the model, counts the cost, and stops at the ca
   const upstream = createServer(async (request, response) => {
     let text = "";
     for await (const chunk of request) text += chunk;
-    seen.push({ key: request.headers.authorization, ...JSON.parse(text) });
+    seen.push({ key: request.headers.authorization, session: request.headers["x-session-affinity"], ...JSON.parse(text) });
     response.writeHead(200, { "content-type": "text/event-stream" }).end('data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":1000000,"completion_tokens":0,"prompt_tokens_details":{"cached_tokens":0}}}\n\ndata: [DONE]\n\n');
   });
   let total;
@@ -27,6 +27,7 @@ test("the proxy adds the key and the model, counts the cost, and stops at the ca
   assert.equal((await ask()).status, 200);
   assert.equal((await ask()).status, 402);
   assert.deepEqual([seen.length, seen[0].key, seen[0].model, total.cost, total.refused], [2, "Bearer made-up", "real/model", 0.6, 1]);
+  assert.ok(seen[0].session && seen[0].session === seen[1].session);
   assert.equal((await fetch(url.replace("chat/completions", "models"))).status, 404);
   proxy.close(), upstream.close();
 });
