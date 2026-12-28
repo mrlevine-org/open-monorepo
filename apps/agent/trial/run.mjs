@@ -1,8 +1,9 @@
 // One try: a model answers one finished issue, in the box, starting from the code as it was before the real fix. Then the
 // fix's own tests, which the model never sees, say if it worked. Usage: run.mjs <issue> <model> <checkout> <out folder>
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { eventsOf, HARNESS, makeBox } from "../box.mjs";
 
 const here = import.meta.dirname;
 const MINUTES = 30; // ADR 0033
@@ -42,18 +43,7 @@ if (import.meta.main) {
   if (!issue || !model) throw new Error("Unknown issue or model.");
   mkdirSync(out, { recursive: true });
   const git = (...args) => execFileSync("git", args, { cwd: work, encoding: "utf8", maxBuffer: 1e8 });
-  // BOX=none runs without Docker, for trying this script itself.
-  const box = (command, { network = "none", folder = "", limit = 10 } = {}) => {
-    const cwd = join(work, folder);
-    const options = { encoding: "utf8", maxBuffer: 1e9, timeout: limit * 60_000, killSignal: "SIGKILL" };
-    if (process.env.BOX === "none") return spawnSync("sh", ["-c", command], { ...options, cwd });
-    const id = `box-${number}-${Date.now()}`;
-    const run = spawnSync("docker", ["run", "--rm", "--name", id, "--network", network, "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "6g", "--pids-limit", "1000",
-      "-u", `${process.getuid()}:${process.getgid()}`, "-e", "HOME=/tmp", "-e", "OPENCODE_CONFIG=/agent/opencode.json", "-e", "OPENCODE_DISABLE_MODELS_FETCH=1", "-e", "OPENCODE_DISABLE_AUTOUPDATE=1",
-      "-v", `${work}:/work`, "-v", `${resolve(here, "..")}:/agent:ro`, "-v", `${out}/prompt.md:/prompt.md:ro`, "-w", join("/work", folder), "agent-box", "sh", "-c", command], options);
-    spawnSync("docker", ["kill", id], { stdio: "ignore" });
-    return run;
-  };
+  const box = makeBox({ name: number, work, out });
   const tests = (label) => {
     const kept = Object.fromEntries(issue.tests.map((file) => [file, readFileSync(join(work, issue.app, file), "utf8")]));
     for (const file of issue.tests) writeFileSync(join(work, issue.app, file), readFileSync(join(process.env.FIX, issue.app, file), "utf8"));
@@ -73,11 +63,11 @@ if (import.meta.main) {
   if (issue.proves.some((test) => before.names.has(test)) || !before.names.size) throw new Error("The issue's tests should fail before the fix.");
 
   const started = Date.now();
-  const agent = box(process.env.AGENT ?? 'opencode run --format json --auto "$(cat /prompt.md)"', { network: "box", limit: MINUTES });
+  const agent = box(process.env.AGENT ?? HARNESS, { network: "box", limit: MINUTES });
   const minutes = (Date.now() - started) / 60_000;
   writeFileSync(join(out, "events.jsonl"), agent.stdout ?? "");
   writeFileSync(join(out, "agent.log"), agent.stderr ?? "");
-  const events = (agent.stdout ?? "").split("\n").flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
+  const events = eventsOf(agent);
 
   git("add", "-A");
   const files = git("diff", "--cached", "--name-only").split("\n").filter(Boolean);

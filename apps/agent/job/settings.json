@@ -1,0 +1,8 @@
+{
+  "minutes": 30,
+  "perDay": 5,
+  "labels": {
+    "delegated": { "model": "qwen3.8-27b", "cap": 1.5 },
+    "delegated-deepseek": { "model": "deepseek-v4.1-flash", "cap": 0.25 }
+  }
+}
