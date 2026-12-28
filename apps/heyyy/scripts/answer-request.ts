@@ -1,5 +1,6 @@
 // Answers one request with heyyy's agent (ADR 0022), in the request Action: node scripts/answer-request.ts <site folder> <result file>
-// The owner's words come in REQUEST; the Workers AI API's in CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN.
+// The owner's words are private (#1166): with ISSUE and PROGRESS_TOKEN set they come from heyyy, and never go in the log, which
+// is public. By hand, they come in REQUEST. The Workers AI keys are CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN.
 // The result file gets { done, type, summary, message, photos, reason } as JSON, for the workflow's commit and pull
 // request. `photos` lists where the agent put each photo the owner sent (ADR 0023): those files stay out of the commit
 // until the owner makes the change live.
@@ -11,10 +12,11 @@ import { workersBrain } from "../src/ai.ts";
 import { aiApi } from "../src/ai-api.ts";
 import { diskSite, siteCheck } from "../src/disk-site.ts";
 import { kindOf } from "../src/photos.ts";
+import { askOf } from "../src/requests.ts";
 
 const [site, resultFile] = process.argv.slice(2);
-const { REQUEST, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, ISSUE, PROGRESS_TOKEN } = process.env;
-if (!site || !resultFile || !REQUEST?.trim() || !CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_AI_TOKEN) {
+const { CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, ISSUE, PROGRESS_TOKEN } = process.env;
+if (!site || !resultFile || !CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_AI_TOKEN) {
   console.error("Usage: REQUEST=... CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_AI_TOKEN=... node scripts/answer-request.ts <site folder> <result file>");
   process.exit(2);
 }
@@ -34,6 +36,20 @@ async function onNote(note: string): Promise<void> {
 }
 
 const HEYYY = "https://heyyy.website";
+
+async function ownersWords(): Promise<string> {
+  if (ISSUE && PROGRESS_TOKEN) {
+    const response = await fetch(`${HEYYY}/api/requests/${Number(ISSUE)}`, { headers: { authorization: `Bearer ${PROGRESS_TOKEN}` }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+    if (response?.ok) return askOf((await response.json()) as { request: string; note: string | null });
+  }
+  return process.env.REQUEST ?? "";
+}
+const REQUEST = await ownersWords();
+if (!REQUEST.trim()) {
+  console.error("There's no request to answer: heyyy didn't give one, and REQUEST is empty.");
+  process.exit(2);
+}
+
 const ai = aiApi(CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN);
 
 // The photos the owner sent, from heyyy, each with alt text drafted from what's in it. A photo heyyy can't give is
@@ -53,7 +69,7 @@ async function sentPhotos(): Promise<SentPhoto[]> {
     const bytes = new Uint8Array(await response.arrayBuffer());
     const kind = kindOf(bytes);
     if (!kind) continue;
-    const alt = await draftAlt(ai, bytes, kind, REQUEST!).catch(() => "");
+    const alt = await draftAlt(ai, bytes, kind, REQUEST).catch(() => "");
     sent.push({ n: parseInt(file), kind, alt, bytes });
   }
   return sent;
@@ -76,7 +92,7 @@ const photos = await sentPhotos().catch((error) => {
   console.error("Couldn't get the photos:", error instanceof Error ? error.message : "unknown error");
   return [];
 });
-if (photos.length) console.log(`Photos: ${photos.map((photo) => `${photo.n}.${photo.kind} "${photo.alt}"`).join("; ")}`);
+if (photos.length) console.log(`Photos: ${photos.length}`);
 const result = await answerRequest({
   files: diskSite(site),
   brain: workersBrain(ai),
@@ -98,4 +114,4 @@ const answer =
       : { done: false, reason: result.reason, error: result.kind === "error" };
 if (failed) console.error(failed);
 await writeFile(resultFile, JSON.stringify(answer));
-console.log(result.kind === "done" ? `Done: ${result.message} (${result.changed.join(", ")})` : `Not done (${result.kind}): ${result.reason}`);
+console.log(result.kind === "done" ? `Done: ${result.changed.join(", ")}` : `Not done: ${result.kind}. heyyy has the reason.`);

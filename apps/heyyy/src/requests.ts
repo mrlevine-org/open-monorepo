@@ -136,15 +136,31 @@ export const TRY_AGAIN = "Try again. The owner's note about what should be diffe
 
 // Try again (#377): a waiting change goes back to the agent, running again from reading. It counts toward today's
 // cap (see caps.ts). False if it isn't waiting, or was approved or sent back already (a double tap).
-export async function retryRequest(db: Database, id: string, ownerId: string, now = Date.now()): Promise<boolean> {
+export async function retryRequest(db: Database, id: string, ownerId: string, now = Date.now(), note: string | null = null): Promise<boolean> {
   const updated = await db
     .prepare("UPDATE requests SET step = 'reading', outcome = NULL, message = NULL, note = 'Sent to heyyy', started_at = ? WHERE id = ? AND outcome = 'ready' AND note IS NULL")
     .bind(now, id)
     .run();
   if (updated.meta.changes !== 1) return false;
-  await db.prepare("INSERT INTO retries (request_id, owner_id, created_at) VALUES (?, ?, ?)").bind(id, ownerId, now).run();
+  await db.prepare("INSERT INTO retries (request_id, owner_id, created_at, note) VALUES (?, ?, ?, ?)").bind(id, ownerId, now, note).run();
   return true;
 }
+
+// The owner's words for the request Action, by its issue (#1166): what they asked, and their note when this is a try again.
+// Null unless the Action is working on it now.
+export async function wordsFor(db: Database, issue: number): Promise<{ request: string; note: string | null } | null> {
+  const row = await db
+    .prepare("SELECT request, (SELECT note FROM retries WHERE request_id = requests.id AND created_at = requests.started_at) AS note FROM requests WHERE issue_number = ? AND outcome IS NULL ORDER BY created_at DESC LIMIT 1")
+    .bind(issue)
+    .first<{ request: string; note: string | null }>();
+  return row && { request: row.request, note: row.note };
+}
+
+// Those words as the agent reads them.
+export const askOf = ({ request, note }: { request: string; note: string | null }): string =>
+  note === null
+    ? request
+    : `${request}\n\nThe site already has the change you made for that request. The owner looked at it and asked for it to be different. Change it as their note says, and keep what they didn't mention. Their note:\n${note}`;
 
 // Puts a try that couldn't be sent back to waiting, and takes its count off today's cap.
 export async function undoRetry(db: Database, id: string, now: number): Promise<void> {

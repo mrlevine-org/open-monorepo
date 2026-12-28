@@ -37,7 +37,7 @@ import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./own
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
 import { emailOwner, hasLeft } from "./notify.ts";
-import { approveRequest, declineReview, finishReview, holdForReview, okReview, requestForReview, type RequestRow, undoOk, undoReview, GET_HELP, helpRequest, undoHelp, retryRequest, TRY_AGAIN, undoRetry, filedByIssue, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step } from "./requests.ts";
+import { approveRequest, declineReview, finishReview, holdForReview, okReview, requestForReview, type RequestRow, undoOk, undoReview, GET_HELP, helpRequest, undoHelp, retryRequest, TRY_AGAIN, undoRetry, filedByIssue, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step, wordsFor } from "./requests.ts";
 import { backToSite, busyBlock, clearFlash, filedBody, ISSUES_URL, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
 import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
@@ -117,6 +117,7 @@ const CHANGE_PATH = /^\/sites\/([a-z0-9-]+)\/change$/;
 const PUBLISH_PATH = /^\/sites\/([a-z0-9-]+)\/publish$/;
 const UNDO_PATH = /^\/sites\/([a-z0-9-]+)\/changes\/(\d+)\/undo$/;
 const PHOTOS_API = /^\/api\/photos\/([0-9]{1,9})(?:\/([^/]+))?$/;
+const WORDS_API = /^\/api\/requests\/(\d{1,9})$/;
 const PHOTO_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/photos\/([^/]+)$/;
 const HELP_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/help$/;
 const AGAIN_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/again$/;
@@ -177,6 +178,8 @@ export default {
     if (waiting) return waitingPage(request, env, waiting[1], waiting[2], !!waiting[3]);
     const api = PHOTOS_API.exec(url.pathname);
     if (api) return photosForAction(request, env, Number(api[1]), api[2]);
+    const words = WORDS_API.exec(url.pathname);
+    if (words) return wordsForAction(request, env, Number(words[1]));
     const checking = REVIEW_PATH.exec(url.pathname);
     if (checking) {
       const row = await requestForReview(env.DB, await reviewHash(checking[1]));
@@ -477,7 +480,7 @@ async function tryAgain(request: Request, env: Env, name: string, id: string): P
   if (note.length > MAX_REQUEST) return again(`Keep it to ${MAX_REQUEST} characters or fewer.`);
   if ((await requestsLeft(env.DB, owner)) === 0) return again(capReached(capFor(owner)));
   const now = Date.now();
-  if (!(await retryRequest(env.DB, id, owner.id, now))) return back;
+  if (!(await retryRequest(env.DB, id, owner.id, now, note))) return back;
   try {
     await filer.comment(row.issue_number, `${TRY_AGAIN}\n\n${note}`);
   } catch (error) {
@@ -577,6 +580,14 @@ async function placePhotos(env: Env, issue: number, given: unknown[]): Promise<R
   const merged = [...(await placementsOf(store, row.id)), ...placements].filter((p, i, all) => all.findIndex((q) => q.file === p.file && q.path === p.path) === i);
   await savePlacements(store, row.id, merged);
   return new Response(null, { status: 204 });
+}
+
+// The request Action's way to the owner's words (#1166): they're private, so the public issue doesn't have them. Only with the
+// progress token, and only while the Action works on that request.
+async function wordsForAction(request: Request, env: Env, issue: number): Promise<Response> {
+  if (request.method !== "GET" || !(await fromAction(request, env))) return text("Not found", 404);
+  const words = await wordsFor(env.DB, issue);
+  return words ? Response.json(words, { headers: { "cache-control": "no-store" } }) : text("Not found", 404);
 }
 
 // The request Action's way to a request's photos (ADR 0023), by its issue: the list with where each was placed, or

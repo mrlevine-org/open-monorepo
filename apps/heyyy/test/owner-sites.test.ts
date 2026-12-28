@@ -1,3 +1,4 @@
+import { askOf } from "../src/requests.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { BuildBox } from "../src/build.ts";
@@ -1326,6 +1327,27 @@ test("too many photos sends nothing, and says how many fit", async () => {
   assert.match(page, /Send up to 10 photos at a time\./);
   assert.equal(filed.length, 0);
   assert.equal(kept.size, 0);
+});
+
+test("the Action gets the owner's words from heyyy, privately, and their note on a try again (#1166)", async () => {
+  fakeIssues();
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  owner.env.PROGRESS_TOKEN = "secret";
+  const waiting = await readyRequest(owner);
+  const words = (token: string | null, issue = 500, method = "GET") => worker.fetch(new Request(`https://heyyy.website/api/requests/${issue}`, { method, headers: token ? { authorization: `Bearer ${token}` } : {} }), owner.env);
+  assert.equal((await words("secret")).status, 404, "nothing to do while the owner decides");
+  await owner.post(`${waiting}/again`, { note: "Make the heading bigger" }, owner.cookie);
+  const given = await words("secret");
+  assert.equal(given.headers.get("cache-control"), "no-store");
+  const both = (await given.json()) as { request: string; note: string | null };
+  assert.equal(both.note, "Make the heading bigger");
+  const asked = (await owner.env.DB.prepare("SELECT request FROM requests").bind().first<{ request: string }>())!.request;
+  assert.equal(both.request, asked);
+  assert.match(askOf(both), /asked for it to be different[^]*Make the heading bigger$/);
+  assert.equal(askOf({ request: asked, note: null }), asked);
+  for (const [token, issue] of [[null, 500], ["wrong", 500], ["secret", 499]] as const) assert.equal((await words(token, issue)).status, 404);
+  assert.notEqual((await words("secret", 500, "POST")).status, 200);
 });
 
 test("when GitHub won't take a request, its photos are thrown away", async () => {
