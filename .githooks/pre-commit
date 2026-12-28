@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses a commit that adds something private (#1166).
+exec node scripts/private-check.mjs --staged

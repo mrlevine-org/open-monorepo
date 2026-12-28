@@ -1,0 +1,4 @@
+# Emails, phone numbers (digits only) and words that private-check.mjs may let through, one per line. Each is already public.
+# MyTextMate's number, and its public help line.
+8446255299
+9546034733

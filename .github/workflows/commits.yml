@@ -32,6 +32,15 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: node scripts/check-commit.mjs --pull-request
+      # Again here, in case a computer's own check didn't run (#1166). The private list is a secret, so it never shows.
+      - name: Nothing private
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
+        run: node scripts/private-check.mjs --pull-request
       # The mirror's remix CLAUDE.md follows the root's (root CLAUDE.md, Docs, #727).
       - name: Remix CLAUDE.md
         env:
