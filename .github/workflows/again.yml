@@ -1,7 +1,8 @@
-# Redoes a request's waiting change when its owner taps Try again (heyyy ADR 0022, #377). heyyy comments the owner's
-# note on the request's issue; this workflow has heyyy's agent change the pull request's site folder as the note says,
+# Redoes a request's waiting change when its owner taps Try again (heyyy ADR 0022, #377). heyyy comments on
+# the request's issue; this workflow has heyyy's agent change the pull request's site folder as the owner's note says,
 # on the same pull request, so the preview shows the new change. requests.yml made the first change; live.yml puts it
-# live. The agent and its tools are the same as the first time (apps/heyyy/scripts/answer-request.ts).
+# live. The owner's words and note come from heyyy and never go in this log or a summary, which are public (#1166). The
+# agent and its tools are the same as the first time (apps/heyyy/scripts/answer-request.ts).
 #
 # The scripts and theme come from main, never from the pull request; only the site's own folder is read from the branch.
 # Photos the owner sent wait in heyyy, not in git (ADR 0023): they're put in the working folder for the agent's checks and
@@ -90,18 +91,11 @@ jobs:
       - name: Answer
         env:
           SITE: ${{ steps.site.outputs.name }}
-          ORIGINAL: ${{ github.event.issue.body }}
-          COMMENT: ${{ github.event.comment.body }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
           ISSUE: ${{ github.event.issue.number }}
           PROGRESS_TOKEN: ${{ secrets.PROGRESS_TOKEN }}
-        run: |
-          # The note is everything after heyyy's first line.
-          note=$(printf '%s\n' "$COMMENT" | tail -n +3)
-          REQUEST="$ORIGINAL"$'\n\n'"The site already has the change you made for that request. The owner looked at it and asked for it to be different. Change it as their note says, and keep what they didn't mention. Their note:"$'\n'"$note"
-          export REQUEST
-          node main/apps/heyyy/scripts/answer-request.ts "pr/sites/$SITE" "$RUNNER_TEMP/answer.json"
+        run: node main/apps/heyyy/scripts/answer-request.ts "pr/sites/$SITE" "$RUNNER_TEMP/answer.json"
       - name: Result
         id: result
         env:
@@ -109,7 +103,7 @@ jobs:
         run: |
           RESULT=$(cat "$RUNNER_TEMP/answer.json")
           if [ "$(echo "$RESULT" | jq -r '.done // false')" != "true" ]; then
-            echo "No change: $(echo "$RESULT" | jq -r '.reason // "no reason given"')" >> "$GITHUB_STEP_SUMMARY"
+            echo "No change. heyyy has the reason." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           cd pr

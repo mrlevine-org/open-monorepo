@@ -1,5 +1,6 @@
-# Handles each request an owner sends from heyyy (heyyy ADR 0022, #453). heyyy files the owner's words as an issue
-# labeled `request` and `site:<name>`; heyyy's own agent (apps/heyyy/scripts/answer-request.ts, DeepSeek V4.1 Flash
+# Handles each request an owner sends from heyyy (heyyy ADR 0022, #453). heyyy files an issue labeled `request` and
+# `site:<name>`; the owner's words stay in heyyy, which gives them to the agent, and never go in this log, a summary or
+# the pull request, which are public (#1166). heyyy's own agent (apps/heyyy/scripts/answer-request.ts, DeepSeek V4.1 Flash
 # on Workers AI) changes the site's pages in sites/<name>/, and this workflow commits that change and opens its pull
 # request. Previews are #454; Make it live is #374.
 #
@@ -55,10 +56,9 @@ jobs:
       - name: Answer
         env:
           SITE: ${{ steps.site.outputs.name }}
-          REQUEST: ${{ github.event.issue.body }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
-          # What the agent is doing goes to heyyy for the owner's waiting page (#376).
+          # The owner's words come from heyyy, and what the agent is doing goes back for their waiting page (#376).
           ISSUE: ${{ github.event.issue.number }}
           PROGRESS_TOKEN: ${{ secrets.PROGRESS_TOKEN }}
         run: node apps/heyyy/scripts/answer-request.ts "sites/$SITE" "$RUNNER_TEMP/answer.json"
@@ -71,8 +71,7 @@ jobs:
           RESULT=$(cat "$RUNNER_TEMP/answer.json")
           done=$(echo "$RESULT" | jq -r '.done // false')
           if [ "$done" != "true" ] || [ -z "$(git status --porcelain -- "sites/$SITE")" ]; then
-            reason=$(echo "$RESULT" | jq -r '.reason // "no reason given"')
-            echo "No change for #$ISSUE: $reason" >> "$GITHUB_STEP_SUMMARY"
+            echo "No change for #$ISSUE. heyyy has the reason." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           outside=$(git status --porcelain --untracked-files=all | cut -c4- | grep -v "^sites/$SITE/" || true)
@@ -152,9 +151,8 @@ jobs:
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" \
             push --quiet origin "HEAD:refs/heads/$BRANCH"
-          message=$(jq -r '.message // ""' "$RUNNER_TEMP/answer.json")
           url=$(gh pr create --head "$BRANCH" --base main --title "$TITLE" \
-            --body "Closes #$ISSUE"$'\n\n'"$message"$'\n\n'"Made by heyyy's agent in sites/ only (heyyy ADR 0022).")
+            --body "Closes #$ISSUE"$'\n\n'"Made by heyyy's agent in sites/ only (heyyy ADR 0022).")
           echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
       # Whatever happened, the owner's waiting page hears: a preview is ready, the agent says why not, or it broke.
       - name: Tell heyyy how it went
