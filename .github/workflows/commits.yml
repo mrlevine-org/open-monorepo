@@ -16,6 +16,17 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      # Again here, in case a computer's own check didn't run (#1166). The private list is a secret, so it never shows,
+      # and this runs first, before any code from the pull request could read it.
+      - name: Nothing private
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
+        run: node scripts/private-check.mjs --pull-request
       - uses: ./.github/actions/install-hugo
       - run: npm ci
       - run: npm test
@@ -32,16 +43,6 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: node scripts/check-commit.mjs --pull-request
-      # Again here, in case a computer's own check didn't run (#1166). The private list is a secret, so it never shows.
-      - name: Nothing private
-        env:
-          TITLE: ${{ github.event.pull_request.title }}
-          BODY: ${{ github.event.pull_request.body }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-          PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
-        run: node scripts/private-check.mjs --pull-request
       # The mirror's remix CLAUDE.md follows the root's (root CLAUDE.md, Docs, #727).
       - name: Remix CLAUDE.md
         env:

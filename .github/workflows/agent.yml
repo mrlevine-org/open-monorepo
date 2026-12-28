@@ -1,0 +1,157 @@
+# The agent's first job (root ADR 0033, #1119): the `delegated` label on an issue Mr. Levine's account wrote has a model work on
+# it in a locked box, and opens a pull request with what it changed. It never merges. Labels, models, minutes, spending caps and
+# the limit a day are in apps/agent/job/settings.json. One issue at a time for each label; the rest wait their turn.
+#
+# The model runs in `work`, which holds no key but the proxy's (CLOUDFLARE_AI_TOKEN, Workers AI rights only). `open` starts from a
+# clean checkout, takes only the change as text, checks it, and only then makes a token for the agent's own GitHub App
+# (AGENT_APP_ID and AGENT_APP_KEY: Contents and Pull requests write, on this repo only).
+name: agent
+run-name: "${{ github.event.label.name }} #${{ github.event.issue.number }}"
+on:
+  issues:
+    types: [labeled]
+permissions:
+  contents: read
+jobs:
+  work:
+    # Anyone can write an issue on a public repo, so only Mr. Levine's own, and only when he or Claude adds the label.
+    if: >-
+      (github.event.label.name == 'delegated' || github.event.label.name == 'delegated-deepseek') &&
+      github.event.issue.user.login == 'mrlevine-com' && github.event.sender.login == 'mrlevine-com' && github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: agent-${{ github.event.label.name }}
+      queue: max
+    outputs:
+      sha: ${{ steps.start.outputs.sha }}
+    env:
+      LABEL: ${{ github.event.label.name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          path: tools
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: The day's limit
+        id: start
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "sha=$(git -C tools rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          most=$(jq .perDay tools/apps/agent/job/settings.json)
+          today=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow agent.yml --created ">=$(date -u +%F)" --limit 200 --json databaseId,displayTitle,conclusion \
+            --jq "[.[] | select((.displayTitle | startswith(\"$LABEL #\")) and .conclusion != \"skipped\" and .databaseId <= $GITHUB_RUN_ID)] | length")
+          if [ "$today" -gt "$most" ]; then echo "::error::That's $today today, and the most is $most. Add the label again tomorrow."; exit 1; fi
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.start.outputs.sha }}
+          path: work
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: work
+      - run: docker build --quiet --tag agent-box tools/apps/agent
+      - name: Start the proxy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
+        run: |
+          mkdir -p out
+          pick() { node -p "const { model, cap } = require('./tools/apps/agent/job/settings.json').labels[process.env.LABEL]; const { id, price } = require('./tools/apps/agent/trial/trial.json').models[model]; $1"; }
+          export MODEL=$(pick id) PRICE=$(pick 'JSON.stringify(price)') CAP=$(pick cap)
+          docker network create --internal box
+          docker run -d --name proxy -u "$(id -u):$(id -g)" -e CLOUDFLARE_ACCOUNT_ID -e CLOUDFLARE_AI_TOKEN -e CAP -e PRICE -e MODEL \
+            -v "$PWD/tools/apps/agent/trial:/trial:ro" -v "$PWD/out:/out" agent-box node /trial/proxy.mjs
+          docker network connect box proxy
+      - name: Work on the issue
+        run: node tools/apps/agent/job/issue.mjs work "$GITHUB_EVENT_PATH" work out
+      - if: always()
+        run: docker logs proxy 2>&1 | tail -40
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: out
+          path: out
+          retention-days: 30
+
+  open:
+    needs: work
+    if: always() && needs.work.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        if: needs.work.result == 'success'
+        with:
+          ref: ${{ needs.work.outputs.sha }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        if: needs.work.result == 'success'
+        with:
+          ref: ${{ needs.work.outputs.sha }}
+          path: pr
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v5
+        if: needs.work.result == 'success'
+        with:
+          name: out
+          path: out
+      # The scripts come from `tools`, which the change is never applied to.
+      - name: Check the change
+        id: check
+        if: needs.work.result == 'success'
+        working-directory: pr
+        env:
+          PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
+        run: |
+          rm -f ../out/title.txt ../out/body.md ../out/why-not.txt
+          if [ -s ../out/change.diff ]; then git apply --index ../out/change.diff; fi
+          node ../tools/apps/agent/job/issue.mjs check ../out
+          [ -f ../out/title.txt ] || exit 0
+          node ../tools/scripts/private-check.mjs --staged
+          node ../tools/scripts/private-check.mjs --message ../out/title.txt
+          node ../tools/scripts/private-check.mjs --message ../out/body.md
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@v2
+        id: app
+        if: steps.check.outputs.ok == 'true'
+        with:
+          app-id: ${{ secrets.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open the pull request
+        if: steps.check.outputs.ok == 'true'
+        working-directory: pr
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BOT: ${{ steps.app.outputs.app-slug }}[bot]
+          BRANCH: agent/${{ github.event.issue.number }}-${{ github.run_id }}
+        run: |
+          id=$(gh api "users/${BOT/\[bot\]/%5Bbot%5D}" --jq .id)
+          git -c user.name="$BOT" -c user.email="$id+$BOT@users.noreply.github.com" commit --quiet --file ../out/title.txt
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" push --quiet origin "HEAD:refs/heads/$BRANCH"
+          gh pr create --head "$BRANCH" --base main --title "$(cat ../out/title.txt)" --body-file ../out/body.md
+      - name: Say so when there's no pull request
+        if: always() && (failure() || steps.check.outputs.ok != 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          why=$(head -c 500 out/why-not.txt 2>/dev/null || echo "the run stopped early")
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "The agent opened no pull request: $why. [The run]($RUN)"

@@ -10,6 +10,11 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 | `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
 | `wontfix`                  | `wontfix`            | Will not be actioned                     |
 
+Two more hand an issue to the agent, which opens a pull request ([ADR 0033](../adr/0033-an-agent-runs-the-monorepo.md)). Claude adds one only to an issue that's fully specified, whose tests can show it's done:
+
+- `delegated`: the model a home computer could run, qwen3.8-27b.
+- `delegated-deepseek`: DeepSeek V4.1 Flash.
+
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
