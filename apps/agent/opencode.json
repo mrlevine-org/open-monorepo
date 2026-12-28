@@ -1,0 +1,19 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "autoupdate": false,
+  "share": "disabled",
+  "lsp": false,
+  "enabled_providers": ["box"],
+  "model": "box/model",
+  "small_model": "box/model",
+  "provider": {
+    "box": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "The model outside the box",
+      "options": { "baseURL": "http://proxy:8080/v1", "apiKey": "none" },
+      "models": { "model": { "name": "model", "tool_call": true, "reasoning": true, "limit": { "context": 128000, "output": 16000 } } }
+    }
+  },
+  "permission": { "*": "allow", "webfetch": "deny", "websearch": "deny", "external_directory": { "*": "deny", "/tmp/**": "allow" }, "task": "deny", "question": "deny" },
+  "agent": { "build": { "steps": 80 } }
+}

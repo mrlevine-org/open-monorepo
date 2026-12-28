@@ -1,0 +1,108 @@
+{
+  "issues": {
+    "753": {
+      "title": "mytextmate: set \"the night before\" reminders for the evening before",
+      "before": "6067c76c6e59ffd79acdecfb6e1d587d7d7aba26",
+      "fix": "a7563d8bdaad1c88ccdd6d21caa15c7a50fa769f",
+      "app": "apps/mytextmate",
+      "tests": [
+        "tests/interpreter/run.ts"
+      ],
+      "proves": [
+        "\"remind me the night before\" is a reminder at 8 PM the evening before",
+        "a new event's night-before reminder is 8 PM the evening before"
+      ],
+      "body": "Part of #529 (Mr. Levine picked it 2026-12-17: \"finish mtm ai misses\"). Miss from the reflect of 2026-12-12: \"remind me the night before\" set the reminder for the time itself. Fix in code, with a made-up AI case that fails first. Bet: 0 night-before reminders set at the event time.\n\nText the night-before reminder at 8 PM the evening before the event."
+    },
+    "747": {
+      "title": "mytextmate: read \"next Monday\" and a date with its weekday right",
+      "before": "47bf531c19f320c6feb4d4ccaa9e9336d838986c",
+      "fix": "5285c6cd0b2fd47475f4809dc3b8803820a6396b",
+      "app": "apps/mytextmate",
+      "tests": [
+        "tests/interpreter/run.ts"
+      ],
+      "proves": [
+        "\"next tuesday\" texted on a Tuesday is a week out, whatever the model says",
+        "a day of the month with its weekday is that date, not the next such weekday"
+      ],
+      "body": "Part of #529 (Mr. Levine picked it 2026-12-16). Misses from the reflect of 2026-12-12:\n- \"next Monday\" sent on a Monday was saved 9 days out (it should be 7).\n- A date given with its weekday (\"the 29th, a Tuesday\") was saved as the next Tuesday, not the 29th.\nFix in code, with made-up AI cases that fail first. Bet: 0 wrong dates of these two kinds."
+    },
+    "738": {
+      "title": "mytextmate: give no reply to an app's follow-up after its invite link",
+      "before": "6653dc39d6b33037d5bf7f469db55ae3d9932dff",
+      "fix": "3bd80dd3c3afd42f38cb4150162b3e22b6c6463e",
+      "app": "apps/mytextmate",
+      "tests": [
+        "tests/connect/run.ts"
+      ],
+      "proves": [
+        "a text that is only an invite link gets no reply"
+      ],
+      "body": "From the reflect of 2026-12-16 (Mr. Levine). An app (Frenzy) auto-texts its invite link, then \"ok this is cute\", from 5 phones Dec 12 to 16. #528 (PR #730) silences the link, but from a new number the follow-up still gets the welcome.\nFix: a text within 1 minute after an invite link from the same number gets no reply and no AI, like the link.\nBet: 0 replies to app invite pairs."
+    },
+    "601": {
+      "title": "mytextmate: read \"to do list done\" as a to-do word",
+      "before": "350d64656b90160d480e909b93dd62797899f0cd",
+      "fix": "111ebb1bbf1de6d648559ff276a13d671a9e4a6c",
+      "app": "apps/mytextmate",
+      "tests": [
+        "tests/connect/run.ts"
+      ],
+      "proves": [
+        "\"completed to do\" marks the one to-do done or asks which; a done for a name never sent isn't a win (#598)"
+      ],
+      "body": "Seen 2026-12-03 in the live app (one person, words changed): with two to-dos, \"to do list done\" got \"Nice, To do list done!\" and both stayed. #598's to-do words cover \"to do\", \"todo\" and \"task\", not \"to do list\", so it would still not ask which."
+    },
+    "1001": {
+      "title": "heyyy: let browsers keep a site's page for 5 minutes",
+      "before": "a2afd05ca91018f5f03ff0dcd403b50cc64304e3",
+      "fix": "c7bac3010d8990cd879a8b9d459f87aec5a862fa",
+      "app": "apps/heyyy",
+      "tests": [
+        "test/serve.test.ts"
+      ],
+      "proves": [
+        "a page is kept 5 minutes on a site's own domain, but checks back on its heyyy address and when it's missing (#1001)"
+      ],
+      "body": "Mr. Levine decided 2026-12-24. Pages are sent with `max-age=0, must-revalidate`, so a browser never reuses one, and Safari can't use a page that was fetched ahead. Give pages the 5 minutes that styles and pictures have, on every site, so mrlevine.com's links can open at once on iPads and iPhones.\n\nThe trade-off: after a publish, someone who just had that page may see the old one for up to 5 minutes, unless they refresh.\n\nOnly pages on a site's own domain are kept. Its heyyy.website address, and a page that's missing (404), keep checking back every time."
+    }
+  },
+  "models": {
+    "gpt-oss-120b": {
+      "id": "@cf/openai/gpt-oss-120b",
+      "fits": true,
+      "price": {
+        "in": 0.35,
+        "out": 0.75
+      }
+    },
+    "qwen3.8-27b": {
+      "id": "@cf/qwen/qwen3.8-27b",
+      "fits": true,
+      "price": {
+        "in": 0.45,
+        "out": 3.2,
+        "cached": 0.05
+      }
+    },
+    "gemma-4-26b": {
+      "id": "@cf/google/gemma-4-26b-a4b-it",
+      "fits": true,
+      "price": {
+        "in": 0.1,
+        "out": 0.3,
+        "cached": 0.05
+      }
+    },
+    "deepseek-v4.1-flash": {
+      "id": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+      "fits": false,
+      "price": {
+        "in": 0.3,
+        "out": 1.2,
+        "cached": 0.006
+      }
+    }
+  }
+}
