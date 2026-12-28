@@ -8,6 +8,7 @@ Each app has its own glossary: its few nouns, used the same way in code, the dat
 - [mytextmate](./apps/mytextmate/GLOSSARY.md): one text a day. People, items, lists, texts and sources.
 - [classroom](./apps/classroom/GLOSSARY.md): Mr. Levine's student records. Players, plays, scores, students, gradables, holds and grades.
 - [209](./apps/classroom/209/GLOSSARY.md): the lab logins, inside classroom. Students, rosters, periods, lab accounts, slips and the testing account.
+- [agent](./apps/agent/GLOSSARY.md): what runs the monorepo. Agents, jobs, models, boxes and trials.
 - [mrlevine](./sites/mrlevine/GLOSSARY.md): Mr. Levine's classes. Courses, lessons, units, concepts and Unit Journals.
 - [mrslevine](./sites/mrslevine/GLOSSARY.md): Mrs. Levine's teaching site. Thoughts, centers and photos.
 - [3sweetcrumbs](./sites/3sweetcrumbs/GLOSSARY.md): the home bakery's site. Loaves, tiers, the cake cart, packages, bookings and orders.

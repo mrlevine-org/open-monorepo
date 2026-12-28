@@ -1,0 +1,96 @@
+# The agent's trial (#1122, root ADR 0033): each model answers the same finished issues with OpenCode, in a box with no
+# internet and no keys, and the real fixes' tests score it. Started by hand from the Actions tab. Every try has its own
+# spending cap, so a run can't cost more than tries × cap. Nothing is committed or published; the changes and transcripts are
+# saved as downloads. CLOUDFLARE_AI_TOKEN has Workers AI rights only, and only the proxy gets it.
+name: trial
+on:
+  workflow_dispatch:
+    inputs:
+      issues:
+        description: Issue numbers, as a JSON list
+        default: "[753, 747, 738, 601, 1001]"
+      models:
+        description: Models from apps/agent/trial/trial.json, as a JSON list
+        default: '["gpt-oss-120b", "qwen3.8-27b", "gemma-4-26b", "deepseek-v4.1-flash"]'
+      cap:
+        description: The most one try can spend, in dollars
+        default: "0.40"
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      # A few at once, under Workers AI's limit per minute.
+      max-parallel: 4
+      matrix:
+        issue: ${{ fromJSON(inputs.issues) }}
+        model: ${{ fromJSON(inputs.models) }}
+    env:
+      ISSUE: ${{ matrix.issue }}
+      MODEL: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - id: issue
+        run: node -e 'const i = require("./apps/agent/trial/trial.json").issues[process.env.ISSUE]; console.log(`before=${i.before}\nfix=${i.fix}`)' >> "$GITHUB_OUTPUT"
+      # The code as it was before the fix, with no later history to find the answer in.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.issue.outputs.before }}
+          path: try/work
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.issue.outputs.fix }}
+          path: try/fix
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: try/work
+      - run: docker build --quiet --tag agent-box apps/agent
+      - name: Start the proxy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
+          CAP: ${{ inputs.cap }}
+        run: |
+          mkdir -p try/out
+          export PRICE=$(node -p 'JSON.stringify(require("./apps/agent/trial/trial.json").models[process.env.MODEL].price)')
+          export MODEL=$(node -p 'require("./apps/agent/trial/trial.json").models[process.env.MODEL].id')
+          docker network create --internal box
+          docker run -d --name proxy -u "$(id -u):$(id -g)" -e CLOUDFLARE_ACCOUNT_ID -e CLOUDFLARE_AI_TOKEN -e CAP -e PRICE -e MODEL \
+            -v "$PWD/apps/agent/trial:/trial:ro" -v "$PWD/try/out:/out" agent-box node /trial/proxy.mjs
+          docker network connect box proxy
+      - name: Try the issue
+        env:
+          FIX: ${{ github.workspace }}/try/fix
+        run: node apps/agent/trial/run.mjs "$ISSUE" "$MODEL" try/work try/out
+      - if: always()
+        run: docker logs proxy 2>&1 | tail -40
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: try-${{ matrix.issue }}-${{ matrix.model }}
+          path: try/out
+          retention-days: 30
+  table:
+    needs: try
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v5
+        with:
+          path: results
+      - run: node apps/agent/trial/table.mjs results | tee -a "$GITHUB_STEP_SUMMARY"
