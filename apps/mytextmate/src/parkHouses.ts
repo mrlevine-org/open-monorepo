@@ -9,10 +9,10 @@
 // Words may show, only to Mr. Levine behind Access (counts-only rolled back 2026-11-18), but phone numbers and emails
 // never do: blank() takes them out of every word that leaves this file.
 
-import { ACTIVE, AT_SCHOOL, DAY, MOVE, addDays, etDate, etMidnight, type Side } from "./parkData";
+import { ACTIVE, DAY, MOVE, addDays, atPartner, etDate, etMidnight, type Side } from "./parkData";
 
-const sideOf = (school: number): Side => (school ? "school" : "others");
-const both = <T>(make: () => T): Record<Side, T> => ({ all: make(), school: make(), others: make() });
+const sideOf = (partner: number): Side => (partner ? "partner" : "others");
+const both = <T>(make: () => T): Record<Side, T> => ({ all: make(), partner: make(), others: make() });
 
 // Phone numbers, emails and street addresses out of any words shown (names stay inside a person's own words, 2026-11-18).
 export function blank(text: string, names: string[] = []): string {
@@ -30,7 +30,7 @@ export function blank(text: string, names: string[] = []): string {
 
 export interface Houses {
   shedDays: Record<Side, Record<string, { lost: number; back: number }>>; // by Eastern date, merged into the days
-  notes: { at: string; kind: "loved" | "feedback" | "thanks"; body: string; school: boolean }[];
+  notes: { at: string; kind: "loved" | "feedback" | "thanks"; body: string; partner: boolean }[];
   chains: Record<Side, { friends: boolean[] }[]>; // each inviter, and whether each friend started
   seeds: Record<Side, number>; // people who asked for an invite whose friends haven't started
 }
@@ -43,33 +43,33 @@ export async function houses(db: D1Database, now: Date): Promise<Houses> {
   const [lost, back, feedback, thanks, chains, seeds] = await db.batch([
     // A login lost: it worked here (pulled at least once), then Canvas refused it. The move's and the import's dead logins
     // never worked here, so they're the pool, not a loss.
-    db.prepare(`SELECT c.brokenAt AS at, ${AT_SCHOOL} AS school FROM connections AS c JOIN users AS u ON u.id = c.userId
+    db.prepare(`SELECT c.brokenAt AS at, ${atPartner()} AS partner FROM connections AS c JOIN users AS u ON u.id = c.userId
       WHERE c.input = 'canvas' AND c.brokenAt >= ?1 AND c.lastPullAt IS NOT NULL`).bind(start),
     // Back: someone whose old login was dead (moved or imported) connected again.
-    db.prepare(`SELECT c.connectedAt AS at, ${AT_SCHOOL} AS school FROM connections AS c JOIN users AS u ON u.id = c.userId
+    db.prepare(`SELECT c.connectedAt AS at, ${atPartner()} AS partner FROM connections AS c JOIN users AS u ON u.id = c.userId
       WHERE c.input = 'canvas' AND c.brokenAt IS NULL AND c.connectedAt >= ?1 AND (u.tipsHeld = 1 OR u.importedAt IS NOT NULL)
         AND c.connectedAt > COALESCE(u.importedAt, '${MOVE}')`).bind(start),
-    db.prepare(`SELECT f.createdAt AS at, f.body, f.praise, ${AT_SCHOOL} AS school, u.name, u.legalName FROM feedback AS f JOIN users AS u ON u.id = f.userId
+    db.prepare(`SELECT f.createdAt AS at, f.body, f.praise, ${atPartner()} AS partner, u.name, u.legalName FROM feedback AS f JOIN users AS u ON u.id = f.userId
       WHERE f.createdAt >= ?1 ORDER BY f.createdAt DESC LIMIT 80`).bind(new Date(now.getTime() - 90 * DAY).toISOString()),
-    db.prepare(`SELECT m.createdAt AS at, m.body, ${AT_SCHOOL} AS school, u.name, u.legalName FROM messages AS m JOIN users AS u ON u.id = m.userId
+    db.prepare(`SELECT m.createdAt AS at, m.body, ${atPartner()} AS partner, u.name, u.legalName FROM messages AS m JOIN users AS u ON u.id = m.userId
       WHERE m.direction = 'in' AND m.actions = 'chitChat' AND lower(m.body) LIKE '%thank%' AND m.createdAt >= ?1 ORDER BY m.createdAt DESC LIMIT 40`)
       .bind(new Date(now.getTime() - 30 * DAY).toISOString()),
-    db.prepare(`SELECT i.id AS inviter, ${AT_SCHOOL.replace(/\bu\./g, "i.")} AS school,
+    db.prepare(`SELECT i.id AS inviter, ${atPartner("i")} AS partner,
         EXISTS (SELECT 1 FROM messages AS m WHERE m.userId = f.id AND (${ACTIVE})) AS started
       FROM users AS f JOIN users AS i ON i.id = f.invitedBy AND i.id != f.id`),
-    db.prepare(`SELECT ${AT_SCHOOL} AS school, count(DISTINCT m.userId) AS n FROM messages AS m JOIN users AS u ON u.id = m.userId
-      WHERE m.direction = 'in' AND m.actions = 'invite' AND NOT EXISTS (SELECT 1 FROM users AS f WHERE f.invitedBy = u.id) GROUP BY school`),
+    db.prepare(`SELECT ${atPartner()} AS partner, count(DISTINCT m.userId) AS n FROM messages AS m JOIN users AS u ON u.id = m.userId
+      WHERE m.direction = 'in' AND m.actions = 'invite' AND NOT EXISTS (SELECT 1 FROM users AS f WHERE f.invitedBy = u.id) GROUP BY partner`),
   ]);
   type R = Record<string, unknown>;
   const rows = (result: D1Result) => result.results as R[];
 
   // The Mushroom Shed.
   const shedDays = both<Record<string, { lost: number; back: number }>>(() => ({}));
-  const mark = (at: string, school: number, key: "lost" | "back") => {
+  const mark = (at: string, partner: number, key: "lost" | "back") => {
     const date = etDate(at);
-    for (const side of ["all", sideOf(school)] as Side[]) (shedDays[side][date] ??= { lost: 0, back: 0 })[key]++;
+    for (const side of ["all", sideOf(partner)] as Side[]) (shedDays[side][date] ??= { lost: 0, back: 0 })[key]++;
   };
-  for (const [list, key] of [[rows(lost), "lost"], [rows(back), "back"]] as const) for (const row of list) mark(row.at as string, row.school as number, key);
+  for (const [list, key] of [[rows(lost), "lost"], [rows(back), "back"]] as const) for (const row of list) mark(row.at as string, row.partner as number, key);
   // The gazebo (5th, one focus, 2026-11-18): admiration only. Hearts, thank-yous, and written feedback the AI marked as
   // praise (praise.ts); feedback not marked yet waits.
   const REACTION = /^(Loved|Liked|Emphasized|Laughed at)\s/;
@@ -78,30 +78,30 @@ export async function houses(db: D1Database, now: Date): Promise<Houses> {
     const body = String(row.body ?? "");
     if (row.praise !== 1) continue;
     const names = [row.name, row.legalName].filter(Boolean) as string[];
-    notes.push(REACTION.test(body) ? { at: row.at as string, kind: "loved", body: body.split(/\s/)[0].toLowerCase(), school: !!row.school } : { at: row.at as string, kind: "feedback", body: blank(body, names).slice(0, 280), school: !!row.school });
+    notes.push(REACTION.test(body) ? { at: row.at as string, kind: "loved", body: body.split(/\s/)[0].toLowerCase(), partner: !!row.partner } : { at: row.at as string, kind: "feedback", body: blank(body, names).slice(0, 280), partner: !!row.partner });
   }
   for (const row of rows(thanks)) {
     if (!row.body) continue;
-    notes.push({ at: row.at as string, kind: "thanks", body: blank(String(row.body), [row.name, row.legalName].filter(Boolean) as string[]).slice(0, 280), school: !!row.school });
+    notes.push({ at: row.at as string, kind: "thanks", body: blank(String(row.body), [row.name, row.legalName].filter(Boolean) as string[]).slice(0, 280), partner: !!row.partner });
   }
   notes.sort((a, b) => b.at.localeCompare(a.at));
 
   // The Friends' Plaza: each inviter (no names, no marks) and their friends.
   const chainBy = both<Map<string, boolean[]>>(() => new Map());
   for (const row of rows(chains)) {
-    for (const side of ["all", sideOf(row.school as number)] as Side[]) {
+    for (const side of ["all", sideOf(row.partner as number)] as Side[]) {
       const list = chainBy[side].get(row.inviter as string) ?? [];
       list.push(!!row.started);
       chainBy[side].set(row.inviter as string, list);
     }
   }
   const seedBy = both(() => 0);
-  for (const row of rows(seeds)) { seedBy.all += row.n as number; seedBy[sideOf(row.school as number)] += row.n as number; }
+  for (const row of rows(seeds)) { seedBy.all += row.n as number; seedBy[sideOf(row.partner as number)] += row.n as number; }
 
   return {
     shedDays,
     notes: notes.slice(0, 60),
-    chains: { all: [...chainBy.all.values()].map((friends) => ({ friends })), school: [...chainBy.school.values()].map((friends) => ({ friends })), others: [...chainBy.others.values()].map((friends) => ({ friends })) },
+    chains: { all: [...chainBy.all.values()].map((friends) => ({ friends })), partner: [...chainBy.partner.values()].map((friends) => ({ friends })), others: [...chainBy.others.values()].map((friends) => ({ friends })) },
     seeds: seedBy,
   };
 }

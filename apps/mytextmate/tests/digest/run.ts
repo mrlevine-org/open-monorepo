@@ -194,7 +194,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const t = setUp();
       // A pull runs only for a working connection.
       t.fake.sqlite.exec(`DELETE FROM events; UPDATE users SET quietKey = 'clear';
-        INSERT INTO connections (userId, input, domain, accessToken) VALUES ('student', 'canvas', 'school.instructure.com', 'x')`);
+        INSERT INTO connections (userId, input, domain, accessToken) VALUES ('student', 'canvas', 'rvsu.instructure.com', 'x')`);
       const pulls = [
         async () => {
           throw new PullFailed("Canvas", "timeout");
@@ -796,7 +796,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const student = (id: string, extra = "") =>
         `INSERT INTO users (id, quietKey, optedOut) VALUES ('${id}', 'clear', ${extra === "out" ? 1 : 0});
          INSERT INTO contacts (userId, output, address) VALUES ('${id}', 'Bandwidth', '+1555000${id.padStart(4, "0")}');
-         INSERT INTO connections (userId, input, domain, accessToken, brokenAt) VALUES ('${id}', 'canvas', '${extra === "ucf" ? "webcourses.ucf.edu" : "school.instructure.com"}', 'x', ${extra === "working" ? "NULL" : "'2026-11-02T14:10:13.546Z'"});
+         INSERT INTO connections (userId, input, domain, accessToken, brokenAt) VALUES ('${id}', 'canvas', '${extra === "ucf" ? "webcourses.ucf.edu" : "rvsu.instructure.com"}', 'x', ${extra === "working" ? "NULL" : "'2026-11-02T14:10:13.546Z'"});
          ${extra === "texted" ? `INSERT INTO messages (id, userId, direction, kind, channel, body) VALUES ('t${id}', '${id}', 'in', 'text', 'Bandwidth', 'hi');` : ""}`;
       fake.sqlite.exec(student("1") + student("2") + student("3", "out") + student("4", "texted") + student("5", "ucf") + student("6", "working"));
       const at = (time: string) => new Date(`2026-11-04T${time}.000Z`); // EST: 15:00Z is 10 AM
@@ -874,11 +874,11 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     // Short class labels are our partner school's only (decided 2026-11-03), and two of a student's courses with items ahead that would
     // look alike keep their full codes; an old term's copy with nothing ahead doesn't count (2026-11-04). Hide replies
     // show the same label.
-    name: "SCHOOL classes show their short label, other schools and listed look-alikes keep the full code",
+    name: "RVSU classes show their short label, other schools and listed look-alikes keep the full code",
     async run() {
       const course = (id: number, code: string) => ({ id, code, name: code });
-      const school = withLabels(
-        "school.instructure.com",
+      const rvsu = withLabels(
+        "rvsu.instructure.com",
         [
           course(1, "MAC 1105 - CRN 12348 - MWF - 202608"),
           course(2, "BSC 1010 - CRN 80001 - TR - 202608"),
@@ -891,8 +891,8 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       ).map(classLabel);
       const other = withLabels("fau.instructure.com", [course(5, "Fall 2026 - BIO 101")], new Set([5])).map(classLabel);
       const want = ["MAC 1105", "BSC 1010 - CRN 80001 - TR - 202608", "BSC 1010 - CRN 80002 - W - 202608", "Academic Support Resources", "CHM 1045", "CHM 1045"];
-      const ok = JSON.stringify(school) === JSON.stringify(want) && other[0] === "Fall 2026 - BIO 101";
-      return ok ? undefined : `school ${JSON.stringify(school)}, other ${JSON.stringify(other)}`;
+      const ok = JSON.stringify(rvsu) === JSON.stringify(want) && other[0] === "Fall 2026 - BIO 101";
+      return ok ? undefined : `rvsu ${JSON.stringify(rvsu)}, other ${JSON.stringify(other)}`;
     },
   },
   {
@@ -1041,13 +1041,13 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
           INSERT INTO users (id, optedOut, timeZone) VALUES ('${id}', ${extra === "optedOut" ? 1 : 0}, ${extra?.includes("/") ? `'${extra}'` : "NULL"});
           INSERT INTO contacts (userId, output, address) VALUES ('${id}', 'Bandwidth', '+1555${id}');
           INSERT INTO links (tokenHash, userId, purpose, domain, expiresAt, createdAt)
-            VALUES ('${id}1', '${id}', 'canvas', ${picked ? "'school.instructure.com'" : "NULL"}, '${ago(minutes - 60)}', '${ago(minutes)}');
+            VALUES ('${id}1', '${id}', 'canvas', ${picked ? "'rvsu.instructure.com'" : "NULL"}, '${ago(minutes - 60)}', '${ago(minutes)}');
         `);
       }
       sqlite.exec(`
-        INSERT INTO connections (userId, input, domain, accessToken, brokenAt) VALUES ('connected', 'canvas', 'school.instructure.com', 'x', NULL);
+        INSERT INTO connections (userId, input, domain, accessToken, brokenAt) VALUES ('connected', 'canvas', 'rvsu.instructure.com', 'x', NULL);
         INSERT INTO messages (id, userId, direction, kind, channel, body, status, createdAt) VALUES ('t', 'texted', 'in', 'text', 'Bandwidth', 'did it work', 'received', '${ago(80)}');
-        INSERT INTO links (tokenHash, userId, purpose, domain, expiresAt, createdAt) VALUES ('askedAgain2', 'askedAgain', 'canvas', 'school.instructure.com', '${ago(30)}', '${ago(90)}');
+        INSERT INTO links (tokenHash, userId, purpose, domain, expiresAt, createdAt) VALUES ('askedAgain2', 'askedAgain', 'canvas', 'rvsu.instructure.com', '${ago(30)}', '${ago(90)}');
       `);
       await queueCanvasNudges(db, noon);
       await queueCanvasNudges(db, new Date(noon.getTime() + 60_000));
@@ -1084,7 +1084,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
         sqlite.exec(`
           INSERT INTO users (id) VALUES ('${id}');
           INSERT INTO contacts (userId, output, address) VALUES ('${id}', 'Bandwidth', '+1555${id}');
-          INSERT INTO links (tokenHash, userId, purpose, domain, expiresAt, createdAt) VALUES ('${id}', '${id}', 'canvas', 'school.instructure.com', '${ago(100 - i)}', '${ago(200 - i)}');
+          INSERT INTO links (tokenHash, userId, purpose, domain, expiresAt, createdAt) VALUES ('${id}', '${id}', 'canvas', 'rvsu.instructure.com', '${ago(100 - i)}', '${ago(200 - i)}');
           ${i < 60 ? `INSERT INTO messages (id, userId, direction, kind, channel, body, status, createdAt) VALUES ('n${id}', '${id}', 'out', 'nudge', 'Bandwidth', 'x', 'sent', '${ago(120 - i)}');` : ""}
         `);
       }
@@ -1101,28 +1101,28 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const noon = new Date("2026-11-04T17:00:00.000Z"); // 12:00 PM in New York, 7:00 AM in Honolulu
       // Each inviter: [id, has a partner-school Canvas, extra]; each has one friend, `${id}Friend`.
       const inviters: [string, boolean, string?][] = [
-        ["school", true],
+        ["rvsu", true],
         ["other", false],
         ["notYet", true, "friend not connected"],
         ["broken", true, "friend's connection broken"],
         ["optedOut", true, "optedOut"],
         ["asleep", true, "Pacific/Honolulu"],
         ["texter", false, "friend texted"],
-        ["schoolTexter", true, "friend texted"],
+        ["rvsuTexter", true, "friend texted"],
         ["chatter", false, "friend chatted"],
       ];
-      for (const [id, school, extra] of inviters) {
+      for (const [id, rvsu, extra] of inviters) {
         sqlite.exec(`
           INSERT INTO users (id, optedOut, timeZone) VALUES ('${id}', ${extra === "optedOut" ? 1 : 0}, ${extra?.includes("/") ? `'${extra}'` : "NULL"});
           INSERT INTO contacts (userId, output, address) VALUES ('${id}', 'Bandwidth', '+1555${id}');
           INSERT INTO users (id, invitedBy) VALUES ('${id}Friend', '${id}');
-          ${school ? `INSERT INTO connections (userId, input, domain, accessToken) VALUES ('${id}', 'canvas', 'school.instructure.com', 'x');` : ""}
+          ${rvsu ? `INSERT INTO connections (userId, input, domain, accessToken) VALUES ('${id}', 'canvas', 'rvsu.instructure.com', 'x');` : ""}
           ${extra?.startsWith("friend texted") || extra === "friend chatted" ? `INSERT INTO messages (id, userId, direction, kind, channel, status, actions) VALUES ('${id}In', '${id}Friend', 'in', 'text', 'Bandwidth', 'received', '${extra === "friend texted" ? "createEvent,updateUser" : "chitChat"}');` : ""}
-          ${extra === "friend not connected" || extra?.startsWith("friend t") || extra === "friend chatted" ? "" : `INSERT INTO connections (userId, input, domain, accessToken, brokenAt) VALUES ('${id}Friend', 'canvas', 'school.instructure.com', 'x', ${extra === "friend's connection broken" ? "'2026-11-04T16:00:00.000Z'" : "NULL"});`}
+          ${extra === "friend not connected" || extra?.startsWith("friend t") || extra === "friend chatted" ? "" : `INSERT INTO connections (userId, input, domain, accessToken, brokenAt) VALUES ('${id}Friend', 'canvas', 'rvsu.instructure.com', 'x', ${extra === "friend's connection broken" ? "'2026-11-04T16:00:00.000Z'" : "NULL"});`}
         `);
       }
       // A user nobody invited, connected, gets nobody thanked.
-      sqlite.exec("INSERT INTO users (id) VALUES ('alone'); INSERT INTO connections (userId, input, domain, accessToken) VALUES ('alone', 'canvas', 'school.instructure.com', 'x');");
+      sqlite.exec("INSERT INTO users (id) VALUES ('alone'); INSERT INTO connections (userId, input, domain, accessToken) VALUES ('alone', 'canvas', 'rvsu.instructure.com', 'x');");
       await queueInviteThanks(db, noon);
       await queueInviteThanks(db, new Date(noon.getTime() + 60_000));
       const thanked = sqlite.prepare("SELECT userId, body, status FROM messages WHERE kind = 'thanks' ORDER BY userId").all() as { userId: string; body: string; status: string }[];
@@ -1131,10 +1131,10 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       await queueInviteThanks(db, new Date("2026-11-04T20:00:00.000Z")); // 10:00 AM in Honolulu
       const morning = sqlite.prepare("SELECT body FROM messages WHERE kind = 'thanks' AND userId = 'asleep'").all() as { body: string }[];
       const ok =
-        thanked.map((row) => row.userId).join(",") === "school,schoolTexter,other,texter" &&
+        thanked.map((row) => row.userId).join(",") === "other,rvsu,rvsuTexter,texter" &&
         thanked.every((row) => row.body === THANKS) &&
         thanked.every((row) => row.status === "queued") &&
-        marked === "schoolFriend,schoolTexterFriend,optedOutFriend,otherFriend,texterFriend" &&
+        marked === "optedOutFriend,otherFriend,rvsuFriend,rvsuTexterFriend,texterFriend" &&
         morning.length === 1 && morning[0].body === THANKS;
       return ok ? undefined : JSON.stringify({ thanked, marked, morning });
     },

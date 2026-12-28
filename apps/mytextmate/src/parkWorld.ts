@@ -109,13 +109,14 @@ const daysFor = () => (who === "all" ? F.days : F.daysBy[who]);
 // The Harbor's states and countries, by both levers.
 const placesFor = () => F.places[who][range];
 function weekSums(f, list) { list = list || F.days; const n = list.length; return [sum(list.slice(n - 7), f), sum(list.slice(n - 14, n - 7), f)]; }
-const WHO_NAME = { all: "everyone", school: "SCHOOL students", others: "everyone else" };
-const WHO_SHORT = { all: "everyone", school: "SCHOOL", others: "else" }; // on the lever, where the long names ran over (Mr. Levine, 2026-11-22)
+const PARTNER = DATA.partner; // our partner school's name, from the Worker secret (src/partner.ts)
+const WHO_NAME = { all: "everyone", partner: PARTNER + " students", others: "everyone else" };
+const WHO_SHORT = { all: "everyone", partner: PARTNER, others: "else" }; // on the lever, where the long names ran over (Mr. Levine, 2026-11-22)
 // The ways people start (2026-11-17), in New or back.
-const SOURCE_ORDER = ["all", "friend", "school", "winback", "app", "website", "other"];
+const SOURCE_ORDER = ["all", "friend", "partner", "winback", "app", "website", "other"];
 // One color per source, the same wherever a source shows (Mr. Levine, 2026-11-17).
-const SOURCE_COLOR = { all: "#d8ceb8", friend: "#c58bb0", school: "#6fb3c9", winback: "#8fa9d4", app: "#e0915a", website: "#c9a0dc", other: "#b3c77a" };
-const SOURCE_SHORT = { all: "everyone", friend: "referral", school: "SCHOOL", winback: "win-back", app: "legacy", website: "website", other: "discovery" }; // renamed 2026-11-18 and 2026-11-22 (Mr. Levine); discovery: none of the tracked ways in, so how they heard is unknown; legacy: anyone with a legacy account who started on their own, moved partner-school students and old-app sign-ups alike
+const SOURCE_COLOR = { all: "#d8ceb8", friend: "#c58bb0", partner: "#6fb3c9", winback: "#8fa9d4", app: "#e0915a", website: "#c9a0dc", other: "#b3c77a" };
+const SOURCE_SHORT = { all: "everyone", friend: "referral", partner: PARTNER, winback: "win-back", app: "legacy", website: "website", other: "discovery" }; // renamed 2026-11-18 and 2026-11-22 (Mr. Levine); discovery: none of the tracked ways in, so how they heard is unknown; legacy: anyone with a legacy account who started on their own, moved partner-school students and old-app sign-ups alike
 // Daily on 7 days, weekly on 30, since daily counts this small are noise (2026-11-17). Weeks start on Monday, so their
 // labels never move: 4 whole weeks, then this week so far, striped (Mr. Levine, 2026-11-17).
 const weekdayToday = () => { const d = F.days[F.days.length - 1].date; return (new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7; };
@@ -327,6 +328,7 @@ function postOffice() {
 // Bandwidth's monthly minimum as a water tower by the Post Office (2026-11-12): it fills with this month's Bandwidth
 // charges so far, empties on the 1st, and spills over once the month passes the minimum. No words.
 function waterTower(t) {
+  if (!F.costs.minimum.floor) return;
   const m = F.costs.minimum, fill = clamp(m.soFar / m.floor, 0, 1), level = Math.round(fill * 9);
   for (const x of [148, 157]) px(x, 121, 1, 16, "#5b4636");
   px(149, 127, 8, 1, "#5b4636"); px(149, 132, 8, 1, "#5b4636");
@@ -659,7 +661,7 @@ const INK = { war: "#f8dda5", greenhouse: "#2b3a33", post: "#2b2f3a", maproom: "
 // a lever down narrows what shows; 30 days is the default (Mr. Levine, 2026-11-17).
 const hasLevers = () => hasLever("who") || hasLever("range");
 function levers() {
-  const list = [["who", "Who", WHO_SHORT[who], ["all", "school", "others"].indexOf(who), 3], ["range", "Days", range + " days", range === 30 ? 0 : 1, 2]].filter((l) => hasLever(l[0]));
+  const list = [["who", "Who", WHO_SHORT[who], ["all", "partner", "others"].indexOf(who), 3], ["range", "Days", range + " days", range === 30 ? 0 : 1, 2]].filter((l) => hasLever(l[0]));
   for (const [k, label, value, knob, slots] of list) {
     const [x, y, w, h] = ICONS[k];
     px(x, y + 4, w, h - 6, "#3a2c22"); px(x + 1, y + 5, w - 2, h - 8, "#2b2f3a");
@@ -784,7 +786,7 @@ function painting() {
 }
 // The Bandstand's notes: a page of 12, newest first; a click reads one whole.
 let notePage = 0, noteOpen = null, noteBoxes = [];
-const notesFor = () => HS().notes.filter((n) => who === "all" || (who === "school") === n.school);
+const notesFor = () => HS().notes.filter((n) => who === "all" || (who === "partner") === n.partner);
 // A walker's conversation (2026-11-18): anonymous, names, numbers, emails and addresses blanked on the server.
 let threadData = null, threadScroll = 0, threadMax = 0, walkerTurn = 0;
 async function openThread(mark) {
@@ -1007,8 +1009,8 @@ function wholeRoom(kind, ink, t) {
     const pw = 56, ph = 22, pxl = 20, pyl = 20;
     px(pxl + 2, pyl + 2, pw, ph, mix("#c2bdbc", "#000000", 0.25));
     px(pxl, pyl, pw, ph, "#5b4636"); px(pxl + 3, pyl + 3, pw - 6, ph - 6, "#8a6a4a");
-    text("SCHOOL", pxl + pw / 2 + 1, pyl + 7, "#3a2c22", "center", 2);
-    text("SCHOOL", pxl + pw / 2, pyl + 6, "#e3c06b", "center", 2);
+    text(PARTNER, pxl + pw / 2 + 1, pyl + 7, "#3a2c22", "center", 2);
+    text(PARTNER, pxl + pw / 2, pyl + 6, "#e3c06b", "center", 2);
     // Active users (Mr. Levine, 2026-11-22, in place of the Friday reports' bars, which only moved at a new weekly
     // high): today's peak of people active at once so far, huge, over each day's peak for the Days lever's 30 or 7 days,
     // by the Who lever, with move day marked when in view.
@@ -1370,7 +1372,7 @@ function back() {
 }
 function togglePause() { paused = !paused; document.getElementById("pause").textContent = paused ? "Play animation" : "Pause animation"; }
 function toggleFull() { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }
-function setWho() { who = { all: "school", school: "others", others: "all" }[who]; notePage = 0; noteOpen = null; document.getElementById("who").textContent = "Who: " + WHO_NAME[who]; announce(); }
+function setWho() { who = { all: "partner", partner: "others", others: "all" }[who]; notePage = 0; noteOpen = null; document.getElementById("who").textContent = "Who: " + WHO_NAME[who]; announce(); }
 function setRange() { range = range === 7 ? 30 : 7; document.getElementById("range").textContent = "Days: " + range; announce(); }
 function hit(x, y) {
   if (inside(ICONS.pause, x, y)) return "pause";
@@ -1530,14 +1532,14 @@ function announce() {
     (() => { const st = placesFor().states, ranked = Object.entries(st).sort((a, b) => b[1] - a[1]); return "Map Room, Origins, " + WHO_NAME[who] + ", last " + range + " days: active people in " + ranked.length + " states, most in " + (ranked.slice(0, 3).map((s) => s[0]).join(", ") || "none") + "."; })(),
     "Wall of Love, Positive Feedback: " + notesFor().length + " notes of love" + (noteOpen !== null && notesFor()[noteOpen] ? ". Reading: " + notesFor()[noteOpen].body : "") + ".",
     (() => { const all = d.flatMap((day) => day.replyParts); return "Clinic, " + WHO_NAME[who] + ", last " + range + " days: " + all.length + " replies; middle wait " + (all.length ? quantile(all.map((r) => r[1]), 0.5).toFixed(1) + " seconds, slowest tenth " + quantile(all.map((r) => r[1]), 0.9).toFixed(1) + " seconds; the AI's middle share " + Math.round(quantile(all.map((r) => r[3] / r[1]), 0.5) * 100) + "%" : "none") + "." + (replyPick && replyInfo && replyInfo.id === replyPick && replyInfo.data ? " Picked reply: in, " + (replyInfo.data.text || "wording cleared") + "; did " + (replyInfo.data.actions || "nothing") + "; out, " + (replyInfo.data.reply || "none") + "." : ""); })(),
-    (() => { const war = F.war[who].slice(-range); return "Office, Active Users: SCHOOL. Active users, " + WHO_NAME[who] + ": " + fmt(war[war.length - 1].n) + " active at once today, at the peak; " + fmt(war[0].n) + " on " + shortDate(war[0].date) + ", " + range + " days ago."; })(),
+    (() => { const war = F.war[who].slice(-range); return "Office, Active Users: " + PARTNER + ". Active users, " + WHO_NAME[who] + ": " + fmt(war[war.length - 1].n) + " active at once today, at the peak; " + fmt(war[0].n) + " on " + shortDate(war[0].date) + ", " + range + " days ago."; })(),
     "Bedroom: a bed, a lamp, a window onto the real sky, and a painting of the words most used in texts in and out over 30 days" + (paintingWords && paintingWords.length ? ": " + paintingWords.slice(0, 12).map((w) => w[0]).join(", ") : "") + ".",
     "Mushroom Shed, Potential Users, " + WHO_NAME[who] + ": " + F.pool[who].total + " reachable people not active right now, by layer, newest on top: " + F.pool[who].layers.map((l) => poolName(l.key) + " " + l.n).join(", ") + ".",
     "Harbor: " + (schoolsData ? schoolsData.schools.length + " of " + schoolsData.total + " Canvas schools placed on the map, zoom " + mapZoom + (picked !== null ? ". Picked: " + schoolsData.schools[picked][0] + ", " + MAP_NAME[schoolsData.schools[picked][4]] : "") : "the map loads when the Harbor opens") + ".",
     "Lighthouse, Climb to " + goalFor(activeNow("all")).toLocaleString("en-US") + ": " + activeNow("all") + " people active at once today, at the peak; a black cat and a smaller tuxedo cat are " + Math.round((activeNow("all") / goalFor(activeNow("all"))) * 100) + "% of the way up the lighthouse's spiral staircase.",
     "Garden gate: " + (plazaOpen() ? hs.chains[who].length + " inviters, " + sum(hs.chains[who], (c) => c.friends.filter(Boolean).length) + " referrals active." : "locked; open when " + UNLOCK_FRIENDS + " active users have joined through a referral."),
     (scene === "thread" && threadData && threadData.messages ? "Conversation: " + threadData.messages.map((m) => (m.out ? "MyTextMate: " : "Them: ") + m.body).join(" | ") : ""),
-    "Bandwidth's monthly minimum: $" + F.costs.minimum.soFar + " of $" + F.costs.minimum.floor + " so far this month.",
+    F.costs.minimum.floor ? "Bandwidth's monthly minimum: $" + F.costs.minimum.soFar + " of $" + F.costs.minimum.floor + " so far this month." : "",
   ];
   document.getElementById("summary").textContent = lines.join(" ");
 }

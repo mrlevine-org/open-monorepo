@@ -13,6 +13,7 @@ import { BLOCK_CODES } from "./winback";
 import { stateOf } from "./areaCodes";
 import { houses, type Houses } from "./parkHouses";
 import { KNOWN_SCHOOLS } from "./integrations/canvas/connect";
+import { partner as partnerSchool } from "./partner";
 import { ACTIVE, OFF, peakActive, signalsSql, type Signal } from "./core/active";
 export { ACTIVE };
 
@@ -25,19 +26,23 @@ export const DAY = 86_400_000;
 // an invite code), the partner-school keyword, a win-back invite, an old-app welcome, or the website's START. With none, legacy if
 // they had a legacy account, else discovery. Coming back later changes nothing. Everyone counts, testers and Mr. Levine
 // too (2026-11-17).
-export const SOURCES = ["friend", "school", "winback", "app", "website", "other"] as const;
+export const SOURCES = ["friend", "partner", "winback", "app", "website", "other"] as const;
 export type Source = (typeof SOURCES)[number];
 const STOPPED = "EXISTS (SELECT 1 FROM contacts AS k WHERE k.userId = u.id AND k.stoppedAt IS NOT NULL)";
 const FAILED = "(m.status = 'failed' OR m.deliveryError IS NOT NULL)";
 // A carrier block (Bandwidth's spam, blocked-sender, volume, blacklist and toll-free verification codes): the codes are
 // constant digits, so they're written into the query.
 const BLOCKED = `substr(m.deliveryError, 1, 4) IN (${BLOCK_CODES.map((code) => `'${code}'`).join(", ")})`;
-const SCHOOL_DOMAIN = "school.instructure.com";
+// Our partner school's keyword and Canvas address, made safe for a query in src/partner.ts. Without one, nobody matches.
+const school = () => partnerSchool() ?? { keyword: "-", domain: "-" };
 // A partner-school student: moved from legacy, connected our partner school's Canvas (working or not), texted its keyword first, or picked it on a
 // Canvas link (Mr. Levine, 2026-11-19: 90 who chose it but hadn't finished connecting showed as everyone else; links
 // are kept 30 days past expiry, so a pick older than that without a connection falls back out).
-export const AT_SCHOOL = `(u.tipsHeld = 1 OR u.source = 'school' OR EXISTS (SELECT 1 FROM connections AS s WHERE s.userId = u.id AND s.input = 'canvas' AND s.domain = '${SCHOOL_DOMAIN}')
-  OR EXISTS (SELECT 1 FROM links AS l WHERE l.userId = u.id AND l.purpose = 'canvas' AND l.domain = '${SCHOOL_DOMAIN}'))`;
+export function atPartner(u = "u"): string {
+  const { keyword, domain } = school();
+  return `(${u}.tipsHeld = 1 OR ${u}.source = '${keyword}' OR EXISTS (SELECT 1 FROM connections AS s WHERE s.userId = ${u}.id AND s.input = 'canvas' AND s.domain = '${domain}')
+  OR EXISTS (SELECT 1 FROM links AS l WHERE l.userId = ${u}.id AND l.purpose = 'canvas' AND l.domain = '${domain}'))`;
+}
 
 // Eastern dates and hours, cached by UTC hour (the offset never changes within one).
 const offsets = new Map<string, number>();
@@ -55,8 +60,8 @@ export const etDate = (iso: string) => new Date(Date.parse(iso) + etShift(iso)).
 export const etMidnight = (date: string) => localToUtc(`${date}T00:00`, ET).toISOString();
 export const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T12:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 
-export type Side = "all" | "school" | "others"; // the who lever
-export const SIDES: Side[] = ["all", "school", "others"];
+export type Side = "all" | "partner" | "others"; // the who lever
+export const SIDES: Side[] = ["all", "partner", "others"];
 
 export type Job = "lists" | "canvas" | "retries" | "thanks" | "report";
 
@@ -99,7 +104,7 @@ interface Row {
   blocked: number;
   thanked: number;
   leaver: number; // a STOP from someone who got a list in the 30 days before it
-  school: number; // the who lever: a partner-school student (moved, or connected our partner school's Canvas)
+  partner: number; // the who lever: a partner-school student (moved, or connected our partner school's Canvas)
 }
 
 const ROW_SQL = `SELECT m.id, m.createdAt, m.sentAt, m.receivedAt, m.aiMs, m.direction, m.kind, m.status, ${FAILED} AS failed, m.actions, m.replyTo,
@@ -107,7 +112,7 @@ const ROW_SQL = `SELECT m.id, m.createdAt, m.sentAt, m.receivedAt, m.aiMs, m.dir
     (m.actions = 'chitChat' AND lower(m.body) LIKE '%thank%') AS thanked,
     (m.actions = 'stop' AND EXISTS (SELECT 1 FROM messages AS d WHERE d.userId = m.userId AND d.kind = 'digest' AND d.direction = 'out'
       AND d.status = 'sent' AND d.createdAt < m.createdAt AND d.createdAt >= strftime('%Y-%m-%dT%H:%M:%fZ', m.createdAt, '-30 days'))) AS leaver,
-    ${AT_SCHOOL} AS school
+    ${atPartner()} AS partner
   FROM messages AS m JOIN users AS u ON u.id = m.userId`;
 
 function emptyTally(): Tally {
@@ -311,14 +316,14 @@ export interface Full {
   trustPaused: boolean; // a carrier block since the streak was last set: a storm, and a repair
   countries: string[];
   states: Record<string, number>; // people who got a list this week, by US state (DC and Puerto Rico too), from area codes
-  places: Record<"all" | "school" | "others", Record<7 | 30, { states: Record<string, number>; countries: string[] }>>; // the same, by both levers
+  places: Record<"all" | "partner" | "others", Record<7 | 30, { states: Record<string, number>; countries: string[] }>>; // the same, by both levers
   outside: number;
   inviters: number;
   friends: number;
   linkVisits: number;
   question: Finding; // the question of the week, read by /reflect
   houses: Omit<Houses, "shedDays">; // the newer houses' data (see parkHouses.ts)
-  daysBy: { school: Day[]; others: Day[] }; // the who lever: the same 30 days for partner-school students, and for everyone else
+  daysBy: { partner: Day[]; others: Day[] }; // the who lever: the same 30 days for partner-school students, and for everyone else
   costs: Costs;
   visits: { date: string; visits: number }[];
   // The 1st house's one number (one focus, Mr. Levine, 2026-11-18): people active in the 7 days up to each of the last
@@ -338,24 +343,27 @@ export interface Finding {
 // Moved partner-school students already getting lists on move day were users then, so they're never new: a moved student counts
 // only if they had texted us or connected Canvas again here by the time they first became active. The partner-school keyword is read from the text's wording, kept 30
 // days, and from the user's saved source for a first text, kept for good.
-export const ACTIVATED_SQL = `WITH a AS (SELECT m.userId, MIN(m.createdAt) AS at FROM messages AS m WHERE ${ACTIVE} GROUP BY m.userId)
-  SELECT a.at, ${AT_SCHOOL} AS atSchool,
+export function activatedSql(): string {
+  const { keyword, domain } = school();
+  return `WITH a AS (SELECT m.userId, MIN(m.createdAt) AS at FROM messages AS m WHERE ${ACTIVE} GROUP BY m.userId)
+  SELECT a.at, ${atPartner()} AS partnered,
     (SELECT MIN(t.createdAt) FROM messages AS t WHERE t.userId = u.id AND t.direction = 'in') AS firstIn,
-    u.invitedBy IS NOT NULL AS invited, u.source = 'school' AS schoolFirst,
-    (SELECT MAX(t.createdAt) FROM messages AS t WHERE t.userId = u.id AND t.direction = 'in' AND t.createdAt <= a.at AND t.actions LIKE 'connect:canvas%' AND upper(trim(t.body, ' .!')) = 'SCHOOL') AS schoolAt,
+    u.invitedBy IS NOT NULL AS invited, u.source = '${keyword}' AS keywordFirst,
+    (SELECT MAX(t.createdAt) FROM messages AS t WHERE t.userId = u.id AND t.direction = 'in' AND t.createdAt <= a.at AND t.actions LIKE 'connect:canvas%' AND upper(trim(t.body, ' .!')) = '${keyword.toUpperCase()}') AS keywordAt,
     (SELECT MAX(t.createdAt) FROM messages AS t WHERE t.userId = u.id AND t.direction = 'out' AND t.kind = 'invite' AND t.createdAt <= a.at) AS inviteAt,
     (SELECT MAX(t.createdAt) FROM messages AS t WHERE t.userId = u.id AND t.direction = 'out' AND t.kind = 'welcome' AND t.createdAt <= a.at) AS welcomeAt,
     (SELECT MAX(t.createdAt) FROM messages AS t WHERE t.userId = u.id AND t.direction = 'in' AND t.actions = 'start' AND t.createdAt <= a.at) AS startAt,
     (u.importedAt IS NOT NULL OR u.tipsHeld = 1 OR u.source = 'app') AS legacy,
-    ((u.source = 'school' OR EXISTS (SELECT 1 FROM messages AS t WHERE t.userId = u.id AND t.direction = 'in' AND t.actions LIKE 'connect:canvas%' AND upper(trim(t.body, ' .!')) = 'SCHOOL'))
-      AND EXISTS (SELECT 1 FROM connections AS c WHERE c.userId = u.id AND c.input = 'canvas' AND c.domain = '${SCHOOL_DOMAIN}')) AS confirmedSchool
+    ((u.source = '${keyword}' OR EXISTS (SELECT 1 FROM messages AS t WHERE t.userId = u.id AND t.direction = 'in' AND t.actions LIKE 'connect:canvas%' AND upper(trim(t.body, ' .!')) = '${keyword.toUpperCase()}'))
+      AND EXISTS (SELECT 1 FROM connections AS c WHERE c.userId = u.id AND c.input = 'canvas' AND c.domain = '${domain}')) AS confirmed
   FROM a JOIN users AS u ON u.id = a.userId
   WHERE NOT (u.tipsHeld = 1 AND NOT EXISTS (SELECT 1 FROM messages AS n WHERE n.userId = u.id AND n.createdAt <= a.at
     AND (n.direction = 'in' OR (n.kind = 'notice' AND n.actions = 'connected'))))`;
+}
 interface Activated {
-  at: string; atSchool: number; firstIn: string | null; invited: number; schoolFirst: number;
-  schoolAt: string | null; inviteAt: string | null; welcomeAt: string | null; startAt: string | null; legacy: number;
-  confirmedSchool: number; // texted our partner school's keyword and connected its Canvas, at any time
+  at: string; partnered: number; firstIn: string | null; invited: number; keywordFirst: number;
+  keywordAt: string | null; inviteAt: string | null; welcomeAt: string | null; startAt: string | null; legacy: number;
+  confirmed: number; // texted our partner school's keyword and connected its Canvas, at any time
 }
 // The last touch before someone first became active, or where they came from with none.
 // A confirmed partner-school student (texted the keyword and connected the school's Canvas) is the announcement's, whenever the keyword came
@@ -363,11 +371,11 @@ interface Activated {
 // tester would text the keyword and connect the school's Canvas). The keyword is read from a first text's saved source for good, and
 // from a later text's wording for its 30 days.
 export function sourceOf(p: Activated): Source {
-  if (p.confirmedSchool) return "school";
+  if (p.confirmed) return "partner";
   const before = (at: string | null) => (at && at <= p.at ? at : null);
   const touches: [Source, string | null][] = [
     ["friend", p.invited ? before(p.firstIn) : null],
-    ["school", p.schoolAt ?? (p.schoolFirst ? before(p.firstIn) : null)],
+    ["partner", p.keywordAt ?? (p.keywordFirst ? before(p.firstIn) : null)],
     ["winback", p.inviteAt],
     ["app", p.welcomeAt],
     ["website", p.startAt],
@@ -388,7 +396,7 @@ export async function full(db: D1Database, now: Date): Promise<Full> {
   const monthAgo = new Date(now.getTime() - 30 * DAY).toISOString();
   const [rows, feedback, tallies, blocks, signalRows, outside, plaza, schools, visits, invoiceRows, texted, segmentsNow, activated, touchRows] = await db.batch([
     db.prepare(`${ROW_SQL} WHERE m.createdAt >= ?`).bind(etMidnight(addDays(today, -35))), // 35 whole days before today
-    db.prepare(`SELECT f.createdAt, f.body LIKE 'Loved%' AS loved, ${AT_SCHOOL} AS school FROM feedback AS f JOIN users AS u ON u.id = f.userId WHERE f.createdAt >= ?`).bind(start),
+    db.prepare(`SELECT f.createdAt, f.body LIKE 'Loved%' AS loved, ${atPartner()} AS partner FROM feedback AS f JOIN users AS u ON u.id = f.userId WHERE f.createdAt >= ?`).bind(start),
     db.prepare("SELECT name, value, updatedAt FROM tallies"),
     db
       .prepare(
@@ -399,7 +407,7 @@ export async function full(db: D1Database, now: Date): Promise<Full> {
     // Signs of use and ends of active stretches for the last 30 days and today, each tagged "partner:prefix" (at our partner school, and
     // the first 5 characters of their number), for the War Room's and the Map Room's peaks.
     db
-      .prepare(signalsSql(`COALESCE(${AT_SCHOOL}, 0) || ':' || COALESCE((SELECT substr(k.address, 1, 5) FROM contacts AS k WHERE k.userId = u.id LIMIT 1), '')`))
+      .prepare(signalsSql(`COALESCE(${atPartner()}, 0) || ':' || COALESCE((SELECT substr(k.address, 1, 5) FROM contacts AS k WHERE k.userId = u.id LIMIT 1), '')`))
       .bind(etMidnight(addDays(today, -30))),
     db
       .prepare(
@@ -428,22 +436,22 @@ export async function full(db: D1Database, now: Date): Promise<Full> {
         "SELECT COALESCE(SUM(segments), 0) AS segments, COUNT(segments) AS known, COUNT(*) AS texts, (SELECT COALESCE(SUM(segments), 0) FROM messages WHERE direction = 'in' AND createdAt >= ?1) AS received FROM messages WHERE direction = 'out' AND sentAt >= ?1",
       )
       .bind(nowIso.slice(0, 7) + "-01T00:00:00Z"),
-    db.prepare(ACTIVATED_SQL), // everyone who has ever been active, and the touches before their first time
+    db.prepare(activatedSql()), // everyone who has ever been active, and the touches before their first time
     db.prepare("SELECT at FROM salesTouches WHERE at >= ?").bind(etMidnight(addDays(today, -35))), // the War Room's sales force
   ]);
 
   // The houses (2026-11-18), and days.
   const house = await houses(db, now);
   const all = rows.results as Row[];
-  const firsts = (activated.results as Activated[]).map((person) => ({ at: person.at, atSchool: person.atSchool, source: sourceOf(person) }));
-  const loved = (feedback.results as { createdAt: string; loved: number; school: number }[]).filter((row) => row.loved);
+  const firsts = (activated.results as Activated[]).map((person) => ({ at: person.at, partnered: person.partnered, source: sourceOf(person) }));
+  const loved = (feedback.results as { createdAt: string; loved: number; partner: number }[]).filter((row) => row.loved);
   const tally = Object.fromEntries((tallies.results as { name: string; value: number; updatedAt: string }[]).map((row) => [row.name, row]));
   // The same 30 days for everyone, or only one side of the who lever (deadlines met are counted for everyone only).
-  const buildDays = (side: "all" | "school" | "others"): Day[] => {
-    const keep = (school: number) => side === "all" || (side === "school") === !!school;
+  const buildDays = (side: "all" | "partner" | "others"): Day[] => {
+    const keep = (partner: number) => side === "all" || (side === "partner") === !!partner;
     const byDay = new Map<string, Row[]>();
     for (const row of all) {
-      if (!keep(row.school)) continue;
+      if (!keep(row.partner)) continue;
       const date = etDate(row.createdAt);
       if (!byDay.has(date)) byDay.set(date, []);
       byDay.get(date)!.push(row);
@@ -452,13 +460,13 @@ export async function full(db: D1Database, now: Date): Promise<Full> {
     for (let date = first; date <= today; date = addDays(date, 1)) {
       const dayRows = byDay.get(date) ?? [];
       // New Users (Mr. Levine, 2026-11-19): people who first became active that day, by the last touch before it.
-      const qualifiedToday = firsts.filter((person) => keep(person.atSchool) && etDate(person.at) === date);
+      const qualifiedToday = firsts.filter((person) => keep(person.partnered) && etDate(person.at) === date);
       const { joined: _joined, back: _back, ...dayTally } = tallyRows(dayRows, [], []);
       out.push({
         ...dayTally,
         date,
         joined: Object.fromEntries(SOURCES.map((source) => [source, qualifiedToday.filter((person) => person.source === source).length])) as Record<Source, number>,
-        thanks: dayRows.filter((row) => row.thanked).length + loved.filter((row) => keep(row.school) && etDate(row.createdAt) === date).length,
+        thanks: dayRows.filter((row) => row.thanked).length + loved.filter((row) => keep(row.partner) && etDate(row.createdAt) === date).length,
         invites: dayRows.filter((row) => row.actions === "invite").length,
         deadlines: side === "all" ? (tally[`deadlinesMet:${date}`]?.value ?? 0) : 0,
         waits: replyWaits(dayRows).map((wait) => Math.round(wait / 100) / 10),
@@ -477,7 +485,7 @@ export async function full(db: D1Database, now: Date): Promise<Full> {
 
   // Every count of active users is a peak (src/core/active.ts, Mr. Levine, 2026-11-20).
   const signals = signalRows.results as Signal<string>[];
-  const onSide = (side: Side) => (tag: string) => side === "all" || (side === "school") === tag.startsWith("1:");
+  const onSide = (side: Side) => (tag: string) => side === "all" || (side === "partner") === tag.startsWith("1:");
 
   // Places: the peak of people active at once in the last 7 or 30 days, for each first 5 characters of a number, by the
   // who lever. The town itself shows everyone's 7 days.
@@ -485,17 +493,17 @@ export async function full(db: D1Database, now: Date): Promise<Full> {
   for (const signal of signals) (byTag.get(signal.tag) ?? byTag.set(signal.tag, []).get(signal.tag)!).push(signal);
   const prefixRows = [...byTag].map(([tag, list]) => {
     const [week, month] = peakActive(list, [[weekAgo, nowIso], [monthAgo, nowIso]]);
-    return { prefix: tag.slice(2), school: Number(tag.startsWith("1:")), week, month };
+    return { prefix: tag.slice(2), partner: Number(tag.startsWith("1:")), week, month };
   });
   const places = {} as Full["places"];
-  for (const side of ["all", "school", "others"] as const) {
+  for (const side of ["all", "partner", "others"] as const) {
     places[side] = { 7: { states: {}, countries: [] }, 30: { states: {}, countries: [] } };
     for (const [days, key] of [[7, "week"], [30, "month"]] as const) {
       const countries = new Set<string>();
       const states = places[side][days].states;
       for (const row of prefixRows) {
         const n = row[key];
-        if (!n || (side !== "all" && (side === "school") !== !!row.school)) continue;
+        if (!n || (side !== "all" && (side === "partner") !== !!row.partner)) continue;
         const country = countryOf(row.prefix);
         countries.add(country);
         const state = country === "US" ? stateOf(row.prefix.slice(2, 5)) : null;
@@ -526,7 +534,7 @@ export async function full(db: D1Database, now: Date): Promise<Full> {
     db.prepare(`SELECT CASE WHEN stopped THEN 'unreachable' WHEN last IS NOT NULL THEN 'quiet' WHEN texted THEN 'started'
           WHEN moved AND (inactiveSince IS NULL OR inactiveSince >= '${KEY_ROTATED}') THEN 'breach'
           ELSE 'y' || CAST((julianday(?1) - julianday(COALESCE(inactiveSince, signedUpAt, made))) / 365.25 AS INTEGER) END AS layer,
-          school, count(*) AS n
+          partner, count(*) AS n
       FROM (SELECT q.*, NULLIF(min(
             COALESCE((SELECT MIN(m.createdAt) FROM messages AS m WHERE m.userId = q.id AND ${OFF} AND m.createdAt > q.last), '9999'),
             COALESCE((SELECT MIN(k.stoppedAt) FROM contacts AS k WHERE k.userId = q.id AND k.stoppedAt > q.last), '9999')), '9999') AS offAt
@@ -534,24 +542,24 @@ export async function full(db: D1Database, now: Date): Promise<Full> {
             EXISTS (SELECT 1 FROM messages AS t WHERE t.userId = u.id AND t.direction = 'in') AS texted,
             EXISTS (SELECT 1 FROM contacts AS k WHERE k.userId = u.id AND k.stoppedAt IS NOT NULL) AS stopped,
             (SELECT MAX(m.createdAt) FROM messages AS m WHERE m.userId = u.id AND (${ACTIVE})) AS last,
-            COALESCE(${AT_SCHOOL}, 0) AS school
+            COALESCE(${atPartner()}, 0) AS partner
           FROM users AS u
           WHERE u.optedOut = 0) AS q)
       WHERE last IS NULL OR offAt IS NOT NULL
       GROUP BY 1, 2`).bind(now.toISOString()),
   ]);
-  const poolCounts = poolRows.results as { layer: PoolLayer; school: number; n: number }[];
+  const poolCounts = poolRows.results as { layer: PoolLayer; partner: number; n: number }[];
   // Top to bottom (Mr. Levine, 2026-11-22): the campaign layers smallest first, then the years, fewest years first, an
   // empty layer left out.
   const poolOn = (side: Side) => {
     const counts = new Map<PoolLayer, number>();
-    for (const row of poolCounts) if (side === "all" || (side === "school") === (row.school === 1)) counts.set(row.layer, (counts.get(row.layer) ?? 0) + row.n);
+    for (const row of poolCounts) if (side === "all" || (side === "partner") === (row.partner === 1)) counts.set(row.layer, (counts.get(row.layer) ?? 0) + row.n);
     const layers = [...counts].map(([key, n]) => ({ key, n })).filter((layer) => layer.n > 0);
     const years = (key: string) => (key.startsWith("y") ? Number(key.slice(1)) : -1);
     layers.sort((a, b) => years(a.key) - years(b.key) || a.n - b.n);
     return { total: layers.reduce((a, b) => a + b.n, 0), layers };
   };
-  const pool = { all: poolOn("all"), school: poolOn("school"), others: poolOn("others") };
+  const pool = { all: poolOn("all"), partner: poolOn("partner"), others: poolOn("others") };
   const p = (plaza.results[0] ?? {}) as { inviters?: number; friends?: number; linkVisits?: number };
   const result: Full = {
     days,
@@ -569,7 +577,7 @@ export async function full(db: D1Database, now: Date): Promise<Full> {
     friends: p.friends ?? 0,
     linkVisits: p.linkVisits ?? 0,
     question: { text: "", but: "" },
-    daysBy: { school: buildDays("school"), others: buildDays("others") },
+    daysBy: { partner: buildDays("partner"), others: buildDays("others") },
     houses: (({ shedDays: _shedDays, ...rest }) => rest)(house),
     costs: costs(invoiceRows.results as Invoice[], texted.results as { month: string; people: number }[], (segmentsNow.results[0] ?? {}) as { segments: number; known: number; texts: number; received: number }, now),
     visits: (visits.results as { date: string; visits: number }[]).reverse(),
@@ -614,7 +622,7 @@ export async function weeklyQuestion(db: D1Database, data: Full, today: string):
     }
   const LASTING: Finding[] = [
     { text: "Which students text back after their list, and what do they ask for?", but: "Most students never text back, so a few voices can look like everyone." },
-    { text: "What would bring a quiet SCHOOL student back to Canvas?", but: "Quiet students can't be asked directly without a text they didn't ask for." },
+    { text: `What would bring a quiet ${partnerSchool()?.name ?? "partner-school"} student back to Canvas?`, but: "Quiet students can't be asked directly without a text they didn't ask for." },
     { text: "Who would miss MyTextMate most if it stopped tomorrow?", but: "Thank-yous show who says so, not who'd feel it." },
   ];
   const question = best ?? LASTING[Math.floor(Date.parse(week) / (7 * DAY)) % LASTING.length];
@@ -774,15 +782,15 @@ export interface Costs {
   // segments at the latest invoice's rates.
   minimum: { floor: number; months: { month: string; counted: number }[]; soFar: number; onPace: number | null; segmentsNeeded: number | null };
 }
-const MINIMUM = 0;
 function costs(invoices: Invoice[], texted: { month: string; people: number }[], now_: { segments: number; known: number; texts: number; received: number }, now: Date): Costs {
+  const floor = partnerSchool()?.minimum ?? 0;
   const peopleIn = new Map(texted.map((row) => [row.month, row.people]));
   const months = invoices.map((invoice) => {
     const [y, m] = invoice.invoiceDate.split("-").map(Number);
     const month = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7); // the texting month it bills
     const people = month >= COMPLETE_FROM ? (peopleIn.get(month) ?? null) : null;
     const total = Math.round((invoice.total + CLOUDFLARE) * 100) / 100;
-    const usage = Math.round((invoice.minimum > 0 ? MINIMUM - invoice.minimum : invoice.own) * 100) / 100;
+    const usage = Math.round((invoice.minimum > 0 && floor ? floor - invoice.minimum : invoice.own) * 100) / 100;
     return { month, total, segments: invoice.segments, people, perPerson: people ? Math.round((total / people) * 100) / 100 : null, usage, topUp: invoice.minimum };
   });
   const month = now.toISOString().slice(0, 7);
@@ -795,8 +803,8 @@ function costs(invoices: Invoice[], texted: { month: string; people: number }[],
   let projected: number | null = null;
   if (rates && rates.segments && rates.carrierSegments && through > 0.02 && segments) {
     const projectedSegments = segments / through;
-    const floor = rates.own + rates.minimum, fixed = rates.own - rates.outbound;
-    const own = Math.max(floor, fixed + projectedSegments * (rates.outbound / rates.segments));
+    const least = rates.own + rates.minimum, fixed = rates.own - rates.outbound;
+    const own = Math.max(least, fixed + projectedSegments * (rates.outbound / rates.segments));
     const carrier = projectedSegments * (rates.carrierSms / rates.carrierSegments) + (rates.carrier - rates.carrierSms);
     projected = Math.round(((own + carrier) * (1 + rates.taxes / (rates.total - rates.taxes)) + CLOUDFLARE) * 100) / 100;
   }
@@ -804,19 +812,19 @@ function costs(invoices: Invoice[], texted: { month: string; people: number }[],
     months,
     thisMonth: { month, segments, people, projected, perPerson: projected && people ? Math.round((projected / people) * 100) / 100 : null, through: Math.round(through * 100) / 100 },
     cloudflare: CLOUDFLARE,
-    minimum: towardMinimum(months, rates, segments, now_.received ?? 0, through),
+    minimum: towardMinimum(floor, months, rates, segments, now_.received ?? 0, through),
   };
 }
 
-function towardMinimum(months: Costs["months"], rates: Invoice | undefined, sent: number, received: number, through: number): Costs["minimum"] {
+function towardMinimum(floor: number, months: Costs["months"], rates: Invoice | undefined, sent: number, received: number, through: number): Costs["minimum"] {
   const sentRate = rates && rates.segments ? rates.outbound / rates.segments : null;
   const receivedRate = rates && rates.inboundSegments ? (rates.inbound ?? 0) / rates.inboundSegments : sentRate;
   const soFar = sentRate !== null ? Math.round((sent * sentRate + received * (receivedRate ?? sentRate)) * 100) / 100 : 0;
   return {
-    floor: MINIMUM,
+    floor,
     months: months.map((month) => ({ month: month.month, counted: month.usage })),
     soFar,
     onPace: sentRate !== null && through > 0.02 ? Math.round((soFar / through) * 100) / 100 : null,
-    segmentsNeeded: sentRate ? Math.round(MINIMUM / sentRate) : null,
+    segmentsNeeded: sentRate && floor ? Math.round(floor / sentRate) : null,
   };
 }

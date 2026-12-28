@@ -7,6 +7,7 @@
 // Names, phone numbers, emails and addresses are blanked first, a word must come from at least 3 different people (so
 // nothing personal to one person shows), and blocked words never show.
 
+import { partner } from "./partner";
 import { isBlocked } from "./core/blocked";
 import { blank } from "./parkHouses";
 
@@ -29,7 +30,7 @@ const STOP = new Set(
     "tip want know like new set every time times show hide hidden say says said call called let make made way well back still " +
     "need needs use using used put take see add change " +
     // Keywords people text us (one word each, so they'd fill the painting), and course-number noise.
-    "school stop start unstop help invite quit end crn webcam requires browser"
+    "stop start unstop help invite quit end crn webcam requires browser"
   ).split(/\s+/),
 );
 
@@ -52,6 +53,7 @@ export async function wordPainting(db: D1Database, now: Date): Promise<Painting>
     .bind(since)
     .all<{ direction: string; kind: string; userId: string; body: string; name: string | null; legalName: string | null }>();
 
+  const keyword = partner()?.keyword;
   const sides = { in: new Map<string, number>(), out: new Map<string, number>() };
   const totals = { in: 0, out: 0 };
   const people = new Map<string, Set<string>>();
@@ -62,7 +64,7 @@ export async function wordPainting(db: D1Database, now: Date): Promise<Painting>
     body = blank(body, [row.name, row.legalName].filter(Boolean) as string[]).replace(/\[\w+\]/g, " ").replace(/https?:\/\/\S+/g, " ");
     for (const raw of body.toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g) ?? []) {
       const word = raw.replace(/'s$/, "");
-      if (word.length < 3 || STOP.has(word) || STOP.has(raw)) continue;
+      if (word.length < 3 || STOP.has(word) || STOP.has(raw) || word === keyword) continue;
       sides[side].set(word, (sides[side].get(word) ?? 0) + 1);
       totals[side]++;
       (people.get(word) ?? people.set(word, new Set()).get(word)!).add(row.userId);

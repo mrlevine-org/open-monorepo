@@ -1,11 +1,11 @@
 // Sends a paying school's weekly usage report now, to Mr. Levine (src/schoolReport.ts). Writes to production.
 //   npm run report                          (our partner school)
-//   npm run report -- fau.instructure.com   (another school in REPORTS)
 // It leaves a request the Worker's every-minute job picks up, then waits up to 3 minutes to show how it went.
 
 import { d1, quote } from "./d1.mjs";
+import { partner } from "./partner.mjs";
 
-const school = process.argv[2] ?? "school.instructure.com";
+const school = process.argv[2] ?? partner.domain;
 const since = new Date().toISOString();
 d1(`INSERT OR IGNORE INTO reportLog (school, date) VALUES (${quote(school)}, 'now')`);
 console.log(`Asked for ${school}'s report. The every-minute job sends it...`);

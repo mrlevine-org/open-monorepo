@@ -80,7 +80,7 @@ async function connected(fake: ReturnType<typeof fakeD1>, expiresAt: Date) {
   await store.saveConnection(fake.db, {
     userId: "student",
     input: "canvas",
-    domain: "school.instructure.com",
+    domain: "rvsu.instructure.com",
     accountId: "42",
     accessToken: await encrypt(KEY, "old-access"),
     refreshToken: await encrypt(KEY, "the-refresh"),
@@ -190,7 +190,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const fake = fakeD1();
       const at = new Date("2026-11-16T17:00:00Z"); // noon Eastern, inside 9 AM to 9 PM
       const linkAt = new Date(at.getTime() - 2 * HOUR).toISOString();
-      for (const [id, domain] of [["keyOn", "school.instructure.com"], ["keyOff", "nsu.instructure.com"]]) {
+      for (const [id, domain] of [["keyOn", "rvsu.instructure.com"], ["keyOff", "nsu.instructure.com"]]) {
         fake.sqlite.prepare("INSERT INTO users (id) VALUES (?)").run(id);
         fake.sqlite.prepare("INSERT INTO contacts (userId, output, address) VALUES (?, 'Bandwidth', ?)").run(id, `+1555000${id.length}${id === "keyOn" ? 1 : 2}`);
         fake.sqlite.prepare("INSERT INTO links (tokenHash, userId, purpose, domain, expiresAt, createdAt) VALUES (?, ?, 'canvas', ?, ?, ?)").run(`hash-${id}`, id, domain, at.toISOString(), linkAt);
@@ -569,7 +569,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       await text(fake, "canvas");
       const notYet = await chat(fake, "did it connect");
       const userId = (fake.sqlite.prepare("SELECT id FROM users").get() as { id: string }).id;
-      await store.saveConnection(fake.db, { userId, input: "canvas", domain: "school.instructure.com", accountId: "1", accessToken: "a", refreshToken: null, expiresAt: null });
+      await store.saveConnection(fake.db, { userId, input: "canvas", domain: "rvsu.instructure.com", accountId: "1", accessToken: "a", refreshToken: null, expiresAt: null });
       const yes = await chat(fake, "Did the link work?");
       const lol = await chat(fake, "lol");
       // Over an hour after the link, only a text naming Canvas counts.
@@ -598,7 +598,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       fake.sqlite.exec(`UPDATE links SET expiresAt = '${new Date(NOW.getTime() - HOUR + 20 * HOUR).toISOString()}'`); // its links too (repeat asks, 2026-11-20)
       fake.sqlite
         .prepare("INSERT INTO messages (id, userId, direction, kind, channel, body, status, createdAt) VALUES ('inv', ?, 'out', 'invite', 'Test', ?, 'sent', ?)")
-        .run(userId, "Hi from MyTextMate! Want your SCHOOL deadlines texted again? Reply CANVAS for a link to reconnect. Reply STOP to opt out.", new Date(NOW.getTime() - HOUR / 2).toISOString());
+        .run(userId, "Hi from MyTextMate! Want your RVSU deadlines texted again? Reply CANVAS for a link to reconnect. Reply STOP to opt out.", new Date(NOW.getTime() - HOUR / 2).toISOString());
       const yes = await chat(fake, "Yes ");
       const again = await chat(fake, "yes"); // the link reply came after the invite
       const ok = yes.startsWith("Connect Canvas here. The link works for 20 hours:") && again === "";
@@ -753,7 +753,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const fake = fakeD1();
       const token = tokenOf(await text(fake, "canvas"));
       const picker = await visit(fake, `/canvas/${token}`);
-      const go = await visit(fake, `/canvas/${token}/go?domain=school.instructure.com`);
+      const go = await visit(fake, `/canvas/${token}/go?domain=rvsu.instructure.com`);
       const login = new URL(go?.headers.get("Location") ?? "https://none");
       const domain = (fake.sqlite.prepare("SELECT domain FROM links").get() as { domain: string }).domain;
       const ok =
@@ -761,19 +761,19 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
         (await picker.text()).includes("Find your school") &&
         picker.headers.get("Referrer-Policy") === "no-referrer" &&
         go?.status === 302 &&
-        login.origin === "https://school.instructure.com" &&
+        login.origin === "https://rvsu.instructure.com" &&
         login.pathname === "/login/oauth2/auth" &&
         login.searchParams.get("redirect_uri") === "https://app.mytextmate.com" &&
         login.searchParams.get("state") === token &&
         login.searchParams.get("scope")?.includes("url:GET|/api/v1/planner/items") &&
-        domain === "school.instructure.com";
+        domain === "rvsu.instructure.com";
       return ok ? undefined : `picker ${picker?.status}, go ${go?.status} ${login}, domain ${domain}`;
     },
   },
   {
     // An invited student searched 4 times without picking a school (2026-11-03): a student with an earlier connection,
     // even a dead one, gets their school as one tap, named from code, with the search for a different one.
-    name: "a student with an earlier connection gets their school as a button; a new student gets SCHOOL's, with the search below",
+    name: "a student with an earlier connection gets their school as a button; a new student gets RVSU's, with the search below",
     async run() {
       const known = fakeD1();
       await connected(known, new Date(NOW.getTime() + HOUR));
@@ -787,29 +787,29 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const fresh = fakeD1();
       const freshPage = (await (await visit(fresh, `/canvas/${tokenOf(await text(fresh, "canvas"))}`))?.text()) ?? "";
       const ok =
-        page.includes(`href="/canvas/${token}/go?domain=school.instructure.com&#38;name=Our+Partner+School">Continue with Our Partner School</a>`) &&
+        page.includes(`href="/canvas/${token}/go?domain=rvsu.instructure.com&#38;name=rvsu.instructure.com">Continue with rvsu.instructure.com</a>`) &&
         page.includes("Find your school") && !page.includes(" autofocus") &&
         otherPage.includes("Continue with ucf.instructure.com") &&
-        freshPage.includes("Continue with Our Partner School") && freshPage.includes("Different school? Find it here.") && !freshPage.includes(" autofocus");
+        freshPage.includes("Continue with rvsu.instructure.com") && freshPage.includes("Different school? Find it here.") && !freshPage.includes(" autofocus");
       return ok ? undefined : JSON.stringify({ page: page.slice(page.indexOf("<h1>"), page.indexOf("<ul")), otherPage: otherPage.includes("Continue with"), freshPage: freshPage.includes("Continue with") });
     },
   },
   {
     // A Canvas announcement tells partner-school students to text the school's name (decided 2026-11-03): it gets the link, without the AI,
     // with the school as the one-tap button even for a brand-new student. Only the word alone counts.
-    name: '"SCHOOL" alone gets the Canvas link with SCHOOL as one tap; a longer text is left to the AI',
+    name: '"RVSU" alone gets the Canvas link with RVSU as one tap; a longer text is left to the AI',
     async run() {
       const fake = fakeD1();
-      const reply = await text(fake, " SCHOOL! ");
+      const reply = await text(fake, " RVSU! ");
       const token = tokenOf(reply);
       const domain = (fake.sqlite.prepare("SELECT domain FROM links").get() as { domain: string | null }).domain;
       const page = (await (await visit(fake, `/canvas/${token}`))?.text()) ?? "";
       const other = fakeD1();
-      await text(other, "school game friday");
+      await text(other, "rvsu game friday");
       const actions = (other.sqlite.prepare("SELECT actions FROM messages WHERE direction = 'in'").get() as { actions: string }).actions;
       const ok =
         reply.startsWith("Welcome to MyTextMate! I will automatically text you") && reply.includes("Canvas account: https://app.mytextmate.com/canvas/") &&
-        domain === "school.instructure.com" && page.includes(">Continue with Our Partner School</a>") && !actions.startsWith("connect");
+        domain === "rvsu.instructure.com" && page.includes(">Continue with rvsu.instructure.com</a>") && !actions.startsWith("connect");
       return ok ? undefined : JSON.stringify({ reply, domain, button: page.includes("Continue with"), actions });
     },
   },
@@ -821,10 +821,10 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const saved = settings.PARTNER_SCHOOL;
       const problems: string[] = [];
       try {
-        for (const value of [undefined, "", "{oops", '{"name":"SCHOOL"}', "null"]) {
+        for (const value of [undefined, "", "{oops", '{"name":"RVSU"}', "null"]) {
           settings.PARTNER_SCHOOL = value;
           const fake = fakeD1();
-          await text(fake, "SCHOOL");
+          await text(fake, "RVSU");
           const asker = fakeD1();
           const page = (await (await visit(asker, `/canvas/${tokenOf(await text(asker, "canvas"))}`))?.text()) ?? "";
           const start = await chat(fake, "START K7Q2", "+15550000002");
@@ -843,26 +843,26 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     // Mr. Levine, 2026-11-20, after a student's typo waited 9 seconds on the AI and they resent the keyword twice, getting 3
     // links in one second: a typo that can only mean the keyword is the keyword (saved as their start, for the park), and a repeat ask
     // within 2 minutes of a link gets nothing.
-    name: 'a typo that can only mean SCHOOL gets the SCHOOL link and counts as an SCHOOL start; a repeat ask within 2 minutes gets nothing',
+    name: 'a typo that can only mean RVSU gets the RVSU link and counts as an RVSU start; a repeat ask within 2 minutes gets nothing',
     async run() {
       const fake = fakeD1();
-      const reply = await text(fake, "SCHOOK");
+      const reply = await text(fake, "RVSY");
       const user = fake.sqlite.prepare("SELECT source FROM users").get() as { source: string | null };
       const link = fake.sqlite.prepare("SELECT domain FROM links").get() as { domain: string | null };
       const first = (fake.sqlite.prepare("SELECT actions FROM messages WHERE direction = 'in'").get() as { actions: string }).actions;
-      const repeat = await text(fake, "SCHOOL");
+      const repeat = await text(fake, "RVSU");
       const canvasRepeat = await text(fake, "canvas");
       const links = (fake.sqlite.prepare("SELECT COUNT(*) AS n FROM links").get() as { n: number }).n;
       const repeats = (fake.sqlite.prepare("SELECT COUNT(*) AS n FROM messages WHERE direction = 'in' AND actions = 'repeat:canvas'").get() as { n: number }).n;
       // Later, an ask gets a new link again.
       fake.sqlite.exec(`UPDATE links SET expiresAt = '${new Date(NOW.getTime() - 3 * 60_000 + 20 * HOUR).toISOString()}'`);
-      const later = await text(fake, "SCHOOL");
+      const later = await text(fake, "RVSU");
       // Only an unambiguous typo of a long enough code counts: two letters off, or a real word, goes to the AI.
       const other = fakeD1();
-      await text(other, "SCHOXX");
+      await text(other, "RVXY");
       const otherActions = (other.sqlite.prepare("SELECT actions FROM messages WHERE direction = 'in'").get() as { actions: string }).actions;
       const ok =
-        reply.startsWith("Welcome to MyTextMate!") && reply.includes("/canvas/") && user.source === "school" && link.domain === "school.instructure.com" &&
+        reply.startsWith("Welcome to MyTextMate!") && reply.includes("/canvas/") && user.source === "rvsu" && link.domain === "rvsu.instructure.com" &&
         first.startsWith("connect:canvas") && repeat === "" && canvasRepeat === "" && links === 1 && repeats === 2 &&
         later.startsWith("Connect Canvas here.") && !otherActions.startsWith("connect");
       return ok ? undefined : JSON.stringify({ reply: reply.slice(0, 60), source: user.source, domain: link.domain, first, repeat, canvasRepeat, links, repeats, later: later.slice(0, 40), otherActions });
@@ -885,7 +885,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const asked = fakeCanvas(() => Response.json(TOKENS));
       notices.length = 0;
       const token = tokenOf(await text(fake, "canvas"));
-      await visit(fake, `/canvas/${token}/go?domain=school.instructure.com&name=SCHOOL`);
+      await visit(fake, `/canvas/${token}/go?domain=rvsu.instructure.com&name=RVSU`);
       const back = await visit(fake, `/?code=the-code&state=${token}`);
       const again = await visit(fake, `/?code=the-code&state=${token}`);
       const picker = await visit(fake, `/canvas/${token}`);
@@ -895,9 +895,9 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const problems = [
         back?.status === 200 && (await back.text()).includes("Canvas is connected") ? "" : `back ${back?.status}`,
         // The token, then our partner school's Canvas profile for its usage report (2026-11-09).
-        asked.length === 2 && asked[0].url === "https://school.instructure.com/login/oauth2/token" && asked[1].url === "https://school.instructure.com/api/v1/users/self/profile" ? "" : `asked ${JSON.stringify(asked.map((a) => a.url))}`,
+        asked.length === 2 && asked[0].url === "https://rvsu.instructure.com/login/oauth2/token" && asked[1].url === "https://rvsu.instructure.com/api/v1/users/self/profile" ? "" : `asked ${JSON.stringify(asked.map((a) => a.url))}`,
         asked[0]?.body.get("code") === "the-code" && asked[0]?.body.get("client_secret") === "secret" && asked[0]?.body.get("redirect_uri") === "https://app.mytextmate.com" ? "" : "token request body",
-        row?.domain === "school.instructure.com" && row.accountId === "42" && row.input === "canvas" ? "" : `row ${JSON.stringify(row)}`,
+        row?.domain === "rvsu.instructure.com" && row.accountId === "42" && row.input === "canvas" ? "" : `row ${JSON.stringify(row)}`,
         row && !row.accessToken.includes("access-123") && (await decrypt(KEY, row.accessToken)) === "access-123" && (await decrypt(KEY, row.refreshToken)) === "refresh-456" ? "" : "tokens not encrypted right",
         notices.length === 1 && notices[0] === 'Canvas is connected! Your deadlines come every day at 8:00 AM. Want a different time? Text "send my list at 7am".' && notice?.actions === "connected" ? "" : `notices ${JSON.stringify(notices)} ${notice?.actions}`,
         // A second load connects nothing (asked once, above), and says it's connected (2026-11-04).
@@ -916,7 +916,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const token = tokenOf(await text(fake, "canvas"));
       const onBeta = (path: string) =>
         canvasPage(new Request(`https://beta.mytextmate.com${path}`), { db: fake.db, now: NOW, clientSecret: "secret", connectionsKey: KEY, outputs, pull: async () => {} });
-      const go = await onBeta(`/canvas/${token}/go?domain=school.instructure.com&name=SCHOOL`);
+      const go = await onBeta(`/canvas/${token}/go?domain=rvsu.instructure.com&name=RVSU`);
       const login = new URL(go?.headers.get("Location") ?? "https://none");
       const back = await onBeta(`/?code=the-code&state=${token}`);
       const ok =
@@ -931,8 +931,8 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     async run() {
       const problems: string[] = [];
       for (const [domain, profileAnswer, expected] of [
-        ["school.instructure.com", () => Response.json({ name: "Jordan Lee Smith", primary_email: "jlsmith@example.edu" }), { legalName: "Jordan Lee Smith", schoolEmail: "jlsmith@example.edu" }],
-        ["school.instructure.com", () => new Response("down", { status: 503 }), { legalName: null, schoolEmail: null }],
+        ["rvsu.instructure.com", () => Response.json({ name: "Jordan Lee Smith", primary_email: "jlsmith@example.edu" }), { legalName: "Jordan Lee Smith", schoolEmail: "jlsmith@example.edu" }],
+        ["rvsu.instructure.com", () => new Response("down", { status: 503 }), { legalName: null, schoolEmail: null }],
         ["fau.instructure.com", () => Response.json({ name: "Not Read", primary_email: "x@example.edu" }), { legalName: null, schoolEmail: null }],
       ] as const) {
         const fake = fakeD1();
@@ -954,7 +954,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
         if (!(await back?.text())?.includes("Canvas is connected")) problems.push(`${domain}: not connected`);
         if (JSON.stringify(got) !== JSON.stringify(expected)) problems.push(`${domain}: ${JSON.stringify(got)}`);
         if (row.name !== null) problems.push(`${domain}: name changed to ${row.name}`);
-        if (domain !== "school.instructure.com" && asked.some((url) => url.includes("/profile"))) problems.push(`${domain}: profile read`);
+        if (domain !== "rvsu.instructure.com" && asked.some((url) => url.includes("/profile"))) problems.push(`${domain}: profile read`);
       }
       return problems.length ? problems.join("; ") : undefined;
     },
@@ -966,7 +966,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const fake = fakeD1();
       fakeCanvas(() => Response.json(TOKENS));
       const token = tokenOf(await text(fake, "canvas"));
-      await visit(fake, `/canvas/${token}/go?domain=school.instructure.com&name=SCHOOL`);
+      await visit(fake, `/canvas/${token}/go?domain=rvsu.instructure.com&name=RVSU`);
       let tries = 0;
       const flaky = async () => {
         if (++tries === 1) throw new Error("Canvas /api/v1/courses: 403");
@@ -983,7 +983,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const fake = fakeD1();
       fakeCanvas(() => Response.json(TOKENS));
       const token = tokenOf(await text(fake, "canvas"));
-      await visit(fake, `/canvas/${token}/go?domain=school.instructure.com&name=SCHOOL`);
+      await visit(fake, `/canvas/${token}/go?domain=rvsu.instructure.com&name=RVSU`);
       const back = await canvasPage(new Request(`https://app.mytextmate.com/?code=the-code&state=${token}`), {
         db: fake.db,
         now: NOW,
@@ -1047,7 +1047,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
         fake.sqlite.exec(`
           INSERT INTO users (id, maxItems, tipsHeld, featuresUsed, tipsShown) VALUES ('u', 0, ${moved ? 1 : 0}, '${invited ? '["invite"]' : "[]"}', '${moved ? '["name"]' : "[]"}');
           INSERT INTO events (id, userId, title, dateTime, input) VALUES ('b', 'u', 'Essay', '${inDays(2)}', 'Bandwidth');
-          ${canvas ? "INSERT INTO connections (userId, input, domain, accessToken) VALUES ('u', 'canvas', 'school.instructure.com', 'x');" : ""}
+          ${canvas ? "INSERT INTO connections (userId, input, domain, accessToken) VALUES ('u', 'canvas', 'rvsu.instructure.com', 'x');" : ""}
         `);
         const user = (await store.findUser(fake.db, "u"))!;
         const sent = (days: number) => {
@@ -1113,11 +1113,11 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
   },
   {
     // Referral slice 1 (wording approved by Mr. Levine, 2026-11-10).
-    name: '"invite" gets a note and a text to forward with the user\'s own code, the same code each time; SCHOOL and everyone else',
+    name: '"invite" gets a note and a text to forward with the user\'s own code, the same code each time; RVSU and everyone else',
     async run() {
       const fake = fakeD1();
       await connected(fake, new Date(NOW.getTime() + HOUR)); // a partner-school student
-      const school = await textActions(fake, "Invite!", []);
+      const rvsu = await textActions(fake, "Invite!", []);
       const again = await textActions(fake, "invite", []);
       const other = await text(fake, "INVITE"); // a new user with no Canvas
       fake.sqlite.exec("UPDATE users SET sendTime = '19:00' WHERE id = 'student'");
@@ -1126,14 +1126,14 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const row = fake.sqlite.prepare("SELECT actions, aiResponse FROM messages WHERE direction = 'in' LIMIT 1").get() as { actions: string; aiResponse: string | null };
       const ok =
         /^[A-HJ-NP-Z2-9]{4}$/.test(code) &&
-        school === `Forward the next text to a friend who'd like their deadlines texted too.\nI get my Canvas deadlines texted to me every morning. Try it free: mytextmate.com/i/${code}` &&
-        again === school &&
+        rvsu === `Forward the next text to a friend who'd like their deadlines texted too.\nI get my Canvas deadlines texted to me every morning. Try it free: mytextmate.com/i/${code}` &&
+        again === rvsu &&
         evening.includes("I get my Canvas deadlines texted to me every evening.") &&
         /Forward the next text to a friend who'd like a daily list of what's coming up\.\nI use MyTextMate: it texts me what's coming up every morning\. Try it free: mytextmate\.com\/i\/[A-Z2-9]{4}$/.test(other) &&
         other.startsWith("Welcome to MyTextMate!") &&
         row.actions === "invite" &&
         !row.aiResponse;
-      return ok ? undefined : JSON.stringify({ code, school, again, other, row });
+      return ok ? undefined : JSON.stringify({ code, rvsu, again, other, row });
     },
   },
   {
@@ -1146,24 +1146,24 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
-    name: 'a friend\'s "SCHOOL K7Q2" gets the SCHOOL link and remembers who invited them; "START K7Q2" gets the welcome; their own code doesn\'t count',
+    name: 'a friend\'s "RVSU K7Q2" gets the RVSU link and remembers who invited them; "START K7Q2" gets the welcome; their own code doesn\'t count',
     async run() {
       const fake = fakeD1();
       await connected(fake, new Date(NOW.getTime() + HOUR));
       await textActions(fake, "invite", []);
       const code = (fake.sqlite.prepare("SELECT inviteCode FROM users WHERE id = 'student'").get() as { inviteCode: string }).inviteCode;
-      const reply = await text(fake, `SCHOOL ${code.toLowerCase()}`);
+      const reply = await text(fake, `RVSU ${code.toLowerCase()}`);
       const friend = fake.sqlite.prepare("SELECT u.invitedBy FROM users u JOIN contacts c ON c.userId = u.id WHERE c.address = '+15550000000'").get() as { invitedBy: string | null };
       const link = fake.sqlite.prepare("SELECT domain FROM links WHERE purpose = 'canvas'").get() as { domain: string };
       const start = await chat(fake, `START ${code}`, "+15550000002");
       const second = fake.sqlite.prepare("SELECT u.invitedBy, u.optedOut FROM users u JOIN contacts c ON c.userId = u.id WHERE c.address = '+15550000002'").get() as { invitedBy: string | null; optedOut: number };
-      await textActions(fake, `SCHOOL ${code}`, []); // the inviter, with their own code
+      await textActions(fake, `RVSU ${code}`, []); // the inviter, with their own code
       const self = fake.sqlite.prepare("SELECT invitedBy FROM users WHERE id = 'student'").get() as { invitedBy: string | null };
       const ok =
         reply.startsWith("Welcome to MyTextMate! A friend invited you. I will automatically text you") &&
         reply.includes("Canvas account: https://app.mytextmate.com/canvas/") &&
         friend.invitedBy === "student" &&
-        link.domain === "school.instructure.com" &&
+        link.domain === "rvsu.instructure.com" &&
         start.startsWith("Welcome to MyTextMate! A friend invited you.") &&
         second.invitedBy === "student" &&
         second.optedOut === 0 &&
@@ -1220,7 +1220,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
   },
   {
     // Referral slice 2: a friend of an inviter with no partner-school Canvas is told a friend invited them, never who.
-    name: 'a non-SCHOOL inviter\'s friend gets "A friend invited you." in the welcome',
+    name: 'a non-RVSU inviter\'s friend gets "A friend invited you." in the welcome',
     async run() {
       const fake = fakeD1();
       fake.sqlite.exec("INSERT INTO users (id) VALUES ('student'); INSERT INTO contacts (userId, output, address) VALUES ('student', 'Test', '+15550000001');");
@@ -1239,33 +1239,33 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       fake.sqlite.exec("UPDATE users SET name = 'Sam'");
       await textActions(fake, "invite", []);
       await text(fake, "invite"); // someone with no Canvas
-      const [schoolCode, otherCode] = (fake.sqlite.prepare("SELECT inviteCode FROM users ORDER BY id = 'student' DESC").all() as { inviteCode: string }[]).map((row) => row.inviteCode);
+      const [rvsuCode, otherCode] = (fake.sqlite.prepare("SELECT inviteCode FROM users ORDER BY id = 'student' DESC").all() as { inviteCode: string }[]).map((row) => row.inviteCode);
       const template = async () => '<html><head><title>How MyTextMate Uses AI | MyTextMate</title><link href="/legal/ai" rel="canonical"/></head><body><h1 class="blog-post-title">AI</h1><div class="w-richtext"><p>old</p></div></div><footer>f</footer></body></html>';
       const visit = async (path: string) => {
         const response = await invitePage(new Request(`https://www.mytextmate.com${path}`), { db: fake.db, now: NOW, number: "+18445550123", template });
         return response && (await response.text());
       };
-      const school = (await visit(`/i/${schoolCode.toLowerCase()}`))!;
-      await visit(`/i/${schoolCode}`);
+      const rvsu = (await visit(`/i/${rvsuCode.toLowerCase()}`))!;
+      await visit(`/i/${rvsuCode}`);
       const other = (await visit(`/i/${otherCode}`))!;
       const unknown = (await visit("/i/ZZZZ"))!;
-      const visits = (fake.sqlite.prepare("SELECT SUM(visits) AS n FROM inviteVisits WHERE code = ?").get(schoolCode) as { n: number }).n;
+      const visits = (fake.sqlite.prepare("SELECT SUM(visits) AS n FROM inviteVisits WHERE code = ?").get(rvsuCode) as { n: number }).n;
       const ok =
-        school.includes("<title>Get your Canvas deadlines by text | MyTextMate</title>") &&
-        school.includes("A friend invited you. Every morning, one text with what's due. Free for SCHOOL students.") &&
-        school.includes(`href="sms:+18445550123?&body=${schoolCode}"`) &&
-        school.includes(">Start by text</a>") &&
-        school.includes(`By texting ${schoolCode}, you agree`) &&
-        school.includes(`On a computer? Text ${schoolCode} to (844) 555-0123.`) &&
-        !school.includes("Sam") &&
-        !school.includes("old") &&
-        school.includes("<footer>f</footer>") &&
+        rvsu.includes("<title>Get your Canvas deadlines by text | MyTextMate</title>") &&
+        rvsu.includes("A friend invited you. Every morning, one text with what's due. Free for RVSU students.") &&
+        rvsu.includes(`href="sms:+18445550123?&body=${rvsuCode}"`) &&
+        rvsu.includes(">Start by text</a>") &&
+        rvsu.includes(`By texting ${rvsuCode}, you agree`) &&
+        rvsu.includes(`On a computer? Text ${rvsuCode} to (844) 555-0123.`) &&
+        !rvsu.includes("Sam") &&
+        !rvsu.includes("old") &&
+        rvsu.includes("<footer>f</footer>") &&
         other.includes("Never forget what's coming up") &&
         other.includes(`body=${otherCode}"`) &&
         unknown.includes("body=START\"") &&
         visits === 2 &&
         (await visit("/legal/ai")) === null;
-      return ok ? undefined : JSON.stringify({ visits, school: school.slice(0, 900) });
+      return ok ? undefined : JSON.stringify({ visits, rvsu: rvsu.slice(0, 900) });
     },
   },
   {
@@ -1283,7 +1283,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const template = async () => '<html><head><title>How MyTextMate Uses AI | MyTextMate</title><link href="/legal/ai" rel="canonical"/></head><body><h1 class="blog-post-title">AI</h1><div class="w-richtext"><p>old</p></div></div></body></html>';
       const page = await (await invitePage(new Request(`https://www.mytextmate.com/i/${code}`), { db: fake.db, now: NOW, number: "+18445550123", template }))!.text();
       const picker = (await (await visit(fake, `/canvas/${tokenOf(friend)}`))?.text()) ?? "";
-      fake.sqlite.exec("UPDATE connections SET domain = 'school.instructure.com', brokenAt = '2026-11-01T00:00:00.000Z'");
+      fake.sqlite.exec("UPDATE connections SET domain = 'rvsu.instructure.com', brokenAt = '2026-11-01T00:00:00.000Z'");
       const broken = (await textActions(fake, "invite", [])).split("\n")[1];
       const second = await chat(fake, code, "+15550000002");
       const ok =
@@ -1306,7 +1306,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       fakeCanvas(() => Response.json({ error: "invalid_grant" }, { status: 400 }));
       notices.length = 0;
       const token = tokenOf(await text(fake, "canvas"));
-      await visit(fake, `/canvas/${token}/go?domain=school.instructure.com`);
+      await visit(fake, `/canvas/${token}/go?domain=rvsu.instructure.com`);
       const denied = await visit(fake, `/?error=access_denied&state=${token}`);
       const refused = await visit(fake, `/?code=bad&state=${token}`);
       const rows = fake.sqlite.prepare("SELECT COUNT(*) AS n FROM connections").get() as { n: number };
@@ -1340,7 +1340,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
         const fake = fakeD1();
         fakeCanvas(() => Response.json(TOKENS));
         const token = tokenOf(await text(fake, "canvas"));
-        if (pick) await visit(fake, `/canvas/${token}/go?domain=school.instructure.com&name=SCHOOL`);
+        if (pick) await visit(fake, `/canvas/${token}/go?domain=rvsu.instructure.com&name=RVSU`);
         const back = await visit(fake, `/?code=the-code&state=${token}`, new Date(NOW.getTime() + afterMs));
         const connections = (fake.sqlite.prepare("SELECT COUNT(*) AS n FROM connections").get() as { n: number }).n;
         return `${back?.status} ${connections}`;
@@ -1405,7 +1405,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       ];
       const problems = [
         JSON.stringify(rows) === JSON.stringify(expected) ? "" : `rows ${JSON.stringify(rows)}`,
-        asked[0]?.path === "school.instructure.com/login/oauth2/token" ? "" : `first asked ${asked[0]?.path}`,
+        asked[0]?.path === "rvsu.instructure.com/login/oauth2/token" ? "" : `first asked ${asked[0]?.path}`,
         asked[0]?.body?.get("grant_type") === "refresh_token" && asked[0].body.get("refresh_token") === "the-refresh" && asked[0].body.get("redirect_uri") === "https://app.mytextmate.com" ? "" : "refresh request body",
         clubFair(fake) === localToUtc(`${localDate(new Date(inDays(3)), "America/New_York")}T23:59`, "America/New_York").toISOString() ? "" : `all-day at ${clubFair(fake)}`,
         asked.slice(1).every((a) => a.token === "Bearer new-access") ? "" : "API not called with the new token",
@@ -1422,7 +1422,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       await connected(fake, new Date(NOW.getTime() + 30 * 60_000));
       const asked = fakeCanvasApi(() => PLANNER);
       await pull(fake.db, "student", NOW);
-      return asked.every((a) => a.path !== "school.instructure.com/login/oauth2/token" && a.token === "Bearer old-access") ? undefined : JSON.stringify(asked);
+      return asked.every((a) => a.path !== "rvsu.instructure.com/login/oauth2/token" && a.token === "Bearer old-access") ? undefined : JSON.stringify(asked);
     },
   },
   {
@@ -1483,7 +1483,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const oursError = await pull(ours.db, "student", NOW).then(() => "no error", (error) => String(error));
       const oursBroken = (await store.findConnection(ours.db, "student", "canvas"))?.brokenAt;
 
-      const ok = refreshError.includes("503") && !broken && pulledRows(refused).length === 0 && asked.every((a) => a.path.startsWith("school.instructure.com")) &&
+      const ok = refreshError.includes("503") && !broken && pulledRows(refused).length === 0 && asked.every((a) => a.path.startsWith("rvsu.instructure.com")) &&
         oursError.includes("invalid_request") && !oursBroken && notices.length === before;
       return ok ? undefined : `${refreshError}; broken ${broken}; ours ${oursError}, broken ${oursBroken}; asked ${JSON.stringify(asked.map((a) => a.path))}`;
     },
@@ -1514,7 +1514,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       fakeCanvasApi(() => PLANNER, { "/api/v1/courses": () => new Response("Invalid access token", { status: 401 }) });
       await pull(fake.db, "student", NOW);
       const broken = (await store.findConnection(fake.db, "student", "canvas"))?.brokenAt;
-      await store.saveConnection(fake.db, { userId: "student", input: "canvas", domain: "school.instructure.com", accountId: "42", accessToken: await encrypt(KEY, "again"), refreshToken: null, expiresAt: null });
+      await store.saveConnection(fake.db, { userId: "student", input: "canvas", domain: "rvsu.instructure.com", accountId: "42", accessToken: await encrypt(KEY, "again"), refreshToken: null, expiresAt: null });
       const after = (await store.findConnection(fake.db, "student", "canvas"))?.brokenAt;
       fakeCanvasApi(() => PLANNER);
       await pull(fake.db, "student", NOW);
@@ -1550,7 +1550,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
         "/api/v1/planner/items": () => {
           page++;
           const item = { ...PLANNER[0], plannable_id: page, plannable: { title: `Item ${page}` } };
-          return Response.json([item], { headers: { Link: `<https://school.instructure.com/api/v1/planner/items?page=${page + 1}>; rel="next"` } });
+          return Response.json([item], { headers: { Link: `<https://rvsu.instructure.com/api/v1/planner/items?page=${page + 1}>; rel="next"` } });
         },
       });
       const error = console.error;
@@ -2170,7 +2170,7 @@ It changes with your list's time, like "Good evening" at night.` &&
         INSERT INTO messages (id, userId, direction, kind, channel, body, status, createdAt) VALUES
           ('d1', 'old', 'out', 'digest', 'Test', 'Essay due', 'sent', '${new Date(NOW.getTime() - HOUR).toISOString()}'),
           ('t1', 'new', 'in', 'text', 'Test', 'dentist tues', 'received', '${new Date(NOW.getTime() - HOUR).toISOString()}');
-        INSERT INTO reportLog (school, date, messageId) VALUES ('school.instructure.com', '${reportDue(NOW)}', 'sent');
+        INSERT INTO reportLog (school, date, messageId) VALUES ('rvsu.instructure.com', '${reportDue(NOW)}', 'sent');
       `);
       // A Canvas item done before its time passed is a deadline met (the Help floor); one not done isn't.
       fake.sqlite.exec(`INSERT INTO events (id, userId, title, dateTime, input, done, externalId) VALUES
@@ -2571,7 +2571,7 @@ It changes with your list's time, like "Good evening" at night.` &&
     name: "the park files each new user under the last touch before they first became active, and counts testers",
     async run() {
       const fake = fakeD1();
-      await text(fake, "SCHOOL"); // a new number's first text is the partner-school keyword
+      await text(fake, "RVSU"); // a new number's first text is the partner-school keyword
       const at = new Date(Date.now() - 60_000).toISOString();
       fake.sqlite.exec(`
         INSERT INTO users (id, invitedBy) VALUES ('friend', 'K7Q2');
@@ -2585,16 +2585,16 @@ It changes with your list's time, like "Good evening" at night.` &&
         fake.sqlite.prepare("INSERT INTO messages (id, userId, direction, kind, channel, body, status, actions, createdAt) VALUES (?, ?, 'in', 'text', 'Test', 'hi', 'done', ?, ?)").run(`in-${id}`, id, id === "stopper" ? "stop" : "createEvent", at);
       }
       // New Users counts starters who are active by the War Room's measure (2026-11-18): the partner-school one adds something too.
-      fake.sqlite.exec("INSERT INTO messages (id, userId, direction, kind, channel, body, status, actions, createdAt) SELECT 'in-school2', userId, 'in', 'text', 'Test', 'x', 'done', 'createEvent', createdAt FROM messages WHERE direction = 'in' AND body = 'SCHOOL' AND userId != 'stray' LIMIT 1");
+      fake.sqlite.exec("INSERT INTO messages (id, userId, direction, kind, channel, body, status, actions, createdAt) SELECT 'in-rvsu2', userId, 'in', 'text', 'Test', 'x', 'done', 'createEvent', createdAt FROM messages WHERE direction = 'in' AND body = 'RVSU' AND userId != 'stray' LIMIT 1");
       // A confirmed partner-school student whose first activation came before the keyword (a stray text first) is still the school's.
       fake.sqlite.exec(`INSERT INTO users (id) VALUES ('stray');
         INSERT INTO messages (id, userId, direction, kind, channel, body, status, actions, createdAt) VALUES
           ('st1', 'stray', 'in', 'text', 'Test', '844) 625-5299', 'done', 'createEvent', '${at}'),
-          ('st2', 'stray', 'in', 'text', 'Test', 'SCHOOL', 'done', 'connect:canvas', '${new Date(Date.parse(at) + 17_000).toISOString()}');
-        INSERT INTO connections (userId, input, domain, accessToken) VALUES ('stray', 'canvas', 'school.instructure.com', 'x');`);
+          ('st2', 'stray', 'in', 'text', 'Test', 'RVSU', 'done', 'connect:canvas', '${new Date(Date.parse(at) + 17_000).toISOString()}');
+        INSERT INTO connections (userId, input, domain, accessToken) VALUES ('stray', 'canvas', 'rvsu.instructure.com', 'x');`);
       const { full } = await import("../../src/parkData.ts");
       const joined = (await full(fake.db, new Date())).days.at(-1)!.joined;
-      const want = { friend: 1, school: 2, winback: 1, app: 3, website: 0, other: 1 }; // the tester is other; a first STOP isn't a start
+      const want = { friend: 1, partner: 2, winback: 1, app: 3, website: 0, other: 1 }; // the tester is other; a first STOP isn't a start
       return JSON.stringify(joined) === JSON.stringify(want) ? undefined : JSON.stringify(joined);
     },
   },

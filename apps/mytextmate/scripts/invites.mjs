@@ -5,7 +5,8 @@
 // A STOP rate over 5% of delivered pauses the batches until a reflect changes the wording (Mr. Levine, 2026-11-03).
 
 import { outboundSince } from "./bandwidth.mjs";
-import { d1 } from "./d1.mjs";
+import { d1, quote } from "./d1.mjs";
+import { partner } from "./partner.mjs";
 
 const STOP_LIMIT = 0.05;
 
@@ -38,7 +39,7 @@ for (const batch of batches) {
   batch.pause = batch.delivered > 0 && batch.stops / batch.delivered > STOP_LIMIT;
 }
 const [{ left }] = d1(`SELECT COUNT(*) AS left FROM users AS u
-  JOIN connections AS c ON c.userId = u.id AND c.input = 'canvas' AND c.domain = 'school.instructure.com'
+  JOIN connections AS c ON c.userId = u.id AND c.input = 'canvas' AND c.domain = ${quote(partner.domain)}
   JOIN contacts AS ct ON ct.userId = u.id AND ct.output = 'Bandwidth'
   WHERE u.optedOut = 0 AND u.quietKey IS NOT NULL AND ct.stoppedAt IS NULL
     AND NOT EXISTS (SELECT 1 FROM messages AS m WHERE m.userId = u.id AND (m.kind = 'invite' OR m.direction = 'in'))`);

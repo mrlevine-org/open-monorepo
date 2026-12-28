@@ -19,7 +19,7 @@ CONNECTIONS_KEY=
 # Who signs schools' weekly usage reports (src/schoolReport.ts), as JSON, kept out of the code:
 # {"name":"","title":"","phone":"","email":"","website":"","meeting":""}. Optional: without it the email signs "MyTextMate".
 REPORT_SIGNATURE=
-# Our partner school (src/partner.ts), as JSON, kept out of the code: {"name":"","keyword":"","domain":""}. Optional:
+# Our partner school (src/partner.ts), as JSON, kept out of the code: {"name":"","keyword":"","domain":"","minimum":0}. Optional:
 # without it there's no keyword, win-back invite or weekly report.
 PARTNER_SCHOOL=
 # The admin park (src/park.ts) is locked behind Cloudflare Access: its team domain ("<team>.cloudflareaccess.com") and

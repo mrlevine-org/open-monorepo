@@ -7,13 +7,13 @@
 // so nobody gets two. Batches go about 100 at a time, and /reflect reads each before the next (decided 2026-10-30).
 
 import { d1, quote } from "./d1.mjs";
+import { partner } from "./partner.mjs";
 
 // Mr. Levine's wording, word for word (2026-11-03, from batch 2): one goal, reconnecting Canvas, and it says a link is
 // coming. Plain characters, 119 of them: one segment. Batch 1's said "Reply canvas to get your [school's] deadlines texted
 // again, or text me anything to remember", which made replying sound like the whole job. The same as src/winback.ts,
 // which sends the rest on its own since 2026-11-03.
-const INVITE = "Hi from MyTextMate! Want your SCHOOL deadlines texted again? Reply CANVAS for a link to reconnect. Reply STOP to opt out.";
-const DOMAIN = "school.instructure.com";
+const INVITE = `Hi from MyTextMate! Want your ${partner.name} deadlines texted again? Reply CANVAS for a link to reconnect. Reply STOP to opt out.`;
 // The every-minute job sends at most this many queued texts a minute (store.listQueued).
 const MAX_BATCH = 100;
 
@@ -24,7 +24,7 @@ if (!count || count > MAX_BATCH) throw new Error(`usage: npm run invite -- <1 to
 if (/[^\x20-\x7e]/.test(INVITE) || INVITE.length > 160) throw new Error("the invite must be plain characters and one segment");
 
 const eligible = `FROM users AS u
-  JOIN connections AS c ON c.userId = u.id AND c.input = 'canvas' AND c.domain = ${quote(DOMAIN)} AND c.brokenAt IS NOT NULL
+  JOIN connections AS c ON c.userId = u.id AND c.input = 'canvas' AND c.domain = ${quote(partner.domain)} AND c.brokenAt IS NOT NULL
   JOIN contacts AS ct ON ct.userId = u.id AND ct.output = 'Bandwidth'
   WHERE u.optedOut = 0 AND u.quietKey IS NOT NULL AND ct.stoppedAt IS NULL
     AND NOT EXISTS (SELECT 1 FROM messages AS m WHERE m.userId = u.id AND (m.kind = 'invite' OR m.direction = 'in'))`;

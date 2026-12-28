@@ -1,2 +1,2 @@
-// Stands in for the Worker runtime's "cloudflare:workers" in tests (see register.mjs).
-export const env = { PARTNER_SCHOOL: JSON.stringify({ name: "SCHOOL", keyword: "school", domain: "school.instructure.com" }) };
+// Stands in for the Worker runtime's "cloudflare:workers" in tests (see register.mjs), with a made-up partner school.
+export const env = { PARTNER_SCHOOL: JSON.stringify({ name: "RVSU", keyword: "rvsu", domain: "rvsu.instructure.com", minimum: 100 }) };

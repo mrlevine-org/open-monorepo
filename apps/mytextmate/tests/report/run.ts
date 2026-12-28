@@ -30,14 +30,14 @@ function seeded() {
     if (connection) {
       fake.sqlite
         .prepare("INSERT INTO connections (userId, input, domain, accessToken, brokenAt) VALUES (?, 'canvas', ?, 'x', ?)")
-        .run(id, connection.domain ?? "school.instructure.com", connection.brokenAt ?? null);
+        .run(id, connection.domain ?? "rvsu.instructure.com", connection.brokenAt ?? null);
     }
   };
   user("active", { legalName: "Ana Lopez", schoolEmail: "alopez@example.edu", signedUpAt: "2023-08-21T15:00:00Z" }, {});
   user("broken", { legalName: "Ben Ng", schoolEmail: "bng@example.edu", signedUpAt: "2023-01-10T15:00:00Z", inactiveSince: "2026-05-01T12:00:00Z", quietKey: "clear" }, { brokenAt: "2026-11-02T14:18:46Z" });
   user("stopped", { legalName: "Cy, Jr.", schoolEmail: "cy@example.edu", optedOut: 1 }, {});
   user("back", { legalName: "Di Park", schoolEmail: "dpark@example.edu", inactiveSince: "2026-04-01T12:00:00Z" }, {});
-  user("fau", { legalName: "Not SCHOOL" }, { domain: "fau.instructure.com" });
+  user("fau", { legalName: "Not RVSU" }, { domain: "fau.instructure.com" });
   user("tester", { name: "Sam" });
   user("empty", { legalName: "Eve Ruiz", schoolEmail: "eruiz@example.edu", quietKey: "clear" }, {});
   user("refused", { legalName: "Fay Wu", schoolEmail: "fwu@example.edu" }, {});
@@ -85,12 +85,12 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const ends = fake.sqlite.prepare("SELECT id, inactiveSince FROM users WHERE id IN ('stopped', 'back') ORDER BY id").all() as { id: string; inactiveSince: string | null }[];
       const saved = fake.sqlite.prepare("SELECT users, receiving, stoppedThisWeek, reconnect, optedOut, emailed FROM reportLog WHERE date = '2026-11-13'").get();
       const lines = [
-        "MyTextMate at SCHOOL Data Report 11-13-2026",
+        "MyTextMate at RVSU Data Report 11-13-2026",
         "Good Morning,",
         // The most students active right now at the end of any day this week (Mr. Levine, 2026-11-20): Ana and Cy on Nov 9,
         // then Cy's STOP ends his stretch and Di is back, so 2, never 3 at once. Legacy's Nov 6 count was a different measure.
         "2 students got their deadlines by text this week.",
-        "3 students use MyTextMate at SCHOOL:",
+        "3 students use MyTextMate at RVSU:",
         "- 2 (67%) Receiving texts",
         "- 1 (33%) Connected, nothing due right now",
         "- 3 daily lists texted",
@@ -101,7 +101,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       ];
       const problems = [
         JSON.stringify(csv) === JSON.stringify(expected) ? "" : `csv ${JSON.stringify(csv)}`,
-        message.attachments[0].filename === "mytextmate-school-data-2026-11-13.csv" ? "" : message.attachments[0].filename,
+        message.attachments[0].filename === "mytextmate-rvsu-data-2026-11-13.csv" ? "" : message.attachments[0].filename,
         message.to === "charlie@mytextmate.com" && message.bcc === "charlie@mytextmate.com" ? "" : "recipients",
         lines.every((line) => message.text.includes(line)) && message.subject === lines[0] ? "" : message.text,
         ["reconnect", "Opted out", "can't get texts", "Starting with this report", "anything you'd like"].some((word) => message.text.includes(word)) ? "old accounts shown" : "",
@@ -122,7 +122,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const quiet = sent.length;
       emailing(true);
       fake.sqlite.prepare("INSERT INTO users (id, legalName) VALUES ('new', 'Hal Ito')").run();
-      fake.sqlite.prepare("INSERT INTO connections (userId, input, domain, accessToken) VALUES ('new', 'canvas', 'school.instructure.com', 'x')").run();
+      fake.sqlite.prepare("INSERT INTO connections (userId, input, domain, accessToken) VALUES ('new', 'canvas', 'rvsu.instructure.com', 'x')").run();
       // Di gets an empty list the afternoon of Nov 13, which doesn't end her active stretch, since she connected Canvas
       // and got a list this contract term (2026-11-22); her STOP the next day does: she still counts in the week to
       // Nov 20's peak (active at its start), not in the week to Nov 27's.
@@ -163,7 +163,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       emailing(false);
       const fake = seeded();
       const { email, sent } = fakeEmail();
-      fake.sqlite.prepare("INSERT INTO reportLog (school, date) VALUES ('school.instructure.com', 'now')").run();
+      fake.sqlite.prepare("INSERT INTO reportLog (school, date) VALUES ('rvsu.instructure.com', 'now')").run();
       const tuesday = new Date("2026-11-10T19:30:00Z");
       await sendDueReports(fake.db, email, SIGNATURE, tuesday);
       await sendDueReports(fake.db, email, SIGNATURE, new Date(tuesday.getTime() + 60_000));

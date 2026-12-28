@@ -7,6 +7,7 @@
 
 import { newToken } from "./core/connect";
 import { ICON_LINKS } from "./icons";
+import { partner } from "./partner";
 import { activeWalkers, countRoom, countVisit, full, live, newWalkers, news } from "./parkData";
 import { WORLD_SCRIPT } from "./parkWorld";
 import { replyDetail, schoolMap, thread } from "./parkHouses";
@@ -47,7 +48,7 @@ export async function parkPage(request: Request, { db, now, access }: { db: D1Da
   }
   await countVisit(db, now);
   const nonce = newToken();
-  return new Response(parkHtml({ live: await live(db, now), full: await full(db, now), hour: await news(db, now, null, 6) }, nonce), {
+  return new Response(parkHtml({ live: await live(db, now), full: await full(db, now), hour: await news(db, now, null, 6), partner: partner()?.name ?? "Partner" }, nonce), {
     headers: {
       ...headers,
       "Content-Type": "text/html; charset=utf-8",
@@ -91,7 +92,7 @@ function text(base64url: string): string {
 
 // The page: only the world. The rooms are buttons a keyboard can reach (each draws its outline in the world when
 // focused), and a screen reader gets everything the world shows as text; neither is seen otherwise.
-export function parkHtml(data: { live: unknown; full: unknown; hour: unknown }, nonce: string): string {
+export function parkHtml(data: { live: unknown; full: unknown; hour: unknown; partner: string }, nonce: string): string {
   // One structure per astrological house (Mr. Levine, 2026-11-18), in house order.
   const rooms: [string, string][] = [
     // One focus per house (2026-11-18), each titled "Place: Subject" (2026-11-20); the 1st is the office's top floor.
