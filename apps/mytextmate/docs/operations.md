@@ -159,8 +159,8 @@ Mr. Levine doesn't run these himself: he asks, and Claude runs them and shows th
   never committed: download a new version in a browser, since their site blocks scripts).
 - **Vulnerability scan** (monthly, since 2026-11-05): GitHub Actions runs `.github/workflows/security-scan.yml` on the
   1st of each month (OWASP ZAP's active scan of each Worker page, Nuclei on every web address, `npm audit`). Reports
-  are the run's artifacts, kept 90 days: `gh run list --workflow security-scan.yml`, then `gh run download <id>`
-  into the scratchpad. Start one by hand: `gh workflow run security-scan.yml`.
+  go to the private Cloudflare bucket `mrlevine-private`, in `security-scan/<date>/`, never to the run's log or
+  downloads, which anyone could read (#1214). Start one by hand: `gh workflow run security-scan.yml`.
 - **Tests**: `npm run test:ai` and `npm run test:digest` (see Testing below).
 - **Move dry run** (roadmap step 11): `npm run move -- <school's Canvas address> <folder> --dry-run`, with a folder outside the
   repo (it holds phone numbers), like the scratchpad. Reads legacy (read only), tests each Canvas login (refresh only, about
@@ -389,6 +389,7 @@ then `wrangler d1 delete mytextmate-drill --skip-confirmation`. First drill: 5 s
   so `npm run hecvat` works there (about 2 minutes). Remove this item once done.
 - Files from the move on Mr. Levine's computers are deleted once legacy retires (the switch-back needs them until then).
 - Before any school sees the HECVAT: everything `npm run hecvat` lists as "Double-check before sending", one at a time.
+  Remove each `verify` from `~/secrets/hecvat.json` once done, then the file comes back to `docs/`.
 - Patents (Lazy Texts, LLC): US 11,729,126 ("User-controlled message reminders", granted 2023-08-15, the broader claim, no
   syllabus or OCR needed) is active. US 11,444,898 (narrower: claim 1 needs syllabus reminders by API or OCR) expired
   2026-09-13. Weigh the patents when choosing the open-source license (Apache 2.0, for one, grants a patent license with
