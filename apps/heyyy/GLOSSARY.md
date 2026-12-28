@@ -6,7 +6,7 @@ heyyy's nouns. Use them the same way in code, the database and chat.
 |---|---|
 | **Owner** | A person Mr. Levine added, who signs in with a code from their email and has sites. There's no sign-up. |
 | **Site** | A website heyyy keeps for an owner, in the monorepo's `sites/<name>`. |
-| **Request** | What an owner asks for, in plain English. Filed word for word as a public GitHub issue, which heyyy's agent answers with a preview (ADR 0022). Not "ticket". |
+| **Request** | What an owner asks for, in plain English. heyyy keeps the words private and files a public GitHub issue that says only which site asked; heyyy's agent answers it with a preview (ADR 0022). Not "ticket". |
 | **Status** | Where a request is, as its owner sees it. It follows the request's issue and pull request. |
 | **Preview** | A change waiting for its owner, at `<name>.heyyy.website`, with Make it live, Try again and Get help under it. With nothing waiting, that address shows the live site. Not "draft" or "staging". |
 | **Cap** | The most requests an owner can make in a day: 5. Every request counts, except one that failed because heyyy itself broke. |

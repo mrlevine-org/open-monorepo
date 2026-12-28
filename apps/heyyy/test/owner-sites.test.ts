@@ -1118,7 +1118,7 @@ function fakeIssues(refuse = false, refuseLabel = false, refuseComment = false) 
   return filed;
 }
 
-test("with the GitHub App set up, a request is filed word for word as a public issue and the AI never runs", async () => {
+test("with the GitHub App set up, a request is filed as a public issue without its words, and the AI never runs", async () => {
   const filed = fakeIssues();
   const owner = await signedIn(fakeArtifacts().artifacts);
   await owner.create("Potato");
@@ -1127,7 +1127,7 @@ test("with the GitHub App set up, a request is filed word for word as a public i
   const response = await owner.ask("potato", words);
   assert.match(response.headers.get("location")!, /^\/sites\/potato\/requests\/[0-9a-f-]{36}$/);
   const page = await (await owner.get(response.headers.get("location")!)).text();
-  assert.deepEqual(filed, [{ title: "[potato] Make the title bigger and <b>blue</b>, please!", body: words, labels: ["request", "site:potato"] }]);
+  assert.deepEqual(filed, [{ title: "[potato] A request from the owner", body: "The owner asked heyyy for a change to this site. Their words stay in heyyy; the pull request that closes this shows the change.", labels: ["request", "site:potato"] }]);
   assert.match(page, /<h1>Working on it<\/h1>/);
   assert.match(page, /You asked: “Make the title bigger and &#60;b&#62;blue&#60;\/b&#62;, please!”/);
   assert.match(page, /<a href="https:\/\/github\.com\/mrlevine-org\/monorepo\/issues\/500"[^>]*>Request #500/);
@@ -1252,7 +1252,7 @@ test("photos sent with a request wait privately, for their owner only (ADR 0023)
   const id = waiting.split("/").at(-1)!;
   assert.deepEqual([...kept.keys()], [`_photos/${id}/1.jpg`, `_photos/${id}/2.jpg`, `_photos/${id}/checks.json`]);
   assert.ok(!new TextDecoder().decode(kept.get(`_photos/${id}/1.jpg`)!.bytes).includes("GPS"), "no location kept");
-  assert.equal(filed[0].body, "Add these to recess", "the public issue has the owner's words only");
+  assert.doesNotMatch(JSON.stringify(filed[0]), /recess/, "the public issue has none of the owner's words");
   const page = await (await owner.get(waiting)).text();
   assert.match(page, new RegExp(`<img src="/sites/potato/requests/${id}/photos/1.jpg" alt="Photo 1 of 2 you sent"`));
   const photo = await owner.get(`/sites/potato/requests/${id}/photos/2.jpg`);
@@ -1372,7 +1372,7 @@ test("Try again sends the owner's note to the agent on the same issue, and the r
   assert.equal(await used(), 1);
   const tap = await owner.post(`${waiting}/again`, { note: "  Make the\n heading bigger  " }, owner.cookie);
   assert.equal(tap.headers.get("location"), waiting);
-  assert.deepEqual(commented, ["#500 Try again. The owner's note about what should be different:\n\nMake the heading bigger"]);
+  assert.deepEqual(commented, ["#500 Try again. The owner's note is in heyyy."]);
   assert.equal(await used(), 2, "a try counts toward the cap");
   // It's working again, from the start, and the form is gone until it's ready.
   const working = await (await owner.get(waiting)).text();
@@ -1512,7 +1512,8 @@ test("Get help comments the owner's note, labels the issue for Mr. Levine, and t
   assert.match(page, /<label for="help-note">Still stuck\? Tell Mr\. Levine what's wrong\.<\/label>/);
   const tap = await owner.post(`${waiting}/help`, { note: "  It cut off\n my second photo  " }, owner.cookie);
   assert.equal(tap.headers.get("location"), waiting);
-  assert.deepEqual(commented, ["#500 Get help. The owner's note about what's wrong:\n\nIt cut off my second photo"]);
+  assert.deepEqual(commented, ["#500 Get help. The owner's note is in heyyy."]);
+  assert.equal((await owner.env.DB.prepare("SELECT message FROM requests").bind().first<{ message: string }>())!.message, "It cut off my second photo");
   assert.deepEqual(labeled, ["#500 ready-for-human"]);
   assert.deepEqual(texts, [`heyyy needs you: Potato\n"It cut off my second photo"\nRequest: https://github.com/mrlevine-org/monorepo/issues/500\nPull request: https://github.com/mrlevine-org/monorepo/pull/501`]);
   // The owner waits for him; it can't go live or be sent back meanwhile, and a second tap sends nothing.
@@ -1629,14 +1630,15 @@ test("reports need the token, a real issue and a well-formed body", async () => 
   assert.doesNotMatch(page, /<script>alert/);
 });
 
-test("a long first line is cut short in the title, and the body keeps every word", async () => {
+test("the public issue says which site asked, and none of the owner's words (#1166)", async () => {
   const filed = fakeIssues();
   const owner = await signedIn(fakeArtifacts().artifacts);
   await owner.create("Potato");
   const words = "Please change the colors of the whole site to something warmer and friendlier for my customers " + "x".repeat(50);
   await owner.follow(await owner.ask("potato", words));
-  assert.ok(filed[0].title.length <= 80 && filed[0].title.endsWith("…"));
-  assert.equal(filed[0].body, words);
+  assert.equal(filed[0].title, "[potato] A request from the owner");
+  assert.doesNotMatch(filed[0].body, /colors|customers|xxx/);
+  assert.equal((await owner.env.DB.prepare("SELECT request FROM requests").bind().first<{ request: string }>())!.request, words);
 });
 
 test("when GitHub refuses, the owner is told to try again, nothing is saved, and the log never holds their words", async () => {

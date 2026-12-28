@@ -39,8 +39,12 @@ const HEYYY = "https://heyyy.website";
 
 async function ownersWords(): Promise<string> {
   if (ISSUE && PROGRESS_TOKEN) {
-    const response = await fetch(`${HEYYY}/api/requests/${Number(ISSUE)}`, { headers: { authorization: `Bearer ${PROGRESS_TOKEN}` }, signal: AbortSignal.timeout(15000) }).catch(() => null);
-    if (response?.ok) return askOf((await response.json()) as { request: string; note: string | null });
+    // The words come from nowhere else, so a dropped connection gets two more tries.
+    for (const wait of [0, 2000, 5000]) {
+      await new Promise((done) => setTimeout(done, wait));
+      const response = await fetch(`${HEYYY}/api/requests/${Number(ISSUE)}`, { headers: { authorization: `Bearer ${PROGRESS_TOKEN}` }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+      if (response?.ok) return askOf((await response.json()) as { request: string; note: string | null });
+    }
   }
   return process.env.REQUEST ?? "";
 }

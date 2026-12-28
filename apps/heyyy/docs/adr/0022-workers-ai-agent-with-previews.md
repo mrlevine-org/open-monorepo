@@ -4,6 +4,8 @@ Date: 2026-12-11. Decided by Mr. Levine, in a grill ([#451](https://github.com/m
 
 Replaces the Claude Code parts of [0020](0020-requests-become-github-issues.md): the Claude Code Action, its pull requests merging by themselves, the statuses and the text when a request finishes. 0020 still stands for the rest: Mr. Levine adds every owner, requests are filed word for word as public GitHub issues, the cap of 5 a day, and what is removed.
 
+Changed 2026-12-28 by Mr. Levine ([#1166](https://github.com/mrlevine-org/monorepo/issues/1166)): an owner's words and notes stay private in heyyy. The public issue says only which site asked, so a Get help starts from the note in heyyy.
+
 ## Decision
 
 - **heyyy's own agent, on Workers AI, answers each request.** A GitHub Action runs it on each request issue: the same small loop heyyy had (read, edit, write, delete and rename a site's files, then done or can't do), on DeepSeek V4.1 Flash. It changes only `sites/<name>/`, opens the pull request and builds a preview. The key that can push code lives only in GitHub; heyyy's Worker keeps its Issues-only key.

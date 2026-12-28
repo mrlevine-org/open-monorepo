@@ -132,7 +132,7 @@ export async function declineReview(db: Database, id: string, message: string, n
 }
 
 // What starts the comment heyyy puts on a request's issue for Try again; the again workflow looks for it.
-export const TRY_AGAIN = "Try again. The owner's note about what should be different:";
+export const TRY_AGAIN = "Try again. The owner's note is in heyyy.";
 
 // Try again (#377): a waiting change goes back to the agent, running again from reading. It counts toward today's
 // cap (see caps.ts). False if it isn't waiting, or was approved or sent back already (a double tap).
@@ -172,17 +172,18 @@ export async function undoRetry(db: Database, id: string, now: number): Promise<
 export const HELP_NOTE = "Mr. Levine is looking at your change";
 
 // What starts the comment heyyy puts on a request's issue for Get help.
-export const GET_HELP = "Get help. The owner's note about what's wrong:";
+export const GET_HELP = "Get help. The owner's note is in heyyy.";
 
-// Marks a waiting change as sent to Mr. Levine. False if it isn't waiting, or already approved, sent back or sent to him.
-export async function helpRequest(db: Database, id: string): Promise<boolean> {
-  const updated = await db.prepare("UPDATE requests SET note = ? WHERE id = ? AND outcome = 'ready' AND note IS NULL").bind(HELP_NOTE, id).run();
+// Marks a waiting change as sent to Mr. Levine, and keeps what the owner said as its message until his fix is up (#1166).
+// False if it isn't waiting, or already approved, sent back or sent to him.
+export async function helpRequest(db: Database, id: string, said: string): Promise<boolean> {
+  const updated = await db.prepare("UPDATE requests SET note = ?, message = ? WHERE id = ? AND outcome = 'ready' AND note IS NULL").bind(HELP_NOTE, said, id).run();
   return updated.meta.changes === 1;
 }
 
 // Puts a Get help that couldn't be sent back to waiting.
 export async function undoHelp(db: Database, id: string): Promise<void> {
-  await db.prepare("UPDATE requests SET note = NULL WHERE id = ? AND outcome = 'ready' AND note = ?").bind(id, HELP_NOTE).run();
+  await db.prepare("UPDATE requests SET note = NULL, message = NULL WHERE id = ? AND outcome = 'ready' AND note = ?").bind(id, HELP_NOTE).run();
 }
 
 // Where a request filed as an issue is, for its waiting page.

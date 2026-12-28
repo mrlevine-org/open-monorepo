@@ -324,7 +324,7 @@ async function requestBlock(env: Env, site: { name: string; title: string }, lef
     otherPlaceholder: "Type any change",
     maxOther: MAX_REQUEST,
     photos: issues.filer(env) ? MAX_PHOTOS : undefined,
-  }) + `\n<p class="muted">${leftLine(left)}${issues.filer(env) ? " Requests and answers are public on GitHub." : ""}</p>`;
+  }) + `\n<p class="muted">${leftLine(left)}${issues.filer(env) ? " What you type stays private. The change itself is public on GitHub." : ""}</p>`;
 }
 
 // The banner for a finished request of this owner's, on this site; nothing for anyone else's.
@@ -482,7 +482,7 @@ async function tryAgain(request: Request, env: Env, name: string, id: string): P
   const now = Date.now();
   if (!(await retryRequest(env.DB, id, owner.id, now, note))) return back;
   try {
-    await filer.comment(row.issue_number, `${TRY_AGAIN}\n\n${note}`);
+    await filer.comment(row.issue_number, TRY_AGAIN);
   } catch (error) {
     console.error("Couldn't send a Try again", name, error instanceof GitHubError ? error.message : "unexpected error");
     await undoRetry(env.DB, id, now);
@@ -492,7 +492,7 @@ async function tryAgain(request: Request, env: Env, name: string, id: string): P
 }
 
 // Get help (#375, ADR 0022): the owner says what's wrong with the change waiting as their preview, and Mr. Levine gets one
-// text. heyyy comments the note on the request's issue and labels it for him; he fixes the pull request with Claude, and
+// text. heyyy keeps the note, and comments on the request's issue and labels it for him; he fixes the pull request with Claude, and
 // when its new preview is up the owner is back at Make it live. The text names the site and links to the issue and the
 // pull request; it is the only text heyyy sends about requests.
 async function getHelp(request: Request, env: Env, name: string, id: string): Promise<Response> {
@@ -510,9 +510,9 @@ async function getHelp(request: Request, env: Env, name: string, id: string): Pr
   const ask = async (error: string) => html("Your change is ready", filedBody(row, `/sites/${name}?request=${id}`, await photos(), error, true), 200, { signedIn: true });
   if (!note) return ask("Tell Mr. Levine what's wrong, and he'll take a look.");
   if (note.length > MAX_REQUEST) return ask(`Keep it to ${MAX_REQUEST} characters or fewer.`);
-  if (!(await helpRequest(env.DB, id))) return back;
+  if (!(await helpRequest(env.DB, id, note))) return back;
   try {
-    await filer.comment(row.issue_number, `${GET_HELP}\n\n${note}`);
+    await filer.comment(row.issue_number, GET_HELP);
     await filer.label(row.issue_number, "ready-for-human");
   } catch (error) {
     console.error("Couldn't send a Get help", name, error instanceof GitHubError ? error.message : "unexpected error");
@@ -618,18 +618,17 @@ async function sameSecret(a: string, b: string): Promise<boolean> {
   return different === 0;
 }
 
-// Files the owner's words as an issue for their site and says so. Nothing is saved when GitHub refuses, so a try
+// Files an issue for the site and keeps the owner's words here: the issue is public, so it only says which site asked (#1166). Nothing is saved when GitHub refuses, so a try
 // that failed doesn't use up one of the day's requests, and nothing about the request goes in the log.
 // Its photos are kept first, privately (ADR 0023), and taken away again if the request can't be sent.
 async function fileAsIssue(env: Env, filer: IssueFiler, name: string, ownerId: string, asked: string, photos: Photo[] = []): Promise<Response> {
-  const first = asked.split("\n")[0].trim();
   const id = crypto.randomUUID();
   const store = builder.photos(env);
   try {
     await savePhotos(store, id, photos);
     // Checked now, before anything can place them (#633). A photo that doesn't pass stays private and out of the change.
     if (photos.length) await saveChecks(store, id, await checkPhotos(builder.guard(env), photos));
-    const filed = await filer.file({ title: `[${name}] ${first.length > 70 ? `${first.slice(0, 69)}…` : first}`, body: asked, labels: ["request", `site:${name}`] });
+    const filed = await filer.file({ title: `[${name}] A request from the owner`, body: "The owner asked heyyy for a change to this site. Their words stay in heyyy; the pull request that closes this shows the change.", labels: ["request", `site:${name}`] });
     await filedRequest(env.DB, name, ownerId, asked, filed.number, Date.now(), id);
     return new Response(null, { status: 303, headers: { location: `/sites/${name}/requests/${id}` } });
   } catch (error) {
