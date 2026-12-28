@@ -2,6 +2,8 @@
 
 Date: 2026-12-28. Decided by Mr. Levine.
 
+Changed in part by [0037](0037-buy-the-home-computer-if-its-work-is-good.md) on 2026-12-28: the rule for buying the computer.
+
 Changes two parts of [0033](0033-an-agent-runs-the-monorepo.md): which models the first test compares, and how the home computer is decided.
 
 ## Decision
