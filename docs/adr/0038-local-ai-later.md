@@ -2,6 +2,8 @@
 
 Date: 2026-12-28. Decided by Mr. Levine.
 
+Its limit of 5 a day is gone since [0040](0040-no-daily-limit-for-the-agent.md) on 2026-12-28.
+
 Replaces [0037](0037-buy-the-home-computer-if-its-work-is-good.md), and the home computer's part of [0033](0033-an-agent-runs-the-monorepo.md) and [0036](0036-test-the-models-a-home-computer-can-run.md).
 
 ## Decision

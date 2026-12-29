@@ -6,6 +6,8 @@ Changed in part by [0036](0036-test-the-models-a-home-computer-can-run.md) on 20
 
 The home computer is left for later by [0038](0038-local-ai-later.md) on 2026-12-28.
 
+Its limit of 5 a day is gone since [0040](0040-no-daily-limit-for-the-agent.md) on 2026-12-28.
+
 Replaces part of [0017](0017-a-daily-watcher-in-admin.md): the daily watcher is one of the agent's jobs, not admin's. Its rules on what it files, its texts and people's privacy stand.
 
 ## Decision

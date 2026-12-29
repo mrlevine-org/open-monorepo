@@ -1,6 +1,6 @@
 # The agent's first job (root ADR 0033, #1119): the `delegated` label on an issue Mr. Levine's account wrote has a model work on
-# it in a locked box, and opens a pull request with what it changed. It never merges. Labels, models, minutes, spending caps and
-# the limit a day are in apps/agent/job/settings.json. One issue at a time for each label; the rest wait their turn.
+# it in a locked box, and opens a pull request with what it changed. It never merges. Labels, models, minutes and spending
+# caps are in apps/agent/job/settings.json. One issue at a time for each label; the rest wait their turn, however many (root ADR 0040).
 #
 # The model runs in `work`, which holds no key but the proxy's (CLOUDFLARE_AI_TOKEN, Workers AI rights only). `open` starts from a
 # clean checkout, takes only the change as text, checks it, and only then makes a token for the agent's own GitHub App
@@ -22,7 +22,6 @@ jobs:
     timeout-minutes: 50
     permissions:
       contents: read
-      actions: read
     concurrency:
       group: agent-${{ github.event.label.name }}
       queue: max
@@ -39,16 +38,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: The day's limit
+      - name: Where main is now
         id: start
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "sha=$(git -C tools rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          most=$(jq .perDay tools/apps/agent/job/settings.json)
-          today=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow agent.yml --created ">=$(date -u +%F)" --limit 200 --json databaseId,displayTitle,conclusion \
-            --jq "[.[] | select((.displayTitle | startswith(\"$LABEL #\")) and .conclusion != \"skipped\" and .databaseId <= $GITHUB_RUN_ID)] | length")
-          if [ "$today" -gt "$most" ]; then echo "::error::That's $today today, and the most is $most. Add the label again tomorrow."; exit 1; fi
+        run: echo "sha=$(git -C tools rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
           ref: ${{ steps.start.outputs.sha }}
