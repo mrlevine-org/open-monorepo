@@ -58,7 +58,7 @@ What MyTextMate does and why, with the date and reason for each decision. It cam
 - **Input**: anything arriving from outside: a text, a photo, a Canvas assignment.
 - **Core**: turns every input into a list of actions, and runs the scheduler that builds digests. It never knows which company is involved.
 - **Output**: anything leaving: digests and replies, by SMS today, maybe WhatsApp, email or pigeon later.
-- **Interpreter**: the AI that turns a messy input into a list of actions. The MVP uses Cloudflare Workers AI (`gpt-oss-120b`, picked by testing; see `src/integrations/workers-ai/interpreter.ts`); other AI providers plug in the same way inputs and outputs do.
+- **Interpreter**: the AI that turns a messy input into a list of actions. The MVP uses Cloudflare Workers AI (`DeepSeek V4.1 Flash` first, with `gpt-oss-120b` as backup, picked by testing; see `src/integrations/workers-ai/interpreter.ts`); other AI providers plug in the same way inputs and outputs do.
 - **Integration**: one company's code (login, API calls), in its own folder under `src/integrations/`. It can provide an input, an output, or both.
 
 **Role of AI**
