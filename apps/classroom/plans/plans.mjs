@@ -1,5 +1,6 @@
-// Run the weekly lesson plans for a date range:
-//   node plans/plans.mjs --from 2027-01-04 --to 2027-03-12 --out plans/out
+// Weekly lesson plans for a date range, one page per course and week, from mrlevine.com's calendar. Build the site first
+// (npm run build, or hugo, in sites/mrlevine). Write them outside the repo:
+//   node plans/plans.mjs --from 2027-01-04 --to 2027-03-12 --out ~/Desktop/plans
 // Optional: --courses "AP Computer Science Principles,Computer Fundamentals"
 //   --school "..." --department "..." --teacher "..." --calendar <path>
 //   --content <dir> --pdf <path to Edge or Chrome>
@@ -197,7 +198,8 @@ export function readLesson(file) {
   const fmMatch = text.match(/^---\s*\n([\s\S]*?)\n---(?:\s*\n|$)/);
   const frontMatter = fmMatch ? fmMatch[1] : "";
   const title = frontMatterValue(frontMatter, "title");
-  const goal = frontMatterValue(frontMatter, "goal");
+  // A lesson in the new style lists its standards, and its summary is its goal (root ADRs 0028 and 0029).
+  const goal = frontMatterValue(frontMatter, "goal") ?? (frontMatterValue(frontMatter, "standards") && frontMatterValue(frontMatter, "summary"));
   let objectives = [];
   if (goal) {
     objectives = [goal];
@@ -352,8 +354,12 @@ export function generate({
     throw new Error(`The calendar has no days between ${from} and ${to}.`);
   }
 
-  const lessonEntries = entries.filter((entry) => entry.href);
-  const availableCourses = [...new Set(lessonEntries.map((entry) => entry.course).filter(Boolean))];
+  // An event can have a link too, so only a link to a course's page makes a lesson. A course with no class days in the
+  // range gets no pages.
+  const isLesson = (entry) => /^(https?:\/\/[^/]+)?\/courses\//.test(entry.href ?? "");
+  const lessonEntries = entries.filter(isLesson);
+  const inRange = lessonEntries.filter((entry) => entry.date >= from && entry.date <= to);
+  const availableCourses = [...new Set(inRange.map((entry) => entry.course).filter(Boolean))];
   let selectedCourses = availableCourses;
   if (courses && courses.length) {
     selectedCourses = availableCourses.filter((course) => courses.includes(course));
@@ -388,7 +394,7 @@ export function generate({
     lesson.day = +match[1];
     lesson.total = totals.get(`${lesson.course}\u0000${lesson.key}`);
   }
-  const events = entries.filter((entry) => !entry.href);
+  const events = entries.filter((entry) => !isLesson(entry));
 
   const weeks = [];
   for (let monday = mondayOf(from); monday <= to; monday = addDays(monday, 7)) {

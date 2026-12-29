@@ -28,6 +28,7 @@ writeFileSync(
   join(content, "courses", "computer-science-discoveries", "input-output.md"),
   `---
 title: "Input & Output"
+summary: Not a goal, since this lesson lists no standards.
 ---
 
 ## Today's Objectives
@@ -39,6 +40,16 @@ writeFileSync(
   join(content, "courses", "computer-science-discoveries", "binary-bits.md"),
   `---
 title: "Binary & <Bits>"
+---
+`,
+);
+
+writeFileSync(
+  join(content, "courses", "computer-science-discoveries", "new-style.md"),
+  `---
+title: New Style
+summary: Trace a loop, and describe where it exits.
+standards: [AAP-2.K.1, 3A-AP-15]
 ---
 `,
 );
@@ -61,8 +72,11 @@ ${day(
     entry("Input &amp; Output", "Computer Fundamentals", "https://www.mrlevine.com/courses/computer-science-discoveries/input-output/"),
   ],
 )}
-${day("2027-01-05", [entry("Snow Day", "No School")])}
-${day("2027-01-06", [entry("Project: Build a Game (Day 2)", "AP Computer Science Principles", `${project}#day-2`)])}
+${day("2027-01-05", [entry("Snow Day", "No School", "https://www.mrlevine.com/calendar/#2027-01-05")])}
+${day("2027-01-06", [
+  entry("Project: Build a Game (Day 2)", "AP Computer Science Principles", `${project}#day-2`),
+  entry("New Style", "Computer Fundamentals", "https://www.mrlevine.com/courses/computer-science-discoveries/new-style/"),
+])}
 ${day("2027-01-07", [entry("Project: Build a Game (Day 3)", "AP Computer Science Principles", `${project}#day-3`)])}
 ${day(
   "2027-01-08",
@@ -74,6 +88,7 @@ ${day(
     ),
   ],
 )}
+${day("2027-03-01", [entry("Later", "A Course Later On", "https://www.mrlevine.com/courses/later/later/")])}
 </body></html>`,
 );
 
@@ -104,6 +119,9 @@ try {
   assert.match(cf, /Read user input\./);
   assert.match(cf, /Show output on screen\./);
   assert.match(cf, /Complete Binary &amp; &lt;Bits&gt;\./, "title with & and < is escaped");
+
+  assert.match(cf, /Trace a loop, and describe where it exits\./, "a new lesson's summary is its goal");
+  assert.doesNotMatch(cf, /Not a goal/);
 
   const onlyCf = join(dir, "only-cf");
   const filtered = run("--from", "2027-01-04", "--to", "2027-01-08", "--out", onlyCf, "--courses", "Computer Fundamentals");
