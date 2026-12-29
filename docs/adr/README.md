@@ -39,6 +39,9 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0033](0033-an-agent-runs-the-monorepo.md) | An agent runs the monorepo, and Mr. Levine decides in the park (replaces part of 0017) | 2026-12-25 |
 | [0034](0034-a-term-goes-above-the-answer.md) | A term goes above the answer (replaced by 0035) | 2026-12-26 |
 | [0035](0035-a-term-opens-its-answer.md) | A term opens its answer (replaces 0034) | 2026-12-26 |
+| [0036](0036-test-the-models-a-home-computer-can-run.md) | Test the models a home computer can run, then decide on buying it | 2026-12-28 |
+| [0037](0037-buy-the-home-computer-if-its-work-is-good.md) | Buy the home computer if its work is good (replaced by 0038) | 2026-12-28 |
+| [0038](0038-local-ai-later.md) | Leave local AI for later, with DeepSeek on Cloudflare as the agent | 2026-12-28 |
 
 Recorded in closed issues instead, all 2026-11-30:
 

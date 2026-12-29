@@ -1,5 +1,7 @@
 # 0036. Test the models a home computer can run, then decide on buying it
 
+The home computer's part is replaced by [0038](0038-local-ai-later.md) on 2026-12-28.
+
 Date: 2026-12-28. Decided by Mr. Levine.
 
 Changed in part by [0037](0037-buy-the-home-computer-if-its-work-is-good.md) on 2026-12-28: the rule for buying the computer.

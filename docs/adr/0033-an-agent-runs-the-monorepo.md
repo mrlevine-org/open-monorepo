@@ -4,6 +4,8 @@ Date: 2026-12-25. Decided by Mr. Levine, in a grill ([#1116](https://github.com/
 
 Changed in part by [0036](0036-test-the-models-a-home-computer-can-run.md) on 2026-12-28: the first test's models and the home computer.
 
+The home computer is left for later by [0038](0038-local-ai-later.md) on 2026-12-28.
+
 Replaces part of [0017](0017-a-daily-watcher-in-admin.md): the daily watcher is one of the agent's jobs, not admin's. Its rules on what it files, its texts and people's privacy stand.
 
 ## Decision

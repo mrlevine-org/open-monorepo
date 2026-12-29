@@ -1,5 +1,7 @@
 # 0037. Buy the home computer if its work is good, not to keep it busy
 
+Replaced by [0038](0038-local-ai-later.md) on 2026-12-28.
+
 Date: 2026-12-28. Decided by Mr. Levine.
 
 Changes one part of [0036](0036-test-the-models-a-home-computer-can-run.md): the rule for buying the home computer.
