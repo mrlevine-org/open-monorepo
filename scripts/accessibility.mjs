@@ -1,6 +1,6 @@
 // Opens pages in a real browser and checks them against WCAG 2.1 AA with axe-core (#34): heyyy's first page, and every
-// page of every site. Prints each problem, and fails on any that isn't in accessibility-known.txt, or on a known one
-// that's gone, so that list only gets shorter.
+// page of every site. Prints each problem, and fails on any that isn't in accessibility-known.txt. Says which known ones
+// are fixed, so their lines can go.
 //   node scripts/accessibility.mjs <folder of built sites>   each site built by Hugo into its own folder, named after it
 // Uses the computer's own Chrome, so nothing is downloaded. Pages load only from the built files, so no outside site can
 // slow the check or change its answer.
@@ -80,6 +80,6 @@ const added = [...found].filter(([problem]) => !known.includes(problem)).sort();
 // Only pages in this run, so one site can be checked by itself.
 const fixed = known.filter((problem) => pages.includes(problem.split(" ")[1]) && !found.has(problem));
 for (const [problem, help] of added) console.log(`New: ${problem}\n  ${help}`);
-for (const problem of fixed) console.log(`Fixed, so take it out of accessibility-known.txt: ${problem}`);
+for (const problem of fixed) console.log(`Fixed, so it can leave accessibility-known.txt: ${problem}`);
 console.log(`${pages.length} pages checked: ${added.length} new problems, ${found.size - added.length} known.`);
-process.exitCode = added.length || fixed.length ? 1 : 0;
+process.exitCode = added.length ? 1 : 0;

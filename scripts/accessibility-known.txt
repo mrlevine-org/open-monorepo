@@ -1,5 +1,5 @@
 # Problems accessibility.mjs found when it was turned on (2026-12-29), still to fix: the rule, then the page.
-# Fixing one takes its line out. Never add a line.
+# Once one is fixed, its line goes. Never add a line.
 link-in-text-block https://www.3sweetcrumbs.com/
 color-contrast https://www.3sweetcrumbs.com/cake-cart/
 color-contrast https://www.3sweetcrumbs.com/sourdough/
