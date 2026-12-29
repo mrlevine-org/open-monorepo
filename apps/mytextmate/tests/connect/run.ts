@@ -2679,6 +2679,30 @@ It changes with your list's time, like "Good evening" at night.` &&
       return undefined;
     },
   },
+  {
+    name: "a feature request is saved as feedback with its own reply and action mark; a plain feedback still gets thanks",
+    async run() {
+      const fake = fakeD1();
+      await connected(fake, new Date(NOW.getTime() + HOUR));
+      const feature = "Sorry, I'm not advanced enough to do that yet. It's been filed as something we'll try to do in a future update.";
+      const ask = "make me a study plan for finals";
+      const asked = await textActions(fake, ask, [{ type: "createFeedback", body: ask, feature: true }]);
+      const plain = await textActions(fake, "this app is awesome, add dark mode", [{ type: "createFeedback", body: "this app is awesome, add dark mode" }]);
+      const both = await textActions(fake, "buy stamps, split my assignments 3 a day", [
+        { type: "createEvent", title: "Buy stamps" },
+        { type: "createFeedback", body: "split my assignments 3 a day", feature: true },
+      ]);
+      const rows = (fake.sqlite.prepare("SELECT body FROM feedback ORDER BY rowid").all() as { body: string }[]).map((row) => row.body);
+      const actions = (fake.sqlite.prepare("SELECT actions FROM messages WHERE direction = 'in' AND kind = 'text' ORDER BY rowid").all() as { actions: string }[]).map((row) => row.actions);
+      const ok =
+        asked === feature &&
+        plain === "Thanks for the feedback!" &&
+        both === `Added: To do: Buy stamps\n${feature}` &&
+        JSON.stringify(rows) === JSON.stringify([ask, "this app is awesome, add dark mode", "split my assignments 3 a day"]) &&
+        JSON.stringify(actions) === JSON.stringify(["createFeedback:feature", "createFeedback", "createEvent,createFeedback:feature"]);
+      return ok ? undefined : JSON.stringify({ asked, plain, both, rows, actions });
+    },
+  },
 ];
 
 let failed = 0;

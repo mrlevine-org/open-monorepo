@@ -539,7 +539,11 @@ export async function handleIncoming(
   await saveAndReply(
     { db, output, message, userId: user.id, textId },
     {
-      actions: [...interpretation.actions.map((action) => action.type), ...(alreadySaved.length ? ["alreadySaved"] : []), ...(passed.length ? ["passed"] : [])].join(",") || "unsorted",
+      actions: [
+        ...interpretation.actions.map((action) => (action.type === "createFeedback" && action.feature ? "createFeedback:feature" : action.type)),
+        ...(alreadySaved.length ? ["alreadySaved"] : []),
+        ...(passed.length ? ["passed"] : []),
+      ].join(",") || "unsorted",
       error: errors.length ? errors.join("\n") : undefined,
       aiResponse: interpretation.aiResponse,
       aiMs,
@@ -756,7 +760,9 @@ async function apply(
     }
     case "createFeedback":
       await store.createFeedback(db, user.id, action.body);
-      return "Thanks for the feedback!";
+      return action.feature
+        ? "Sorry, I'm not advanced enough to do that yet. It's been filed as something we'll try to do in a future update."
+        : "Thanks for the feedback!";
     case "updateUser": {
       const { hide, show, ...settings } = action.changes;
       const replies: string[] = [];

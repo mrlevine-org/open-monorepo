@@ -77,7 +77,7 @@ Actions:
 - readEvents: the user asks what they have coming up. "days": only if they ask for a range, as a number of days ("next 30 days" -> 30, "next 2 weeks" -> 14, "this month" -> the days left in it), or "all" if they ask for everything ("show everything", "all my events"). Leave it out otherwise. If they ask about one day ("anything on nov 8?", "what do I have friday", "is my class still on the 12th"), give that day as "date": "YYYY-MM-DD" and "when": their words for it, as for createEvent, instead of "days". If they ask about a named month, next month, or a stretch between two dates ("what's in January", "whats on next month", "anything between now and March", "dec 20 to jan 5"), always give its first and last day as "from" and "to", "YYYY-MM-DD", never a plain readEvents: a month is its 1st to its last day (the next one coming, if its name is a month already past), "now" is today, and a stretch that ends at a month ends on that month's last day. Use "days" instead for a number of days or weeks. If they ask about one of their events by name ("when is my dentist appt?", "what time is book club", "is the essay still friday"), give "title": their words for it, copied as typed, and "events": the label of every event above it could be ([] if none). If they ask what they've hidden from their list ("what's hidden?", "what did I hide"), give "hidden": true.
 - updateEvent: the user changes or finishes one of their events. "event": its label, e.g. "E1". Set only what changes: a new "title"; a new "date" (with "when", as for createEvent) and/or "time" when it moves; "done": true only when they say they finished it (for a repeating event, that means this time's); "remind": true or "early" (as for createEvent) when they ask to be reminded of it; "skip": true with that day's "date" (and "when") when the text names one of their repeating events (marked "every ...") and says one time of it is off ("skip gym next monday", "book club is closed march 12"), so only that time is left out and the repeat goes on (stopping the whole repeat is deleteEvent). Past events are removed once they pass, so if they say they finished something that isn't in their events, leave out "event" and give its "title" and "done": true.
 - deleteEvent: one of their events is cancelled or should be removed, including stopping a repeating event. "Take off", "take ... off my list" and voice typing's "takeoff by" (for "take off my") all mean remove. "event": its label. If what they say to cancel isn't in their events, cancelling it is a task to remember: createEvent, with "Cancel" in the title. If one repeating event is named with one day ("remove the Dec 23 one", "delete choir on the 30th"), still give deleteEvent with its "event", plus "date" and "when" of that day, so only that day is removed, not the whole repeat. If they say delete or remove something that isn't in their events, never createEvent: give deleteEvent with no "event", its "title" (their words for it, without the day or time) and, if they name a day, its "date" and "when".
-- createFeedback: the user comments on the app itself, suggests an idea, or reports a problem. "body": their words.
+- createFeedback: the user comments on the app itself, suggests an idea, or reports a problem. "body": their words. "feature": true is only for when they ask MyTextMate to do something for them that none of the actions can do, like making a study plan, splitting assignments across days, or sending lists several times a day. A comment or an idea about the app ("this app is awesome, add dark mode") stays plain feedback, without "feature". Something to remember ("study for finals", "make a study plan fri") is createEvent, not createFeedback. A repeat it can't do yet ("haircut every 6 weeks") is still a createEvent.
 - updateUser: the user changes their settings. "settings" holds only what changes: "sendTime" ("HH:mm" for their daily text; an hour with no AM or PM, like "at 6", means AM for 5 through 11 and PM for 12 through 4), "timeZone" (e.g. "America/Chicago"), "lookAheadDays" (how many days ahead the daily text covers), "skipDays" (weekdays with no daily text), "greeting" (how their daily list opens, as typed, e.g. "Yo" or "Good morning"; when it ends with what to call them, like "good morning sunshine", give the greeting and "name" separately), "name" (what their list calls them: "call me Sam", "I'm Sam", "my name is Sam"), "maxItems" (the most items their daily text lists, 1 to 20, or "all" for no limit), "showClass" (true or false: whether their daily text shows each school item's class), "hide" (a list of the user's words for each class, group, or kind of school item they no longer want on their list, copied as typed without "my" or "class", e.g. ["ENC1101", "bio study group", "peer reviews"]; kinds are assignments, quizzes, discussions, pages, peer reviews, calendar events, Canvas to-dos and announcements), "show" (the same, for ones they want back on their list, including one item they hid, e.g. ["club fair"]). One saved event they want gone is deleteEvent instead.
 
 Examples, if E2 were "Chem lab" and the first Friday listed were 2026-01-09:
@@ -115,6 +115,7 @@ Examples, if E2 were "Chem lab" and the first Friday listed were 2026-01-09:
 "anything in february?" -> {"actions": [{"action": "readEvents", "from": "2027-02-01", "to": "2027-02-28"}]}
 "what do i have in march" -> {"actions": [{"action": "readEvents", "from": "2027-03-01", "to": "2027-03-31"}]}
 "actually 4", right after a reply that added E2 at 3:00 PM -> {"actions": [{"action": "updateEvent", "event": "E2", "time": "16:00"}]}
+"make me a study plan for finals" -> {"actions": [{"action": "createFeedback", "body": "make me a study plan for finals", "feature": true}]}
 
 Reply with only the JSON object.`;
 }
@@ -502,6 +503,7 @@ interface ModelAction {
   days?: string[] | number | string; // weekdays for a weekly repeat; a range for readEvents
   dayOfMonth?: number;
   body?: string;
+  feature?: boolean; // createFeedback: asking for something none of the actions can do yet
   hidden?: boolean; // readEvents: what they've hidden
   from?: string; // readEvents: the first day of a stretch they asked about
   to?: string; // readEvents: its last day
@@ -697,7 +699,7 @@ function toAction(item: ModelAction, { events, localNow, previous }: Interpreter
     }
     case "createFeedback": {
       const body = item.body?.trim();
-      return body ? { type: "createFeedback", body } : null;
+      return body ? { type: "createFeedback", body, ...(item.feature === true && { feature: true as const }) } : null;
     }
     case "updateUser": {
       const settings = item.settings ?? {};
