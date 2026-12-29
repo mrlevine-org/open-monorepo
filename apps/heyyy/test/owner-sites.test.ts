@@ -1130,7 +1130,7 @@ test("with the GitHub App set up, a request is filed as a public issue without i
   assert.deepEqual(filed, [{ title: "[potato] A request from the owner", body: "The owner asked heyyy for a change to this site. Their words stay in heyyy; the pull request that closes this shows the change.", labels: ["request", "site:potato"] }]);
   assert.match(page, /<h1>Working on it<\/h1>/);
   assert.match(page, /You asked: “Make the title bigger and &#60;b&#62;blue&#60;\/b&#62;, please!”/);
-  assert.match(page, /<a href="https:\/\/github\.com\/mrlevine-org\/monorepo\/issues\/500"[^>]*>Request #500/);
+  assert.match(page, /<a href="https:\/\/github\.com\/mrlevine-org\/open-monorepo\/issues\/500"[^>]*>Request #500/);
   assert.match(page, /id="note" role="status" aria-live="polite">Sent to heyyy…/);
   const row = await owner.env.DB.prepare("SELECT outcome, issue_number FROM requests").bind().first<{ outcome: string | null; issue_number: number }>();
   assert.deepEqual({ ...row }, { outcome: null, issue_number: 500 });
