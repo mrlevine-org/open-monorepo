@@ -377,6 +377,32 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
       { actions: [{ type: "createEvent", title: "Haircut" }, { type: "createEvent", title: "Buy milk" }] },
     ],
   },
+  // #1242: a busy AI is asked again after a wait that grows; any other failure is asked again once, right away, as before.
+  {
+    name: "a busy AI is asked again after longer and longer waits, up to 5 times",
+    run: async () => {
+      const ask = async (failures: string[]) => {
+        const waits: number[] = [];
+        let asked = 0;
+        const run = async () => {
+          const failure = failures[asked++];
+          if (failure) throw new Error(failure);
+          return { response: { actions: [{ action: "createEvent", title: "Milk" }] } };
+        };
+        const answer = await workersAiInterpreter({ run } as unknown as Ai, async (ms) => void waits.push(ms))
+          .interpret("milk", { localNow: TUESDAY, events: [] })
+          .then(({ actions }) => actions.length, () => "failed");
+        return { answer, asked, waited: waits.length, growing: waits.every((ms, i) => !i || ms > waits[i - 1]) };
+      };
+      const busy = "3040: Capacity temporarily exceeded, please try again.";
+      return [await ask([busy, busy]), await ask(Array(9).fill(busy)), await ask(["5000: something broke"])];
+    },
+    expect: [
+      { answer: 1, asked: 3, waited: 2, growing: true },
+      { answer: "failed", asked: 5, waited: 4, growing: true },
+      { answer: 1, asked: 2, waited: 0, growing: true },
+    ],
+  },
   // #566: "actually put it back" right after a delete restores the date the delete reply carried, even when the AI leaves it out.
   {
     name: "\"put it back\" after a timed delete brings it back at its date and time",

@@ -118,10 +118,16 @@ Reply with only the JSON object.`;
 
 // A pasted list of 6 events takes the model 26 to 39 seconds (2026-11-14), so 20 seconds failed every try. At about
 // 55 tokens a second, max_tokens below takes up to about 75 seconds. Even 6 calls at this limit (each ask's retry,
-// twice) stay under the TEXTS queue's 15 minutes.
+// twice), each after the waits for a busy AI below, stay under the TEXTS queue's 15 minutes.
 const AI_TIMEOUT_MS = 90_000;
 
-export function workersAiInterpreter(ai: Ai): Interpreter {
+// Workers AI refuses a question when it's busy (429, code 3040), and asking again right away gets the same answer. So it
+// waits longer each time, up to about 40 seconds in all, with a random part so texts that came in together spread out.
+const BUSY = /\b(429|3040)\b|capacity temporarily exceeded|too many requests|rate limit/i;
+const BUSY_WAITS_MS = [2_000, 5_000, 10_000, 15_000];
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export function workersAiInterpreter(ai: Ai, wait: (ms: number) => Promise<void> = pause): Interpreter {
   return {
     name: "Workers AI",
     async interpret(typed, context) {
@@ -131,7 +137,7 @@ export function workersAiInterpreter(ai: Ai): Interpreter {
       // with only a to-do word skips the model: the app marks their one to-do done, or asks which.
       if (TODO_DONE.test(text.trim())) return { actions: [{ type: "updateEvent", eventId: null, title: "To do", done: true }] };
       // One call gets 90 seconds: a call that hangs would hold the text up for good (2026-11-14).
-      const run = () => Promise.race([call(), new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Workers AI took over ${AI_TIMEOUT_MS / 1000} seconds`)), AI_TIMEOUT_MS))]);
+      const once = () => Promise.race([call(), new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Workers AI took over ${AI_TIMEOUT_MS / 1000} seconds`)), AI_TIMEOUT_MS))]);
       const call = async () =>
         (await ai.run(MODEL, {
           messages: [
@@ -149,11 +155,25 @@ export function workersAiInterpreter(ai: Ai): Interpreter {
           max_tokens: 4096,
         })) as WorkersAiResult;
 
+      const run = async () => {
+        for (const ms of BUSY_WAITS_MS) {
+          try {
+            return await once();
+          } catch (error) {
+            if (!BUSY.test(String(error))) throw error;
+            console.warn(`Workers AI is busy, asking again in ${ms / 1000} seconds`);
+            await wait(ms * (1 + Math.random() / 4));
+          }
+        }
+        return once();
+      };
+
       // Now and then the model answers with nothing but "!" until max_tokens (reported to Cloudflare).
       // It's random, so an unreadable answer gets one more try.
       // Cloudflare's AI sometimes fails outright (an error page, 2026-10-27), so a failed call gets one more try too.
       const ask = async () => {
         const result = await run().catch((error) => {
+          if (BUSY.test(String(error))) throw error; // it already waited and asked 5 times
           console.warn(`Workers AI failed, retrying once: ${error}`);
           return run();
         });
