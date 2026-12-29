@@ -10,7 +10,7 @@ Mr. Levine. Keep it true: change this file in the same pull request that changes
 
 # Privacy Policy
 
-Last updated: December 20, 2026
+Last updated: December 29, 2026
 
 ## Intro: mrlevine.org
 
