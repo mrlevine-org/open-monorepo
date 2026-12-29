@@ -19,6 +19,8 @@
     { "pattern": "www.mytextmate.com/*", "zone_name": "mytextmate.com" }
   ],
   // The website, copied from Webflow (website slices). The Worker runs first and hands only www.mytextmate.com to ASSETS.
+  // Its privacy policy and terms are built from the shared source each time (#604).
+  "build": { "command": "node scripts/legal-pages.mjs", "watch_dir": ["legal", "../../packages/legal"] },
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "404-page" },
   "d1_databases": [
     {
