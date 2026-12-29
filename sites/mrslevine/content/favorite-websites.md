@@ -6,7 +6,7 @@ title: Favorite Websites
   url="https://clubs.scholastic.com"
   image="/images/favorite-websites/scholastic-book-clubs.webp"
   title="Scholastic Book Clubs"
-  color="#ae805c"
+  color="#875f40"
 >}}
 
 - [Florida Literacy Association](https://flareads.org)

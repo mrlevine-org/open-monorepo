@@ -86,7 +86,7 @@
 /* On a bar colored from the photo, fade the site name instead of graying it. */
 .link-card-text[style] .link-card-site {
   color: inherit;
-  opacity: 0.75;
+  opacity: 0.9;
 }
 
 /* Write the whole site in the handwriting font,
