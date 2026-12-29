@@ -1,23 +1,18 @@
 import { askOf } from "../src/requests.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import type { BuildBox } from "../src/build.ts";
+import type { BuildBox, SiteRepos } from "../src/build.ts";
 import type { Brain, EditBox, ToolCall } from "../src/change.ts";
 import { GitHubError, type IssueFiler, type NewIssue } from "../src/github.ts";
 import worker, { builder, issues, texting } from "../src/index.ts";
-import { slugify } from "../src/owner-sites.ts";
 import { FIRST_DRAFT } from "../src/quiz.ts";
-import { agents } from "../src/boilerplate.ts";
-import { transport, type Artifacts } from "../src/sites.ts";
 import { memoryStore, streamOf, testEnv, testMailer } from "./fakes.ts";
 import type { PhotoStore } from "../src/photos.ts";
 
-const realPush = transport.push;
 const realBox = builder.box;
 const realStore = builder.store;
 const realEditor = builder.editor;
 const realBrain = builder.brain;
-const realQuizBrain = builder.quizBrain;
 const realSplitBrain = builder.splitBrain;
 const realFiler = issues.filer;
 const realPhotos = builder.photos;
@@ -28,11 +23,9 @@ afterEach(() => {
   texting.texter = realTexter;
   builder.photos = realPhotos;
   issues.filer = realFiler;
-  builder.quizBrain = realQuizBrain;
   builder.splitBrain = realSplitBrain;
   builder.editor = realEditor;
   builder.brain = realBrain;
-  transport.push = realPush;
   builder.box = realBox;
   builder.store = realStore;
 });
@@ -58,24 +51,15 @@ function fakeBuilder(options: { failures?: number } = {}) {
   return { builds, objects };
 }
 
-// Artifacts stand-in: `taken` names already exist there, like the real `test-site`. It can hand out tokens, as builds need.
-function fakeArtifacts(taken: string[] = []) {
-  const created: string[] = [];
+// Artifacts stand-in: it can hand out tokens, as builds need.
+function fakeArtifacts() {
   const artifacts = {
-    async create(name: string) {
-      if (taken.includes(name) || created.includes(name)) throw new Error("repo already exists");
-      created.push(name);
-      return { name, remote: `https://acct.artifacts.cloudflare.net/git/sites/${name}.git`, token: "t?expires=1" };
-    },
-    async delete() {
-      return true;
-    },
     get: async (name: string) => ({
       info: async () => ({ remote: `https://acct.artifacts.cloudflare.net/git/sites/${name}.git` }),
       createToken: async () => ({ plaintext: "t?expires=1" }),
     }),
-  } satisfies Artifacts & Record<string, unknown>;
-  return { artifacts, created };
+  } satisfies SiteRepos;
+  return { artifacts };
 }
 
 // A model and Sandbox for one scripted change; remembers what was pushed.
@@ -99,10 +83,10 @@ function fakeChanger(turns: { calls: ToolCall[] }[]) {
 
 const callOf = (name: string, args: Record<string, unknown>): ToolCall => ({ id: name, type: "function", function: { name, arguments: JSON.stringify(args) } });
 
-// Answers to the first three questions, for tests that skip to the name.
-const STARTED = ["Selling potatoes", "Neighbours", "Order a sack"];
+function brief(title: string): string {
+  return `# ${title}\n\n## About\n\n(Not written yet.)\n\n## Rules\n\n- Keep it simple.\n\n## Ideas\n\n(The next 3 useful changes.)\n\n## Up next\n\n(Extra parts of requests, waiting their turn.)\n`;
+}
 
-// A Sandbox that clones and does nothing else, for a first draft no test is looking at.
 const quietBox: EditBox = {
   clone: async () => {},
   run: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
@@ -113,10 +97,7 @@ const quietBox: EditBox = {
 };
 
 // A signed-in owner, through the real email sign-in. `follow` opens where a 303 points, with its banner cookie, like a browser.
-async function signedIn(artifacts: Artifacts) {
-  transport.push = async () => {};
-  // The AI has nothing to say unless a test scripts it, so the quiz shows its fixed options.
-  builder.quizBrain = () => ({ options: async () => null });
+async function signedIn(artifacts: SiteRepos) {
   // Requests stay one part unless a test splits them (#175).
   builder.splitBrain = () => ({ parts: async () => null });
   // Photos pass the face and name check unless a test says otherwise (#633).
@@ -150,93 +131,23 @@ async function signedIn(artifacts: Artifacts) {
     post,
     follow,
     home: async () => (await get("/")).text(),
-    // Most tests are about what comes after the start quiz, so `create` answers it and sends `title` as the name.
-    // The first draft runs at once in tests; here it quietly misses, and its request is cleared, so each test
-    // starts from a plain site.
+    // Most tests are about what comes after the start quiz, so `create` sets up a plain site directly.
     create: async (title: string) => {
-      await env.DB.prepare("INSERT OR REPLACE INTO new_sites (owner_id, answers, updated_at) SELECT id, ?, 0 FROM owners").bind(JSON.stringify(STARTED)).run();
-      const saved = { editor: builder.editor, brain: builder.brain };
-      builder.editor = () => quietBox;
-      builder.brain = () => ({ next: async () => ({ content: null, tool_calls: [callOf("cannot_do", { reason: "Not in tests." })] }) });
-      try {
-        const response = await post("/new", { question: "3", other: title }, cookie);
-        await env.DB.prepare("DELETE FROM requests").bind().run();
-        return response;
-      } finally {
-        builder.editor = saved.editor;
-        builder.brain = saved.brain;
-      }
+      const name = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+      await env.DB.prepare("INSERT INTO sites (name, owner_id, title, created_at) SELECT ?, id, ?, ? FROM owners").bind(name, title, Date.now()).run();
     },
-    answer: (question: number, fields: Record<string, string>) => post("/new", { question: String(question), ...fields }, cookie),
     ask: (name: string, request: string) => post(`/sites/${name}/change`, { other: request }, cookie),
   };
 }
 
-test("names become short site names", () => {
-  assert.equal(slugify("Grandma's Bakery!"), "grandmas-bakery");
-  assert.equal(slugify("  Café   Olé  "), "cafe-ole");
-  assert.equal(slugify("A"), "site-a");
-  assert.equal(slugify("!!!"), "site-new");
-  assert.ok(slugify("x".repeat(200)).length <= 50);
-});
-
-test("a new owner starts with question 1 of 4 as a click quiz, with nothing to type", async () => {
+test("an owner with no site sees that Mr. Levine will build it", async () => {
   const owner = await signedIn(fakeArtifacts().artifacts);
-  const home = await owner.get("/");
-  assert.equal(home.headers.get("location"), "/new");
-  const html = await (await owner.get("/new")).text();
-  assert.match(html, /<h1>Hey! Let's make your site\.<\/h1>/);
-  assert.match(html, /<form method="post" action="\/new" class="quiz">/);
-  assert.match(html, /<legend><span class="step">1 of 4<\/span> What&#39;s your site for\?<\/legend>/);
-  assert.equal(html.match(/<input type="radio" name="choice"/g)?.length, 4);
-  assert.match(html, /<span class="option-label">Telling people about my business<\/span> <span class="tag">Recommended<\/span>/);
-  assert.match(html, /<button type="submit">Send<\/button>/);
-  assert.doesNotMatch(html, /required/);
+  const response = await owner.get("/");
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /<h1>Your site isn't here yet<\/h1>/);
+  assert.match(html, /<p>Mr\. Levine builds each site\. Yours will show up here when it's ready\.<\/p>/);
   assert.match(html, /<button type="submit" class="quiet">Sign out<\/button>/);
-});
-
-test("four answers make the site with its brief in the first commit, then build its first draft", async () => {
-  const { builds } = fakeBuilder();
-  const { artifacts, created } = fakeArtifacts();
-  const owner = await signedIn(artifacts);
-  let firstBrief = "";
-  transport.push = async ({ fs, dir }) => {
-    firstBrief = (await fs.promises.readFile(`${dir}/AGENTS.md`, "utf8")) as string;
-  };
-  await owner.get("/new");
-  await owner.answer(0, { choice: "Showing my work or hobby" });
-  await owner.get("/new");
-  // Who visits takes several: the pick and what's typed both count.
-  await owner.answer(1, { choice: "Customers nearby", other: "  Neighbours on   my street " });
-  await owner.get("/new");
-  await owner.answer(2, { choice: "Get in touch with me" });
-  const naming = await (await owner.get("/new")).text();
-  assert.match(naming, /<span class="step">4 of 4<\/span> What&#39;s it called\?/);
-  assert.match(naming, /name="other" type="text" maxlength="80" placeholder="Type a name"/);
-  assert.deepEqual(created, [], "no site until it has a name");
-
-  const { pushes, files } = fakeChanger([
-    { calls: [callOf("write_file", { path: "content/_index.md", contents: "Photos of what I grow, for my neighbours.\n" })] },
-    { calls: [callOf("done", { summary: "Wrote a home page about your garden.", commit: "feat: write the first draft of the home page" })] },
-  ]);
-  const last = await owner.answer(3, { choice: "Grandma's Garden" });
-  assert.match(last.headers.get("location")!, /^\/sites\/grandmas-garden\/requests\/[0-9a-f-]{36}$/);
-  assert.deepEqual(created, ["grandmas-garden"]);
-  assert.match(firstBrief, /^# Grandma's Garden\n\n## About\n\n- For: Showing my work or hobby\n- Visitors: Customers nearby, Neighbours on my street\n- Visitors should: Get in touch with me\n\n## Rules\n/);
-  // The draft was committed and put live.
-  assert.equal(pushes.length, 1);
-  assert.match(files.get("/workspace/site/content/_index.md")!, /for my neighbours/);
-  assert.deepEqual(builds, ["grandmas-garden"]);
-  const html = await (await owner.follow(last)).text();
-  assert.match(html, /<h1>Grandma&#39;s Garden<\/h1>/);
-  assert.match(html, /<strong>Done!<\/strong> Wrote a home page about your garden\./);
-  assert.match(html, /<legend>What&#39;s next for Grandma&#39;s Garden\?<\/legend>/);
-  // Answering made no requests; the draft is the one heyyy made for the owner. The answers are kept for next time.
-  const rows = await owner.env.DB.prepare("SELECT request, outcome FROM requests").bind().all<{ request: string; outcome: string }>();
-  assert.deepEqual(rows.results.map((row) => ({ ...row })), [{ request: FIRST_DRAFT, outcome: "done" }]);
-  assert.equal((await owner.env.DB.prepare("SELECT COUNT(*) AS n FROM new_sites").bind().first<{ n: number }>())!.n, 0);
-  const kept = await owner.env.DB.prepare("SELECT answers FROM quizzes WHERE site_name = 'grandmas-garden'").bind().first<{ answers: string }>();
-  assert.deepEqual(JSON.parse(kept!.answers), ["Showing my work or hobby", "Customers nearby, Neighbours on my street", "Get in touch with me"]);
 });
 
 test("an owner with one site goes straight to its page", async () => {
@@ -263,9 +174,8 @@ test("the site page shows the site, a link to it live, and one box to ask", asyn
   assert.match(html, /<button type="submit">Send<\/button>/);
   // No plumbing for owners (heyyy ADR 0010).
   assert.doesNotMatch(html, /Build|commit|<code>|bytes/);
-  // One site: no list of sites to go back to, but a way to make another (#220); no banner without a request.
-  assert.doesNotMatch(html, /All your sites|class="banner"/);
-  assert.match(html, /<p><a href="\/new">Make another site<\/a><\/p>/);
+  // One site: no list of sites to go back to, and no way to make another; no banner without a request.
+  assert.doesNotMatch(html, /All your sites|class="banner"|Make another site|href="\/new"/);
 });
 
 test("owners with two or more sites pick one, and each page links back to the list", async () => {
@@ -277,71 +187,16 @@ test("owners with two or more sites pick one, and each page links back to the li
   assert.match(home, /<h1>Your sites<\/h1>/);
   assert.match(home, /<a href="\/sites\/potato"><strong>Potato<\/strong><\/a>/);
   assert.match(home, /<a href="\/sites\/bakery"><strong>Bakery<\/strong><\/a>/);
-  assert.match(home, /<a class="button" href="\/new">Make another site<\/a>/);
-  assert.match(await (await owner.get("/sites/bakery")).text(), /<p><a href="\/">All your sites<\/a> · <a href="\/new">Make another site<\/a><\/p>/);
+  assert.doesNotMatch(home, /Make another site|href="\/new"/);
+  assert.match(await (await owner.get("/sites/bakery")).text(), /<p><a href="\/">All your sites<\/a><\/p>/);
 });
 
-test("at the site limit, a site page offers no way to make another", async () => {
-  fakeBuilder();
+test("opening a site page needs signing in", async () => {
   const owner = await signedIn(fakeArtifacts().artifacts);
   await owner.create("Potato");
-  await owner.create("Bakery");
-  await owner.create("Garden");
-  const html = await (await owner.get("/sites/garden")).text();
-  assert.match(html, /<a href="\/">All your sites<\/a>/);
-  assert.doesNotMatch(html, /Make another site/);
-});
-
-test("a name that's taken in Artifacts gets a short random ending, and nothing is half-made", async () => {
-  fakeBuilder();
-  const { artifacts, created } = fakeArtifacts(["test-site"]);
-  const owner = await signedIn(artifacts);
-  await owner.create("Test Site");
-  assert.equal(created.length, 1);
-  assert.match(created[0], /^test-site-[a-z2-9]{4}$/);
-  const rows = await owner.env.DB.prepare("SELECT name FROM sites").bind().all<{ name: string }>();
-  assert.deepEqual(rows.results.map((row) => row.name), [created[0]]);
-});
-
-test("two sites with the same name both work", async () => {
-  fakeBuilder();
-  const { artifacts, created } = fakeArtifacts();
-  const owner = await signedIn(artifacts);
-  await owner.create("My Site");
-  await owner.create("My Site");
-  assert.equal(created[0], "my-site");
-  assert.match(created[1], /^my-site-[a-z2-9]{4}$/);
-});
-
-test("an owner can have up to 3 sites for now", async () => {
-  fakeBuilder();
-  const { artifacts, created } = fakeArtifacts();
-  const owner = await signedIn(artifacts);
-  for (const title of ["One", "Two", "Three"]) await owner.create(title);
-  const fourth = await owner.create("Four");
-  assert.equal(fourth.headers.get("location"), "/");
-  assert.equal((await owner.get("/new")).headers.get("location"), "/");
-  assert.equal(created.length, 3);
-  assert.doesNotMatch(await owner.home(), /Make another site/);
-});
-
-test("an empty name gets a clear message", async () => {
-  const { artifacts, created } = fakeArtifacts();
-  const owner = await signedIn(artifacts);
-  const response = await owner.create("   ");
-  assert.equal(response.status, 400);
-  assert.match(await response.text(), /role="alert"><strong>Pick a name, or type your own\./);
-  assert.equal(created.length, 0);
-});
-
-test("making a site or opening a site page needs signing in", async () => {
-  const { artifacts, created } = fakeArtifacts();
-  const owner = await signedIn(artifacts);
-  assert.equal((await owner.post("/new", { question: "0", other: "Sneaky" })).headers.get("location"), "/");
-  assert.equal((await worker.fetch(new Request("https://heyyy.website/new"), owner.env)).headers.get("location"), "/");
-  assert.equal(created.length, 0);
   const page = await worker.fetch(new Request("https://heyyy.website/sites/potato"), owner.env);
   assert.equal(page.status, 303);
+  assert.equal(page.headers.get("location"), "/");
 });
 
 test("nobody can open, change or republish a site that isn't theirs", async () => {
@@ -488,7 +343,7 @@ test("a request heyyy can't answer says so plainly on the site page, and nothing
   fakeChanger([{ calls: [callOf("cannot_do", { reason: "It can't take payments yet." })] }]);
   const html = await (await owner.follow(await owner.ask("potato", "Add a checkout"))).text();
   assert.match(html, /<div class="banner" role="alert"><p><strong>heyyy can't do that yet\.<\/strong> It can&#39;t take payments yet\.<\/p><p>Nothing on your site changed\.<\/p><\/div>/);
-  assert.equal(builds.length, 1);
+  assert.equal(builds.length, 0);
 });
 
 test("an empty request is turned back with a message", async () => {
@@ -502,28 +357,27 @@ test("an empty request is turned back with a message", async () => {
 });
 
 test("a change that's saved but not published says so, and Try again publishes it", async () => {
-  const { builds } = fakeBuilder();
   const owner = await signedIn(fakeArtifacts().artifacts);
   await owner.create("Potato");
   fakeChanger([
     { calls: [callOf("write_file", { path: "content/_index.md", contents: "Hello!\n" })] },
     { calls: [callOf("done", { summary: "Changed the greeting." })] },
   ]);
-  fakeBuilder({ failures: 2 });
+  const { builds } = fakeBuilder({ failures: 2 });
   const html = await (await owner.follow(await owner.ask("potato", "Say Hello"))).text();
   assert.match(html, /<strong>Your change is saved, but it isn't live yet\.<\/strong> Changed the greeting\./);
   assert.match(html, /<form method="post" action="\/sites\/potato\/publish"><button type="submit">Try again<\/button><\/form>/);
   fakeBuilder();
   const again = await (await owner.follow(await owner.post("/sites/potato/publish", {}, owner.cookie))).text();
   assert.match(again, /<strong>Done!<\/strong> Your site is up to date\./);
-  assert.ok(builds.length >= 1);
+  assert.equal(builds.length, 2);
 });
 
 test("a publish that hits a restarting container is tried once more", async () => {
   const { builds } = fakeBuilder({ failures: 1 });
   const owner = await signedIn(fakeArtifacts().artifacts);
-  // A new site's first publish (its quiet first draft missed, so the starting site goes live).
   await owner.create("Potato");
+  await owner.post("/sites/potato/publish", {}, owner.cookie);
   assert.deepEqual(builds, ["potato", "potato"]);
 });
 
@@ -531,6 +385,8 @@ test("a publish that keeps failing stops after the retry", async () => {
   const { builds } = fakeBuilder({ failures: 5 });
   const owner = await signedIn(fakeArtifacts().artifacts);
   await owner.create("Potato");
+  assert.equal(builds.length, 0);
+  await owner.post("/sites/potato/publish", {}, owner.cookie);
   assert.equal(builds.length, 2);
   const html = await (await owner.follow(await owner.post("/sites/potato/publish", {}, owner.cookie))).text();
   assert.match(html, /heyyy still couldn&#39;t put it online\./);
@@ -584,7 +440,7 @@ test("each change is listed under Recent changes, and its ideas become the optio
   let files = new Map<string, string>();
   for (const summary of ["Changed the title to Hello.", "Made the welcome text grey."]) {
     ({ files } = fakeChanger([{ calls: [callOf("write_file", { path: "content/_index.md", contents: summary })] }, { calls: [callOf("done", { summary, ideas })] }]));
-    files.set("/workspace/site/AGENTS.md", agents("Potato"));
+    files.set("/workspace/site/AGENTS.md", brief("Potato"));
     await owner.ask("potato", "do it");
   }
   const html = await (await owner.get("/sites/potato")).text();
@@ -651,109 +507,6 @@ test("a request is changing while the AI works, then publishing, then finished",
   assert.deepEqual(seen, ["changing", "changing", "publishing", "finished"]);
 });
 
-// The start quiz (#169, #199, ADRs 0011, 0014 and 0016).
-
-test("the AI writes each question's options once, from earlier answers, and suggests names last", async () => {
-  fakeBuilder();
-  const owner = await signedIn(fakeArtifacts().artifacts);
-  const asked: { ask: string; hint?: string; earlier: string[] }[] = [];
-  builder.quizBrain = () => ({
-    options: async (question, context) => {
-      asked.push({ ask: question.ask, hint: question.hint, earlier: context.earlier.map((e) => e.answer) });
-      return [
-        { label: "Bake sale news", description: "Dates and what's on the table.", recommended: false },
-        { label: "Selling potatoes", description: "What you grow and how to buy it.", recommended: true },
-      ];
-    },
-  });
-  // The first question is always heyyy's own options: the AI has nothing to go on yet.
-  const first = await (await owner.get("/new")).text();
-  assert.match(first, /<span class="option-label">Telling people about my business<\/span> <span class="tag">Recommended<\/span>/);
-  assert.equal(asked.length, 0);
-  await owner.answer(0, { choice: "Selling potatoes" });
-  const second = await (await owner.get("/new")).text();
-  // The recommended one comes first.
-  assert.match(second, /value="Selling potatoes"><span class="number" aria-hidden="true">1\.<\/span><span><span class="option-label">Selling potatoes<\/span> <span class="tag">Recommended<\/span>/);
-  await owner.get("/new");
-  assert.equal(asked.length, 1, "a reload shows the same options without asking the AI again");
-  for (const [i, answer] of ["Neighbours", "Order a sack"].entries()) {
-    await owner.answer(i + 1, { choice: answer });
-    await owner.get("/new");
-  }
-  assert.deepEqual(asked.map((a) => a.ask), ["Who visits it?", "What should visitors do there?", "What's it called?"]);
-  assert.deepEqual(asked[2].earlier, ["Selling potatoes", "Neighbours", "Order a sack"]);
-  assert.match(asked[2].hint!, /Suggest names/);
-});
-
-test("if the first draft misses, the starting site still goes live and the owner can ask", async () => {
-  const { builds } = fakeBuilder();
-  const owner = await signedIn(fakeArtifacts().artifacts);
-  await owner.env.DB.prepare("INSERT INTO new_sites (owner_id, answers, updated_at) SELECT id, ?, 0 FROM owners").bind(JSON.stringify(STARTED)).run();
-  fakeChanger([{ calls: [callOf("cannot_do", { reason: "heyyy couldn't tell what to write." })] }]);
-  const html = await (await owner.follow(await owner.answer(3, { other: "Potato" }))).text();
-  assert.match(html, /<strong>heyyy can't do that yet\.<\/strong> heyyy couldn&#39;t tell what to write\./);
-  assert.match(html, /<legend>What&#39;s next for Potato\?<\/legend>/);
-  assert.deepEqual(builds, ["potato"]);
-});
-
-test("who visits takes several answers, as checkboxes, and they all go in the brief", async () => {
-  fakeBuilder();
-  const owner = await signedIn(fakeArtifacts().artifacts);
-  let firstBrief = "";
-  transport.push = async ({ fs, dir }) => {
-    firstBrief = (await fs.promises.readFile(`${dir}/AGENTS.md`, "utf8")) as string;
-  };
-  await owner.get("/new");
-  await owner.answer(0, { choice: "Showing my work or hobby" });
-  const second = await (await owner.get("/new")).text();
-  assert.match(second, /<legend><span class="step">2 of 4<\/span> Who visits it\? <span class="pick-any">Pick all that fit\.<\/span><\/legend>/);
-  assert.equal(second.match(/<input type="checkbox" name="choice"/g)?.length, 4);
-  assert.doesNotMatch(second, /<input type="radio"/);
-  const empty = await owner.answer(1, {});
-  assert.match(await empty.text(), /Pick at least one, or type your own\./);
-  const picks = new URLSearchParams([["question", "1"], ["choice", "Customers nearby"], ["choice", "Family and friends"], ["other", "Neighbours"]]);
-  await worker.fetch(new Request("https://heyyy.website/new", { method: "POST", body: picks, headers: { cookie: owner.cookie } }), owner.env);
-  // The other questions are still one answer.
-  assert.match(await (await owner.get("/new")).text(), /3 of 4[\s\S]*<input type="radio"/);
-  await owner.answer(2, { choice: "Get in touch with me" });
-  await owner.get("/new");
-  fakeChanger([{ calls: [callOf("cannot_do", { reason: "Not now." })] }]);
-  await owner.answer(3, { other: "Potato" });
-  assert.match(firstBrief, /- Visitors: Customers nearby, Family and friends, Neighbours\n/);
-});
-
-test("the quiz asks again when nothing is picked, and ignores an old tab's answer", async () => {
-  fakeBuilder();
-  const owner = await signedIn(fakeArtifacts().artifacts);
-  await owner.get("/new");
-  const empty = await owner.answer(0, { other: "   " });
-  assert.equal(empty.status, 400);
-  const html = await empty.text();
-  assert.match(html, /role="alert"><strong>Pick an answer, or type your own\./);
-  assert.match(html, /1 of 4/);
-  await owner.answer(0, { choice: "Something" });
-  // A second tab still on question 1.
-  await owner.answer(0, { choice: "Something else" });
-  assert.match(await (await owner.get("/new")).text(), /2 of 4/);
-});
-
-test("the owner's other sites help the AI guess", async () => {
-  fakeBuilder();
-  const owner = await signedIn(fakeArtifacts().artifacts);
-  await owner.create("Potato");
-  let seen: unknown;
-  builder.quizBrain = () => ({
-    options: async (_question, context) => {
-      seen = context.otherSites;
-      return null;
-    },
-  });
-  await owner.get("/new");
-  await owner.answer(0, { choice: "Something" });
-  await owner.get("/new");
-  assert.deepEqual(seen, [{ title: "Potato", answers: STARTED }]);
-});
-
 // No dead ends (#228): whatever an owner taps or types, the page that comes back says what to do next.
 const BACK = /<h1>We can't find that page<\/h1>[\s\S]*<a class="button" href="\/">Go to heyyy<\/a>/;
 
@@ -763,9 +516,11 @@ test("a wrong address, a missing site, or someone else's site lands on a page th
   await owner.create("Potato");
   const lost = [
     await owner.get("/nope"),
+    await owner.get("/new"),
     await owner.get("/sites/missing"),
     await owner.get("/sites/potato/requests/00000000-0000-0000-0000-000000000000"),
     await owner.post("/nope", {}, owner.cookie),
+    await owner.post("/new", { question: "0", other: "Sneaky" }, owner.cookie),
     await owner.ask("missing", "Add a menu"),
     await owner.post("/sites/missing/publish", {}, owner.cookie),
     await owner.get("/auth/email"),
@@ -804,8 +559,6 @@ test("signed out, every page of an owner's goes to the sign-in page", async () =
   const signedOut = (path: string, method = "GET") => worker.fetch(new Request(`https://heyyy.website${path}`, { method, body: method === "POST" ? new URLSearchParams({ other: "x" }) : undefined }), owner.env);
   for (const response of [
     await signedOut("/sites/potato"),
-    await signedOut("/new"),
-    await signedOut("/new", "POST"),
     await signedOut("/sites/potato/change", "POST"),
     await signedOut("/sites/potato/publish", "POST"),
     await signedOut("/sites/potato/requests/00000000-0000-0000-0000-000000000000"),
@@ -814,19 +567,6 @@ test("signed out, every page of an owner's goes to the sign-in page", async () =
     assert.equal(response.headers.get("location"), "/");
   }
   assert.match(await (await signedOut("/")).text(), /Email me a sign-in code/);
-});
-
-test("at 3 sites, /new goes back to the list instead of a quiz", async () => {
-  fakeBuilder();
-  const owner = await signedIn(fakeArtifacts().artifacts);
-  await owner.create("Potato");
-  await owner.create("Bakery");
-  await owner.create("Garden");
-  for (const response of [await owner.get("/new"), await owner.answer(0, { other: "A cafe" })]) {
-    assert.equal(response.status, 303);
-    assert.equal(response.headers.get("location"), "/");
-  }
-  assert.match(await owner.home(), /<h1>Your sites<\/h1>/);
 });
 
 // One thing per change (#175, ADR 0012).
@@ -933,7 +673,7 @@ test("parts past the first three wait in Up next, first among the options, and l
     { calls: [callOf("done", { summary: `Did ${name}.`, commit: `feat: add ${name}` })] },
   ];
   const { files } = fakeChanger([...step("one"), ...step("two"), ...step("three")]);
-  files.set("/workspace/site/AGENTS.md", agents("Potato"));
+  files.set("/workspace/site/AGENTS.md", brief("Potato"));
   const html = await (await owner.follow(await owner.ask("potato", "Lots of things"))).text();
   assert.match(html, /All 3 changes are live\./);
   assert.match(html, /Saved in Up next, first in your list: “Add a menu”, “Add a map”\./);

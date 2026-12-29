@@ -62,7 +62,8 @@ test("signing in: email, then the emailed code typed on the same page, then sign
   assert.match(signedIn.headers.get("set-cookie") ?? "", /heyyy_session=[^;]+; Path=\/; HttpOnly; Secure; SameSite=Lax/);
   assert.match(signedIn.headers.get("set-cookie") ?? "", /heyyy_signin=; Path=\/auth;[^,]*Max-Age=0/);
   const home = await call("/", { headers: { cookie: `heyyy_session=${sessionIn(signedIn)}` } });
-  assert.equal(home.headers.get("location"), "/new");
+  assert.equal(home.status, 200);
+  assert.match(await home.text(), /<h1>Your site isn't here yet<\/h1>/);
 });
 
 test("a code works only once, and only for its own email", async () => {
