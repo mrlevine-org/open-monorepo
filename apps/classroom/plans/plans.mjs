@@ -414,7 +414,7 @@ export function generate({
       );
       if (pdf) {
         const pdfPath = path.join(outDir, name.replace(/\.html$/, ".pdf"));
-        execFileSync(pdf, ["--headless", `--print-to-pdf=${pdfPath}`, pathToFileURL(htmlPath).href], {
+        execFileSync(pdf, ["--headless", "--no-pdf-header-footer", `--print-to-pdf=${pdfPath}`, pathToFileURL(htmlPath).href], {
           stdio: "ignore",
         });
       }
