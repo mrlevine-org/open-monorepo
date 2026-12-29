@@ -1,6 +1,5 @@
 {
   "minutes": 30,
-  "perDay": 5,
   "labels": {
     "delegated": { "model": "deepseek-v4.1-flash", "cap": 0.25 }
   }
