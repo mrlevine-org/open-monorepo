@@ -24,8 +24,10 @@
     "hecvat": "node scripts/hecvat.mjs",
     "test:report": "node --import ./tests/register.mjs tests/report/run.ts",
     "test:d1": "node tests/d1/run.mjs",
+    "privacy-page": "node scripts/privacy-page.mjs",
+    "test:privacy": "node scripts/privacy-page.mjs --check && node tests/privacy/run.mjs",
     "report": "node scripts/report.mjs",
-    "test": "npm run check && npm run test:digest && npm run test:connect && npm run test:interpreter && npm run test:winback && npm run test:copies && npm run test:report && npm run test:d1"
+    "test": "npm run check && npm run test:digest && npm run test:connect && npm run test:interpreter && npm run test:winback && npm run test:copies && npm run test:report && npm run test:d1 && npm run test:privacy"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
