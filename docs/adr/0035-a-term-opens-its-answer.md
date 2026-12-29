@@ -8,7 +8,7 @@ Replaces [0034](0034-a-term-goes-above-the-answer.md), from earlier the same day
 
 - **A vocabulary term's definition goes inside the answer, before the answer's own words.** Students see the question, open it, read the word, then read an answer that uses it.
 - **The question doesn't lean on the word.** Students haven't seen the definition yet, so it's "Which of these fruits did AI make up?", not "Which of these fruits are hallucinations?"
-- **Nothing goes between a question and its answer but something to look at,** as [#974](https://github.com/mrlevine-org/monorepo/issues/974) says.
+- **Nothing goes between a question and its answer but something to look at,** as [#974](https://github.com/mrlevine-org/open-monorepo/issues/974) says.
 
 ## Why
 

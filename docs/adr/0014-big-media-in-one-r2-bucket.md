@@ -1,6 +1,6 @@
 # 0014. Big media lives in one R2 bucket at media.mrlevine.com
 
-Date: 2026-12-09. Decided by Mr. Levine ([#354](https://github.com/mrlevine-org/monorepo/issues/354)).
+Date: 2026-12-09. Decided by Mr. Levine ([#354](https://github.com/mrlevine-org/open-monorepo/issues/354)).
 
 ## Decision
 
