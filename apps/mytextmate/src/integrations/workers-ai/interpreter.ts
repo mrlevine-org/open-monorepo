@@ -4,10 +4,13 @@ import { asListTime, GREETING_WORDS, shortWords } from "../../core/preferences";
 import { fallsOnDay, firstLocal, type Repeat, repeatWords } from "../../core/repeats";
 import { colonTimes } from "../../core/time";
 
-// Picked on 2026-10-18 by testing 22 texts x 2 rounds (creates, updates, deletes, settings, multi-action):
-// gpt-oss-120b 42/44 at 3.6s, GLM 5.3 Flash 42/44 at 4.1s (paid plan only), DeepSeek V4 Flash 40/44 at 7.1s.
-// Earlier picks, Llama 3.3 70B and Qwen3 30B, broke or dropped too many actions.
-const MODEL = "@cf/openai/gpt-oss-120b";
+// Picked on 2026-12-28 from 495 practice texts: DeepSeek V4.1 Flash at low thinking got 491 right (1.3s typical,
+// 95% under 9.2s); gpt-oss-120b got 489 (4.7s typical, 95% under 15.0s) and answers when DeepSeek is busy, slow,
+// fails or answers unreadably. gpt-oss-120b was picked on 2026-10-18 by testing 22 texts x 2 rounds (creates,
+// updates, deletes, settings, multi-action): 42/44 at 3.6s, GLM 5.3 Flash 42/44 at 4.1s (paid plan only),
+// DeepSeek V4 Flash 40/44 at 7.1s. Earlier picks, Llama 3.3 70B and Qwen3 30B, broke or dropped too many actions.
+const DEEPSEEK_MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
+const BACKUP_MODEL = "@cf/openai/gpt-oss-120b";
 
 const ACTION_TYPES = ["createEvent", "readEvents", "updateEvent", "deleteEvent", "createFeedback", "updateUser"];
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -120,6 +123,8 @@ Reply with only the JSON object.`;
 // 55 tokens a second, max_tokens below takes up to about 75 seconds. Even 6 calls at this limit (each ask's retry,
 // twice), each after the waits for a busy AI below, stay under the TEXTS queue's 15 minutes.
 const AI_TIMEOUT_MS = 90_000;
+// DeepSeek gets one try of at most 15 seconds; the backup answers right away when it's slow.
+const DEEPSEEK_TIMEOUT_MS = 15_000;
 
 // Workers AI refuses a question when it's busy (429, code 3040), and asking again right away gets the same answer. So it
 // waits longer each time, up to about 40 seconds in all, with a random part so texts that came in together spread out.
@@ -127,7 +132,7 @@ const BUSY = /\b(429|3040)\b|capacity temporarily exceeded|too many requests|rat
 const BUSY_WAITS_MS = [2_000, 5_000, 10_000, 15_000];
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export function workersAiInterpreter(ai: Ai, wait: (ms: number) => Promise<void> = pause): Interpreter {
+export function workersAiInterpreter(ai: Ai, wait: (ms: number) => Promise<void> = pause, deepseekTimeoutMs = DEEPSEEK_TIMEOUT_MS): Interpreter {
   return {
     name: "Workers AI",
     async interpret(typed, context) {
@@ -136,24 +141,27 @@ export function workersAiInterpreter(ai: Ai, wait: (ms: number) => Promise<void>
       // "To do list done" names no item, and the model called it chit-chat 3 of 3 times (2026-12-16, #601), so a done
       // with only a to-do word skips the model: the app marks their one to-do done, or asks which.
       if (TODO_DONE.test(text.trim())) return { actions: [{ type: "updateEvent", eventId: null, title: "To do", done: true }] };
-      // One call gets 90 seconds: a call that hangs would hold the text up for good (2026-11-14).
-      const once = () => Promise.race([call(), new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Workers AI took over ${AI_TIMEOUT_MS / 1000} seconds`)), AI_TIMEOUT_MS))]);
-      const call = async () =>
-        (await ai.run(MODEL, {
-          messages: [
-            { role: "system", content: systemPrompt(context) },
-            { role: "user", content: text },
-          ],
-          // Plain JSON, not a strict schema: in testing, Cloudflare's schema enforcement mangled correct answers.
-          // toAction below checks every field instead.
-          response_format: { type: "json_object" },
-          // The model default. At 0 the model could skip its reasoning and loop on "!" (reported to Cloudflare), and
-          // the suite did better at 0.6 (174/177 vs 171/177, 2026-10-27). At 0 the same text still got different answers anyway.
-          temperature: 0.6,
-          // The default is small, and reasoning models spend most of it thinking before the JSON: a pasted list of 6
-          // events used 1,650 to 1,750 tokens, and 3 of 6 tries ran out at 2,048 (2026-11-14).
-          max_tokens: 4096,
-        })) as WorkersAiResult;
+      const params = {
+        messages: [
+          { role: "system" as const, content: systemPrompt(context) },
+          { role: "user" as const, content: text },
+        ],
+        // Plain JSON, not a strict schema: in testing, Cloudflare's schema enforcement mangled correct answers.
+        // toAction below checks every field instead.
+        response_format: { type: "json_object" as const },
+        // The model default. At 0 the model could skip its reasoning and loop on "!" (reported to Cloudflare), and
+        // the suite did better at 0.6 (174/177 vs 171/177, 2026-10-27). At 0 the same text still got different answers anyway.
+        temperature: 0.6,
+        // The default is small, and reasoning models spend most of it thinking before the JSON: a pasted list of 6
+        // events used 1,650 to 1,750 tokens, and 3 of 6 tries ran out at 2,048 (2026-11-14).
+        max_tokens: 4096,
+      };
+      const callDeepSeek = async () =>
+        (await ai.run(DEEPSEEK_MODEL as unknown as Parameters<Ai["run"]>[0], { ...params, reasoning_effort: "low" })) as WorkersAiResult;
+      const callBackup = async () => (await ai.run(BACKUP_MODEL, params)) as WorkersAiResult;
+
+      // One backup call gets 90 seconds: a call that hangs would hold the text up for good (2026-11-14).
+      const once = () => Promise.race([callBackup(), new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Workers AI took over ${AI_TIMEOUT_MS / 1000} seconds`)), AI_TIMEOUT_MS))]);
 
       const run = async () => {
         for (const ms of BUSY_WAITS_MS) {
@@ -171,7 +179,7 @@ export function workersAiInterpreter(ai: Ai, wait: (ms: number) => Promise<void>
       // Now and then the model answers with nothing but "!" until max_tokens (reported to Cloudflare).
       // It's random, so an unreadable answer gets one more try.
       // Cloudflare's AI sometimes fails outright (an error page, 2026-10-27), so a failed call gets one more try too.
-      const ask = async () => {
+      const askBackup = async () => {
         const result = await run().catch((error) => {
           if (BUSY.test(String(error))) throw error; // it already waited and asked 5 times
           console.warn(`Workers AI failed, retrying once: ${error}`);
@@ -181,6 +189,30 @@ export function workersAiInterpreter(ai: Ai, wait: (ms: number) => Promise<void>
         console.warn(`Workers AI answer unreadable, retrying once (${result.id ?? "no id"})`);
         return run();
       };
+
+      // DeepSeek gets one try of at most 15 seconds, with no waits; the backup answers right away when it's busy,
+      // slow, fails or answers unreadably.
+      const SLOW = new Error("DeepSeek was slow");
+      const askDeepSeek = async (): Promise<WorkersAiResult | undefined> => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const slow = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(SLOW), deepseekTimeoutMs);
+        });
+        try {
+          const result = (await Promise.race([callDeepSeek(), slow])) as WorkersAiResult;
+          if (readResponse(result)) return result;
+          console.warn(`DeepSeek answer unreadable, asking the backup model (${result.id ?? "no id"})`);
+        } catch (error) {
+          if (error === SLOW) console.warn("DeepSeek was slow, asking the backup model");
+          else if (BUSY.test(String(error))) console.warn("DeepSeek is busy, asking the backup model");
+          else console.warn(`DeepSeek failed, asking the backup model: ${error}`);
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+        return undefined;
+      };
+
+      const ask = async () => (await askDeepSeek()) ?? askBackup();
 
       let result = await ask();
       let read = readResult(result, context, text);

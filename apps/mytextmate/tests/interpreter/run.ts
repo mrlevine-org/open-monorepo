@@ -23,6 +23,29 @@ const labToday: KnownEvent = { id: "lab", title: "Lab writeup", localDateTime: "
 const gameNight: KnownEvent = { id: "game", title: "Game night", localDateTime: "2026-11-19T14:00", done: false, repeat: "weekly:4" };
 const day = (when: string, date: string, n: number) => ({ action: "createEvent", title: `Redo lab ${n}`, date, when });
 
+const DEEPSEEK = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
+const BACKUP = "@cf/openai/gpt-oss-120b";
+
+async function askModels(deepseek: () => Promise<unknown>, backup: () => Promise<unknown>, timeoutMs = 10) {
+  const asked: string[] = [];
+  const waits: number[] = [];
+  const inputs: Record<string, unknown>[] = [];
+  const ai = {
+    run: async (model: string, input: Record<string, unknown>) => {
+      asked.push(model);
+      inputs.push(input);
+      return model === DEEPSEEK ? deepseek() : backup();
+    },
+  } as unknown as Ai;
+  const { aiResponse: _, ...result } = await workersAiInterpreter(ai, async (ms) => void waits.push(ms), timeoutMs).interpret("milk", {
+    localNow: TUESDAY,
+    events: [],
+  });
+  return { asked, waits, inputs, result };
+}
+
+const milk = { response: { actions: [{ action: "createEvent", title: "Milk" }] } };
+
 const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = [
   // Reflect 2026-11-17: weekdays listed in week order stay in order.
   {
@@ -398,10 +421,85 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
       return [await ask([busy, busy]), await ask(Array(9).fill(busy)), await ask(["5000: something broke"])];
     },
     expect: [
-      { answer: 1, asked: 3, waited: 2, growing: true },
-      { answer: "failed", asked: 5, waited: 4, growing: true },
+      { answer: 1, asked: 3, waited: 1, growing: true },
+      { answer: "failed", asked: 6, waited: 4, growing: true },
       { answer: 1, asked: 2, waited: 0, growing: true },
     ],
+  },
+  // #1260: DeepSeek answers first, and the backup steps in right away on busy, failure, slowness or an unreadable answer.
+  {
+    name: "DeepSeek answers first with low reasoning effort, and the backup is never asked",
+    run: async () => {
+      const { asked, inputs, result } = await askModels(
+        async () => milk,
+        async () => ({ response: { actions: [{ action: "createEvent", title: "Backup milk" }] } }),
+      );
+      return { asked, reasoning_effort: inputs[0].reasoning_effort, actions: result.actions };
+    },
+    expect: { asked: [DEEPSEEK], reasoning_effort: "low", actions: [{ type: "createEvent", title: "Milk" }] },
+  },
+  {
+    name: "a busy DeepSeek asks the backup right away",
+    run: async () => {
+      const { asked, waits, result } = await askModels(
+        async () => {
+          throw new Error("429: Too many requests");
+        },
+        async () => milk,
+      );
+      return { asked, waits, actions: result.actions };
+    },
+    expect: { asked: [DEEPSEEK, BACKUP], waits: [], actions: [{ type: "createEvent", title: "Milk" }] },
+  },
+  {
+    name: "a failed DeepSeek asks the backup right away",
+    run: async () => {
+      const { asked, waits, result } = await askModels(
+        async () => {
+          throw new Error("5000: something broke");
+        },
+        async () => milk,
+      );
+      return { asked, waits, actions: result.actions };
+    },
+    expect: { asked: [DEEPSEEK, BACKUP], waits: [], actions: [{ type: "createEvent", title: "Milk" }] },
+  },
+  {
+    name: "a slow DeepSeek asks the backup right away",
+    run: async () => {
+      const { asked, waits, result } = await askModels(() => new Promise<never>(() => {}), async () => milk, 5);
+      return { asked, waits, actions: result.actions };
+    },
+    expect: { asked: [DEEPSEEK, BACKUP], waits: [], actions: [{ type: "createEvent", title: "Milk" }] },
+  },
+  {
+    name: "an unreadable DeepSeek answer asks the backup right away",
+    run: async () => {
+      const { asked, waits, result } = await askModels(async () => ({ response: "!" }), async () => milk);
+      return { asked, waits, actions: result.actions };
+    },
+    expect: { asked: [DEEPSEEK, BACKUP], waits: [], actions: [{ type: "createEvent", title: "Milk" }] },
+  },
+  {
+    name: "when DeepSeek fails, the backup still waits out its busy answers",
+    run: async () => {
+      let backupCalls = 0;
+      const { asked, waits, result } = await askModels(
+        async () => {
+          throw new Error("5000: something broke");
+        },
+        async () => {
+          if (backupCalls++ < 2) throw new Error("3040: Capacity temporarily exceeded, please try again.");
+          return milk;
+        },
+      );
+      const bounds = [
+        [2_000, 2_500],
+        [5_000, 6_250],
+      ];
+      return { asked, waits: waits.map((ms, i) => ms >= bounds[i][0] && ms <= bounds[i][1]), actions: result.actions };
+    },
+    expect: { asked: [DEEPSEEK, BACKUP, BACKUP, BACKUP], waits: [true, true], actions: [{ type: "createEvent", title: "Milk" }] },
   },
   // #566: "actually put it back" right after a delete restores the date the delete reply carried, even when the AI leaves it out.
   {

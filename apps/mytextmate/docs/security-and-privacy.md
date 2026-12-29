@@ -167,8 +167,8 @@ database and the result recorded.
 
 ## 13. AI risk management
 
-MyTextMate uses one AI model (gpt-oss-120b on Cloudflare Workers AI) to turn each text a student sends into actions on
-their own reminder list.
+MyTextMate uses AI models on Cloudflare Workers AI (DeepSeek V4.1 Flash first, with gpt-oss-120b as backup) to turn
+each text a student sends into actions on their own reminder list.
 
 | Risk | How it's managed |
 |---|---|
