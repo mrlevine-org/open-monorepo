@@ -256,6 +256,10 @@ a:hover .button {
   text-align: center;
 }
 
+.home-contact a {
+  text-decoration: underline;
+}
+
 /* Signature cakes */
 .cakes {
   display: grid;
@@ -311,7 +315,7 @@ a:hover .button {
   font-size: 0.8rem;
   letter-spacing: 0.25em;
   text-transform: uppercase;
-  color: #4f7f79;
+  color: #457069;
 }
 
 .packages-price {
@@ -388,7 +392,7 @@ a:hover .button {
   font-size: 0.75rem;
   line-height: 1.35;
   color: var(--secondary);
-  opacity: 0.85;
+  opacity: 0.95;
 }
 
 /* A boxed note, like "Customize your loaf!" under the bread menu. */
