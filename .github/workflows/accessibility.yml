@@ -1,0 +1,33 @@
+# Opens heyyy's first page and every page of every site in a browser, and checks them against WCAG 2.1 AA (#34). Fails on
+# a problem that isn't already in scripts/accessibility-known.txt. Runs only when a page could have changed.
+name: accessibility
+on:
+  pull_request:
+    paths:
+      - "sites/**"
+      - "packages/theme/**"
+      - "apps/heyyy/src/**"
+      - "scripts/accessibility*"
+      - "package-lock.json"
+      - ".github/workflows/accessibility.yml"
+permissions:
+  contents: read
+jobs:
+  accessibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: ./.github/actions/install-hugo
+      - run: npm ci --ignore-scripts
+      - name: Build every site
+        run: |
+          for dir in sites/*/; do
+            hugo --source "$dir" --destination "$RUNNER_TEMP/built/$(basename "$dir")" --quiet
+          done
+      - run: node scripts/accessibility.mjs "$RUNNER_TEMP/built"

@@ -1,0 +1,18 @@
+# Problems accessibility.mjs found when it was turned on (2026-12-29), still to fix: the rule, then the page.
+# Fixing one takes its line out. Never add a line.
+link-in-text-block https://www.3sweetcrumbs.com/
+color-contrast https://www.3sweetcrumbs.com/cake-cart/
+color-contrast https://www.3sweetcrumbs.com/sourdough/
+color-contrast https://www.mrlevine.com/calendar/
+color-contrast https://www.mrlevine.com/courses/artificial-intelligence-foundations/
+color-contrast https://www.mrlevine.com/courses/computer-science-discoveries/
+scrollable-region-focusable https://www.mrlevine.com/courses/computer-science-discoveries/making-decisions-with-data/
+color-contrast https://www.mrlevine.com/courses/computer-science-principles/
+label https://www.mrlevine.com/courses/computer-science-principles/conditionals-make/
+scrollable-region-focusable https://www.mrlevine.com/courses/computer-science-principles/exploring-two-columns/
+label https://www.mrlevine.com/courses/computer-science-principles/functions-make/
+label https://www.mrlevine.com/courses/computer-science-principles/loops-make/
+label https://www.mrlevine.com/courses/computer-science-principles/project-decision-maker-app/
+label https://www.mrlevine.com/courses/computer-science-principles/variables-make/
+color-contrast https://www.mrlevine.com/examples/ai-generated-pizza-landing-page/
+color-contrast https://www.mrslevine.com/favorite-websites/
