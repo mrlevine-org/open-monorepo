@@ -1641,7 +1641,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       // A hidden item keeps its row, flagged, so "show club fair" knows its name (Canvas slice 8b).
       const expected = [{ title: "Club fair", done: 0, hidden: 1 }, { title: "Essay 2", done: 1, hidden: 0 }, { title: "Lab 3", done: 1, hidden: 0 }, { title: "Quiz 4", done: 1, hidden: 0 }];
       const ok = JSON.stringify(rows) === JSON.stringify(expected) && muted === '{"events":["calendar_event:4"]}' &&
-        replies[0] === "Nice, Essay 2 done!" && /^Hidden: \w{3}, \w{3} \d+: Club fair\. Reply "show club fair" to bring it back\.$/.test(replies[1]) &&
+        replies[0] === "Nice, Essay 2 done!" && /^Hidden: \w{3}, \w{3} \d+(?:, \d{4})?: Club fair\. Reply "show club fair" to bring it back\.$/.test(replies[1]) &&
         replies[2].startsWith("Deleted: ") && replies[2].endsWith("Dentist");
       return ok ? undefined : `rows ${JSON.stringify(rows)}, muted ${muted}, replies ${JSON.stringify(replies)}`;
     },
@@ -1778,7 +1778,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
         textActions(fake, "what's hidden?", [{ type: "readEvents", hidden: true }]),
       );
       const ok = !listBefore.includes("Club fair") && listAfter.includes("Club fair") &&
-        /^Hidden from your list:\nENC1101\npeer reviews\n\w{3}, \w{3} \d+: Club fair\nReply "show" and a name to bring one back\.$/.test(hidden) &&
+        /^Hidden from your list:\nENC1101\npeer reviews\n\w{3}, \w{3} \d+(?:, \d{4})?: Club fair\nReply "show" and a name to bring one back\.$/.test(hidden) &&
         shown === "Showing again: Club fair." && muted === '{"types":["assessment_request"],"classes":[7]}' && nothing === "Nothing is hidden from your list.";
       return ok ? undefined : `${JSON.stringify(hidden)} / ${shown} / ${muted} / ${nothing} / before ${listBefore.includes("Club fair")}, after ${listAfter.includes("Club fair")}`;
     },
@@ -2313,7 +2313,8 @@ It changes with your list's time, like "Good evening" at night.` &&
       fake.sqlite
         .prepare("INSERT INTO events (id, userId, title, dateTime, input) VALUES ('pizza', 'student', 'Ferro Pizza Tamarac', ?, 'Bandwidth')")
         .run(localToUtc(`${day}T15:30`, "America/New_York").toISOString());
-      const name = (date: string) => formatDayForUser(localToUtc(`${date}T12:00`, "America/New_York"), "America/New_York");
+      const thisYear = localDate(NOW, "America/New_York").slice(0, 4);
+      const name = (date: string) => formatDayForUser(localToUtc(`${date}T12:00`, "America/New_York"), "America/New_York", date.slice(0, 4) > thisYear);
       const listed = await textActions(fake, "delete lara", [{ type: "deleteEvent", eventId: null, title: "Lara", localDate: day }]);
       const clear = await textActions(fake, "delete lara", [{ type: "deleteEvent", eventId: null, title: "Lara", localDate: empty }]);
       const undated = await textActions(fake, "delete lara", [{ type: "deleteEvent", eventId: null, title: "Lara" }]);
@@ -2485,7 +2486,7 @@ It changes with your list's time, like "Good evening" at night.` &&
       const reply = await textActions(fake, "no game night this week", [{ type: "updateEvent", eventId: "game", skip: day }]);
       const row = fake.sqlite.prepare("SELECT dateTime, repeat FROM events WHERE id = 'game'").get() as { dateTime: string; repeat: string };
       const weekLater = new Date(first.getTime() + 7 * 86_400_000).toISOString();
-      const ok = row.dateTime === weekLater && row.repeat === `weekly:${first.getUTCDay()}|skip:${day}` && /^Skipped \w{3}, \w{3} \d+: Game night\. Next one: \w{3}, \w{3} \d+, (?:\d{4}, )?\d+:00 PM\.$/.test(reply);
+      const ok = row.dateTime === weekLater && row.repeat === `weekly:${first.getUTCDay()}|skip:${day}` && /^Skipped \w{3}, \w{3} \d+(?:, \d{4})?: Game night\. Next one: \w{3}, \w{3} \d+, (?:\d{4}, )?\d+:00 PM\.$/.test(reply);
       return ok ? undefined : JSON.stringify({ row, weekLater, reply });
     },
   },
