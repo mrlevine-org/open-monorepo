@@ -16,7 +16,7 @@ jobs:
   work:
     # Anyone can write an issue on a public repo, so only Mr. Levine's own, and only when he or Claude adds the label.
     if: >-
-      (github.event.label.name == 'delegated' || github.event.label.name == 'delegated-deepseek') &&
+      github.event.label.name == 'delegated' &&
       github.event.issue.user.login == 'mrlevine-com' && github.event.sender.login == 'mrlevine-com' && github.event.issue.state == 'open'
     runs-on: ubuntu-latest
     timeout-minutes: 50
