@@ -16,7 +16,6 @@ heyyy's nouns. Use them the same way in code, the database and chat.
 | **Alt text** | A photo's description for people who can't see it. Every photo has one, drafted by a vision model and checked by people. |
 | **Brief** | What a site is for, who visits, what they should do, how it sounds, and the owner's rules (what they said always, never or from now on). It lives in the site's `AGENTS.md`; the AI keeps it, and owners never see it in heyyy. Not "profile" or "plan". |
 | **Change** | One pull request that answers a request, merged into a site when its owner taps Make it live. Undo is a revert. |
-| **Boilerplate** | The shared, versioned starting point a site is made from: settings that import the theme, plus starter content. Each site pins one version. |
 | **Theme** | heyyy's one accessible base design, which every site imports: PaperMod with heyyy's fixes, look and ready-made parts, kept once in the monorepo. A site can override any part of it. Not "template" or "skin". |
 | **Module** | A piece of someone else's Hugo code a site imports besides the theme. Only modules heyyy has approved. |
 | **Embed** | An outside script on a site's pages, such as a video or map player. Only embeds heyyy has approved. |
