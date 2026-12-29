@@ -4,7 +4,6 @@ Ideas that aren't planned yet, each with a line on what it is. Nothing here is p
 
 ## MyTextMate
 
-- Turn an item whose date has passed into a to-do, so it isn't lost (#530)
 - Read calendar links, for schools without Canvas (#564)
 - Let people pay by text (#565)
 - Finish retiring the old app: its leftover schedules, data and store listings (#567)
@@ -57,3 +56,4 @@ Ideas that aren't planned yet, each with a line on what it is. Nothing here is p
 - Grade a day of MyTextMate's texts with AI (#612), and file one issue per kind of miss (#613)
 - The agent runs the monorepo, and Mr. Levine decides in the park (#1116), by tapping an answer in the town (#1120)
 - A job that turns the repo's work into public writing (#1161)
+- A profile page for Mr. Levine, inspired by Instagram: his icon, "following" for the people whose sites he helps build, each shown only with their OK, and a feed of his blog posts as big thumbnails
