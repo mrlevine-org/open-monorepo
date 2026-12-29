@@ -2,6 +2,7 @@
 // they were taken, and the words on Mr. Levine's private list. It never prints what it found, because logs are public too.
 //   node scripts/private-check.mjs --staged        a commit being made (.githooks/pre-commit)
 //   node scripts/private-check.mjs --message <file> its message (.githooks/commit-msg)
+//   node scripts/private-check.mjs --push          every commit about to be pushed (.githooks/pre-push), from git on stdin
 //   node scripts/private-check.mjs --pull-request  a pull request, from env: TITLE, BODY, AUTHOR, BASE and HEAD
 //   node scripts/private-check.mjs --claude        a command Claude is about to run (.claude/settings.json), as JSON on stdin
 // The private list can't be in the repo: it's ~/secrets/private-words.txt, one per line, and the PRIVATE_WORDS secret on GitHub.
@@ -91,6 +92,17 @@ export function postedText(command, read = (file) => readFileSync(file, "utf8"))
   return text;
 }
 
+// Why Claude may not run a command: it skips the checks, or pushes from a copy where they're off. Null when it's fine.
+export function skipsChecks(command, hooksPath) {
+  if (!/\bgit\b[^;&|\n]*\s(?:commit|push)\b/.test(command)) return null;
+  if (/\s--no-verify\b|\bcore\.hooksPath\b/i.test(command)) return "it skips the checks that run before a commit or push";
+  if (/\bgit\b[^;&|\n]*\spush\b/.test(command) && hooksPath !== ".githooks") return "the checks are off in this copy: run `npm install` first";
+  return null;
+}
+
+// What git says is about to be pushed, one line for each branch: the branch's name there and its newest commit. Deleted ones are left out.
+export const pushedRefs = (input) => input.split("\n").map((line) => line.split(" ")).filter(([, sha]) => sha && !/^0+$/.test(sha)).map(([, sha, name]) => ({ sha, name }));
+
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1e9 });
 
 function privateWords() {
@@ -117,21 +129,35 @@ function main([mode, file]) {
   };
   if (mode === "--staged") checkDiff(["--cached"], "");
   else if (mode === "--message") check("The commit message", readFileSync(file, "utf8").split("\n").filter((line) => !line.startsWith("#")).join("\n"));
-  else if (mode === "--pull-request") {
+  else if (mode === "--push") {
+    const refs = pushedRefs(readFileSync(0, "utf8"));
+    for (const { name } of refs) check("A branch's name", name);
+    // Each commit on its own, since one that adds something private and a later one that takes it out are both public.
+    for (const sha of refs.length ? git("rev-list", ...refs.map((ref) => ref.sha), "--not", "--remotes").split("\n").filter(Boolean) : []) {
+      const [parent = git("hash-object", "-t", "tree", "/dev/null").trim()] = git("log", "-1", "--format=%P", sha).trim().split(" ").filter(Boolean);
+      check(`The message of commit ${sha.slice(0, 7)}`, git("log", "-1", "--format=%B", sha));
+      checkDiff([parent, sha], sha);
+    }
+  } else if (mode === "--pull-request") {
     const { TITLE = "", BODY = "", BASE, HEAD } = process.env;
     check("The title", TITLE), check("The description", BODY);
     checkDiff([`${BASE}...${HEAD}`], HEAD);
     check("A commit message", git("log", "--format=%B", `${BASE}..${HEAD}`));
   } else if (mode === "--claude") {
-    const text = postedText(JSON.parse(readFileSync(0, "utf8")).tool_input?.command ?? "");
-    if (text === null) return;
-    check("This command", text);
+    const command = JSON.parse(readFileSync(0, "utf8")).tool_input?.command ?? "";
+    let hooksPath = "";
+    try { hooksPath = git("config", "core.hooksPath").trim(); } catch { /* never set in this copy */ }
+    const skips = skipsChecks(command, hooksPath);
+    if (skips) problems.push(`This command: ${skips}`);
+    const text = postedText(command);
+    if (text === null && !skips) return;
+    if (text !== null) check("This command", text);
   } else throw new Error("Say what to check: --staged, --message, --pull-request or --claude.");
   // Without the list, only the patterns were checked. That's fine for a remix, and not for this repo.
-  if (!words && (mode === "--claude" || mode === "--staged") && /mrlevine-org\/monorepo/.test(git("remote", "-v"))) problems.push("The private list is missing: put it at ~/secrets/private-words.txt");
+  if (!words && ["--claude", "--staged", "--push"].includes(mode) && /mrlevine-org\/(?:open-)?monorepo/.test(git("remote", "-v"))) problems.push("The private list is missing: put it at ~/secrets/private-words.txt");
   if (!words && mode === "--pull-request") console.log("::notice::PRIVATE_WORDS isn't set, so only keys, emails, phone numbers and photos were checked.");
   if (!problems.length) return;
-  console.error(`Stopped, because this repo is public:\n${problems.map((problem) => `- ${problem}`).join("\n")}\nTake it out. If it's really fine to publish, ask Mr. Levine, then add it to scripts/private-ok.txt.${problems.some((problem) => problem.includes("to look at first")) ? "\nLook at each new photo. No face and no name anyone could read: add its \"photo ...\" line to scripts/private-ok.txt. A face or a name: Mr. Levine decides first." : ""}`);
+  console.error(`Stopped, because this repo is public and what goes out can't be taken back:\n${problems.map((problem) => `- ${problem}`).join("\n")}\nTake it out. If it's really fine to publish, ask Mr. Levine, then add it to scripts/private-ok.txt.${problems.some((problem) => problem.includes("to look at first")) ? "\nLook at each new photo. No face and no name anyone could read: add its \"photo ...\" line to scripts/private-ok.txt. A face or a name: Mr. Levine decides first." : ""}`);
   process.exit(mode === "--claude" ? 2 : 1); // 2 is how a Claude Code hook refuses a command
 }
 

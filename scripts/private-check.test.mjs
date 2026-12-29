@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addedLines, findPrivate, hasPlace, photoCode, photoProblems, postedText } from "./private-check.mjs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { addedLines, findPrivate, hasPlace, photoCode, photoProblems, postedText, pushedRefs, skipsChecks } from "./private-check.mjs";
 
 // Everything here is made up, and split up so this file passes its own check.
 const at = "@", dash = "-";
@@ -53,4 +57,41 @@ test("a new photo waits until someone has looked at it, and a changed one waits 
   assert.match(photoProblems(photo)[0], /a new photo to look at first/);
   assert.deepEqual(photoProblems(photo, ok), []);
   assert.equal(photoProblems(changed, ok).length, 1);
+});
+
+test("Claude can't skip the checks", () => {
+  for (const command of ["git commit --no-verify -m x", "git push --no-verify", "cd x && git -C y push origin a --no-verify", "git -c core.hooksPath=/dev/null commit -m x"]) assert.match(skipsChecks(command, ".githooks") ?? "", /skips the checks/, command);
+  assert.match(skipsChecks("git push -u origin x", ""), /npm install/);
+  for (const command of ["git push -u origin x", "git commit -m x", "ls --no-verify", "git status"]) assert.equal(skipsChecks(command, ".githooks"), null, command);
+});
+
+test("a deleted branch has nothing to check", () => {
+  assert.deepEqual(pushedRefs(`refs/heads/a ${"1".repeat(40)} refs/heads/b ${"0".repeat(40)}\n(delete) ${"0".repeat(40)} refs/heads/c ${"2".repeat(40)}\n`), [{ sha: "1".repeat(40), name: "refs/heads/b" }]);
+});
+
+test("a push is stopped by something private in any commit, even one a later commit takes out", () => {
+  const dir = mkdtempSync(join(tmpdir(), "push-")), work = join(dir, "work");
+  // A git hook sets GIT_DIR and more, which would point these at this repo instead.
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))), PRIVATE_WORDS: "Pat Example" };
+  const git = (...args) => execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { env, encoding: "utf8", stdio: "pipe" });
+  try {
+    execFileSync("git", ["init", "-q", "--bare", join(dir, "there.git")], { env });
+    execFileSync("git", ["init", "-q", "-b", "main", work], { env });
+    mkdirSync(join(work, "scripts"));
+    cpSync(join(import.meta.dirname, "private-check.mjs"), join(work, "scripts/private-check.mjs"));
+    cpSync(join(import.meta.dirname, "../.githooks/pre-push"), join(work, "hooks/pre-push"));
+    git("config", "core.hooksPath", "hooks"), git("remote", "add", "origin", join(dir, "there.git"));
+    const push = (text, message, branch = "main") => {
+      writeFileSync(join(work, "note.txt"), text), git("add", "."), git("commit", "-qm", message);
+      return spawnSync("git", ["-C", work, "push", "-q", "origin", `HEAD:refs/heads/${branch}`], { env, encoding: "utf8" });
+    };
+    assert.equal(push("hello", "first").status, 0);
+    assert.match(push("ask Pat Example", "second").stderr, /note\.txt: something on the private list/);
+    const later = push("hello again", "third");
+    assert.notEqual(later.status, 0);
+    assert.doesNotMatch(later.stderr, /Pat Example/);
+    git("reset", "-q", "--soft", "origin/main");
+    assert.equal(push("all clean", "fourth").status, 0);
+    assert.match(push("still clean", "ask pat example").stderr, /The message of commit/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

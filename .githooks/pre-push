@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses a push that has something private in any of its commits: pushed is public, for good (root ADR 0039).
+exec node scripts/private-check.mjs --push
