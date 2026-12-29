@@ -357,6 +357,52 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
     ],
     expect: [{ actions: [{ type: "readEvents" }] }, { actions: [{ type: "readEvents", days: "all" }] }],
   },
+  // #566: "actually put it back" right after a delete restores the date the delete reply carried, even when the AI leaves it out.
+  {
+    name: "\"put it back\" after a timed delete brings it back at its date and time",
+    run: () =>
+      interpret("actually put it back", { actions: [{ action: "createEvent", title: "Piano lesson" }] }, [], TUESDAY, {
+        text: "rm piano lesson",
+        reply: "Deleted: Sat, Nov 21, 10:00 AM: Piano lesson",
+      }),
+    expect: { actions: [{ type: "createEvent", title: "Piano lesson", localDateTime: "2026-11-21T10:00", appointment: true }] },
+  },
+  {
+    name: "\"put it back\" after an all-day delete brings it back all day on its date",
+    run: () =>
+      interpret("put it back", { actions: [{ action: "createEvent", title: "Pack for Orlando" }] }, [], TUESDAY, {
+        text: "rm pack for orlando",
+        reply: "Deleted: Sat, Nov 21: Pack for Orlando",
+      }),
+    expect: { actions: [{ type: "createEvent", title: "Pack for Orlando", localDateTime: "2026-11-21T23:59", allDay: true }] },
+  },
+  {
+    name: "\"put it back\" after a to-do delete brings it back with no date",
+    run: () =>
+      interpret("put it back", { actions: [{ action: "createEvent", title: "Buy stamps" }] }, [], TUESDAY, {
+        text: "rm buy stamps",
+        reply: "Deleted: To do: Buy stamps",
+      }),
+    expect: { actions: [{ type: "createEvent", title: "Buy stamps" }] },
+  },
+  {
+    name: "\"add milk\" right after a delete is not given the deleted date",
+    run: () =>
+      interpret("add milk", { actions: [{ action: "createEvent", title: "Milk" }] }, [], TUESDAY, {
+        text: "rm piano lesson",
+        reply: "Deleted: Sat, Nov 21, 10:00 AM: Piano lesson",
+      }),
+    expect: { actions: [{ type: "createEvent", title: "Milk" }] },
+  },
+  {
+    name: "a date the person texts themselves wins over the deleted one",
+    run: () =>
+      interpret("actually put it back tomorrow 3pm", { actions: [{ action: "createEvent", title: "Piano lesson", date: "2026-11-18", when: "tomorrow", time: "15:00" }] }, [], TUESDAY, {
+        text: "rm piano lesson",
+        reply: "Deleted: Sat, Nov 21, 10:00 AM: Piano lesson",
+      }),
+    expect: { actions: [{ type: "createEvent", title: "Piano lesson", localDateTime: "2026-11-18T15:00", appointment: true }] },
+  },
 ];
 
 let failed = 0;

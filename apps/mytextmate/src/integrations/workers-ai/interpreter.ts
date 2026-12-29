@@ -461,6 +461,34 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_READ_DAYS = 366;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+// The date, time and all-day flag of a "Deleted: ..." reply, when the next text asks to undo it and the model left the
+// date off an event with that title. A date the person texts themselves wins (that action already has one).
+const UNDO = /\b(?:put|bring|add|get)\s+(?:it|that|this|them)\s+back\b|\bundo\b/i;
+
+function restoredFromDelete(
+  previous: InterpreterContext["previous"],
+  text: string,
+  title: string,
+  localNow: Date,
+): { localDateTime?: string; allDay?: true } | undefined {
+  if (!previous?.reply.startsWith("Deleted: ") || !UNDO.test(text)) return undefined;
+  const rest = previous.reply.slice("Deleted: ".length).trim();
+  if (rest.startsWith("To do: ")) return rest.slice("To do: ".length).trim().toLowerCase() === title.toLowerCase() ? {} : undefined;
+  const match = rest.match(/^[A-Z][a-z]{2}, ([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:, (\d{1,2}):(\d{2}) (AM|PM))?: (.+)$/);
+  if (!match) return undefined;
+  const [, monthName, dayWords, yearWords, hourWords, minutes, half, name] = match;
+  if (name.trim().toLowerCase() !== title.toLowerCase()) return undefined;
+  const month = MONTHS.indexOf(monthName.toLowerCase()) + 1;
+  const day = Number(dayWords);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return undefined;
+  const year = yearWords ? Number(yearWords) : localNow.getUTCFullYear();
+  const date = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  if (new Date(`${date}T00:00:00Z`).getUTCDate() !== day) return undefined;
+  if (!hourWords) return { localDateTime: `${date}T23:59`, allDay: true };
+  const hour = (Number(hourWords) % 12) + (half === "PM" ? 12 : 0);
+  return { localDateTime: `${date}T${String(hour).padStart(2, "0")}:${minutes}` };
+}
+
 // Never trust model output: anything malformed is dropped (null). An event whose date passed comes back as { passed }.
 function toAction(item: ModelAction, { events, localNow, previous }: InterpreterContext, text: string): Action | { passed: string } | null {
   const title = item.action === "createEvent" ? cleanTitle(withVerb(asTyped(item.title?.trim(), text), text), text) : asTyped(item.title?.trim(), text);
@@ -500,7 +528,12 @@ function toAction(item: ModelAction, { events, localNow, previous }: Interpreter
       // The text must give the time itself: "(844) 625-5299" was read as 8:44 AM (reflect 2026-11-19).
       const timeOnly = !item.date && !fromWords && itemTime && TIME.test(itemTime) && givesTime(itemTime, text);
       const date = fromWords ?? (timeOnly ? nextDateAt(localNow, itemTime!) : item.date);
-      if (!date) return { type: "createEvent", title }; // no date or time: a to-do, so nothing to remind at
+      if (!date) {
+        // "Actually put it back" right after a delete restores the date the delete reply carried, unless the text gives its own.
+        const restored = restoredFromDelete(previous, text, title, localNow);
+        if (!restored?.localDateTime) return { type: "createEvent", title }; // no date or time: a to-do, so nothing to remind at
+        return { type: "createEvent", title, ...restored, ...(!restored.allDay && appointmentOf(item, title)) };
+      }
       // A date with no time is all day, kept until the day ends (decided 2026-10-27). Models add a time anyway, so the
       // text decides, event by event ("Dentist thu 3pm, bio quiz mon"). A habit always has a time.
       const habit = (item.repeat === "daily" || isHabit(title, text)) && /\d/.test(text) && !!itemTime;
