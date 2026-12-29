@@ -30,7 +30,7 @@ export type Action =
   // "Delete" or "remove" something that isn't saved never adds it (reflect 2026-11-12): the reply says nothing by that
   // name is on that day ("YYYY-MM-DD", local), or on their list with no day, and lists what is.
   | { type: "deleteEvent"; eventId: null; title: string; localDate?: string }
-  | { type: "createFeedback"; body: string }
+  | { type: "createFeedback"; body: string; feature?: true }
   | { type: "updateUser"; changes: UserChanges };
 
 // true: text at the time ("remind me to leave at 5:30"). "early": an hour before, for an appointment or event they go to

@@ -161,6 +161,9 @@ export const cases: Case[] = [
 
   // createFeedback
   { text: "this app is awesome, add dark mode", expect: [{ type: "createFeedback", body: any }] },
+  { text: "make me a study plan for finals", expect: [{ type: "createFeedback", body: any, feature: true }] },
+  { text: "split my assignments across days", expect: [{ type: "createFeedback", body: any, feature: true }] },
+  { text: "make a study plan fri", expect: [{ type: "createEvent", title: any, localDateTime: onWeekday("Friday"), allDay: true }] },
 
   // updateUser
   {

@@ -449,6 +449,29 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
       }),
     expect: { actions: [{ type: "createEvent", title: "Piano lesson", localDateTime: "2026-11-18T15:00", appointment: true }] },
   },
+  {
+    name: "a feature request keeps feature true",
+    run: () => interpret("make me a study plan for finals", { actions: [{ action: "createFeedback", body: "make me a study plan for finals", feature: true }] }),
+    expect: { actions: [{ type: "createFeedback", body: "make me a study plan for finals", feature: true }] },
+  },
+  {
+    name: "only feature true marks a feature request",
+    run: () =>
+      interpret("make me a study plan for finals", {
+        actions: [
+          { action: "createFeedback", body: "make me a study plan for finals", feature: false },
+          { action: "createFeedback", body: "split my assignments across days", feature: "true" },
+          { action: "createFeedback", body: "send my list three times a day", feature: 1 },
+        ],
+      }),
+    expect: {
+      actions: [
+        { type: "createFeedback", body: "make me a study plan for finals" },
+        { type: "createFeedback", body: "split my assignments across days" },
+        { type: "createFeedback", body: "send my list three times a day" },
+      ],
+    },
+  },
 ];
 
 let failed = 0;
