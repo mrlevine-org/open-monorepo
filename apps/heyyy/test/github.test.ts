@@ -20,20 +20,20 @@ function fakeGitHub(options: { issueStatus?: number; issueBody?: string; tokenSt
     }
     calls.issues.push({ auth, body: JSON.parse(String(init.body)), url });
     if (options.issueStatus) return new Response(options.issueBody ?? "no", { status: options.issueStatus });
-    return Response.json({ number: 500 + calls.issues.length, html_url: `https://github.com/mrlevine-org/monorepo/issues/${500 + calls.issues.length}` }, { status: 201 });
+    return Response.json({ number: 500 + calls.issues.length, html_url: `https://github.com/mrlevine-org/open-monorepo/issues/${500 + calls.issues.length}` }, { status: 201 });
   }) as unknown as typeof fetch;
   return { fetch: fake, calls };
 }
 
 const NOW = Date.UTC(2026, 11, 10, 15, 0, 0);
-const base = { appId: "12345", installationId: "678", privateKey: pkcs1, repo: "mrlevine-org/monorepo", now: () => NOW };
+const base = { appId: "12345", installationId: "678", privateKey: pkcs1, repo: "mrlevine-org/open-monorepo", now: () => NOW };
 
 test("files an issue in the repo with the owner's words exactly as given", async () => {
   const { fetch, calls } = fakeGitHub();
   const words = "Make the title bigger\n\n  and <b>blue</b> — please!  ";
   const filed = await createIssueFiler({ ...base, fetch }).file({ title: "Request for potato", body: words, labels: ["request", "site:potato"] });
-  assert.deepEqual(filed, { number: 501, url: "https://github.com/mrlevine-org/monorepo/issues/501" });
-  assert.equal(calls.issues[0].url, "https://api.github.com/repos/mrlevine-org/monorepo/issues");
+  assert.deepEqual(filed, { number: 501, url: "https://github.com/mrlevine-org/open-monorepo/issues/501" });
+  assert.equal(calls.issues[0].url, "https://api.github.com/repos/mrlevine-org/open-monorepo/issues");
   assert.deepEqual(calls.issues[0].body, { title: "Request for potato", body: words, labels: ["request", "site:potato"] });
   assert.equal(calls.issues[0].auth, "Bearer ghs_1");
 });
@@ -104,7 +104,7 @@ test("the App labels an issue with its installation token", async () => {
   }) as typeof globalThis.fetch;
   await createIssueFiler({ ...base, fetch }).label(500, "approved");
   const labelCall = calls.at(-1)!;
-  assert.equal(labelCall.url, "https://api.github.com/repos/mrlevine-org/monorepo/issues/500/labels");
+  assert.equal(labelCall.url, "https://api.github.com/repos/mrlevine-org/open-monorepo/issues/500/labels");
   assert.equal(labelCall.init.body, JSON.stringify({ labels: ["approved"] }));
   assert.equal((labelCall.init.headers as Record<string, string>).Authorization, "Bearer ghs_x");
 });
@@ -118,7 +118,7 @@ test("the App comments on an issue with its installation token", async () => {
   }) as typeof globalThis.fetch;
   await createIssueFiler({ ...base, fetch }).comment(500, "Make the heading bigger");
   const call = calls.at(-1)!;
-  assert.equal(call.url, "https://api.github.com/repos/mrlevine-org/monorepo/issues/500/comments");
+  assert.equal(call.url, "https://api.github.com/repos/mrlevine-org/open-monorepo/issues/500/comments");
   assert.equal(call.init.body, JSON.stringify({ body: "Make the heading bigger" }));
   assert.equal((call.init.headers as Record<string, string>).Authorization, "Bearer ghs_x");
 });

@@ -1103,7 +1103,7 @@ function fakeIssues(refuse = false, refuseLabel = false, refuseComment = false) 
     async file(issue) {
       if (refuse) throw new GitHubError("GitHub issue failed: 403 Resource not accessible", false);
       filed.push(issue);
-      return { number: 499 + filed.length, url: `https://github.com/mrlevine-org/monorepo/issues/${499 + filed.length}` };
+      return { number: 499 + filed.length, url: `https://github.com/mrlevine-org/open-monorepo/issues/${499 + filed.length}` };
     },
     async label(issue, name) {
       if (refuseLabel) throw new GitHubError("GitHub label failed: 502", true);
@@ -1130,7 +1130,7 @@ test("with the GitHub App set up, a request is filed as a public issue without i
   assert.deepEqual(filed, [{ title: "[potato] A request from the owner", body: "The owner asked heyyy for a change to this site. Their words stay in heyyy; the pull request that closes this shows the change.", labels: ["request", "site:potato"] }]);
   assert.match(page, /<h1>Working on it<\/h1>/);
   assert.match(page, /You asked: “Make the title bigger and &#60;b&#62;blue&#60;\/b&#62;, please!”/);
-  assert.match(page, /<a href="https:\/\/github\.com\/mrlevine-org\/monorepo\/issues\/500"[^>]*>Request #500/);
+  assert.match(page, /<a href="https:\/\/github\.com\/mrlevine-org\/open-monorepo\/issues\/500"[^>]*>Request #500/);
   assert.match(page, /id="note" role="status" aria-live="polite">Sent to heyyy…/);
   const row = await owner.env.DB.prepare("SELECT outcome, issue_number FROM requests").bind().first<{ outcome: string | null; issue_number: number }>();
   assert.deepEqual({ ...row }, { outcome: null, issue_number: 500 });
@@ -1515,7 +1515,7 @@ test("Get help comments the owner's note, labels the issue for Mr. Levine, and t
   assert.deepEqual(commented, ["#500 Get help. The owner's note is in heyyy."]);
   assert.equal((await owner.env.DB.prepare("SELECT message FROM requests").bind().first<{ message: string }>())!.message, "It cut off my second photo");
   assert.deepEqual(labeled, ["#500 ready-for-human"]);
-  assert.deepEqual(texts, [`heyyy needs you: Potato\n"It cut off my second photo"\nRequest: https://github.com/mrlevine-org/monorepo/issues/500\nPull request: https://github.com/mrlevine-org/monorepo/pull/501`]);
+  assert.deepEqual(texts, [`heyyy needs you: Potato\n"It cut off my second photo"\nRequest: https://github.com/mrlevine-org/open-monorepo/issues/500\nPull request: https://github.com/mrlevine-org/open-monorepo/pull/501`]);
   // The owner waits for him; it can't go live or be sent back meanwhile, and a second tap sends nothing.
   const helping = await (await owner.get(waiting)).text();
   assert.match(helping, /<h1>Mr\. Levine is looking at it<\/h1>/);
