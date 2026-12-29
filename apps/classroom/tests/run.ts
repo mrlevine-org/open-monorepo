@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { getPlatformProxy } from "wrangler";
 import worker from "../src/index.ts";
 import { checkPlay, GAP_MS, NEXT_WORD_GAP_MS, readLevels, savePlay } from "../src/plays.ts";
+import { findWords, MOST, privateCheck } from "../src/private.ts";
 
 const call = (path: string, method = "GET", env = {} as Env) =>
   worker.fetch(new Request(`https://www.mrlevine.com${path}`, { method }), env);
@@ -106,6 +107,31 @@ assert.equal((await send("POST", { origin: "https://www.mrlevine.com" }, play)).
 assert.equal((await send("POST", { origin: "https://evil.example" }, play)).status, 403);
 assert.equal((await send("POST", {}, play)).status, 403);
 assert.equal((await send("PUT")).status, 404);
+
+// The private check (ADR 0014): only Mr. Levine's GitHub account, and never which word it was. GitHub here is made up.
+assert.deepEqual(findWords(["ask pat\n  EXAMPLE about it", "patexample k-420", "docket k-42."], ["Pat Example", "K-42"]), [0, 2]);
+const asked: string[] = [];
+const github = (async (url: string, init: RequestInit) => {
+  asked.push(url);
+  const who = new Headers(init.headers).get("authorization");
+  if (who === "Bearer down") return new Response("", { status: 502 });
+  return who === "Bearer his" ? Response.json({ id: 290538515, login: "renamed" }) : who === "Bearer other" ? Response.json({ id: 1, login: "mrlevine-com" }) : new Response("", { status: 401 });
+}) as unknown as typeof fetch;
+const ask = (token: string | null, body: string) =>
+  privateCheck(new Request("https://www.mrlevine.com/api/private-check", { method: "POST", body, headers: token ? { authorization: `Bearer ${token}` } : {} }), db, github);
+const texts = JSON.stringify({ texts: ["fine", "met Pat  Example"] });
+assert.equal((await ask("his", texts)).status, 503, "an empty list never says fine");
+await db.prepare("INSERT INTO private_words (word) VALUES ('pat example')").run();
+assert.deepEqual(await ask("his", texts), { status: 200, body: { stop: [1] } });
+assert.equal((await ask("other", texts)).status, 403, "the account's number decides, not its name");
+assert.equal((await ask("bad", texts)).status, 403);
+assert.equal((await ask("down", texts)).status, 503);
+assert.equal((await ask("his", "{}")).status, 400);
+assert.equal((await ask("his", "not json")).status, 400);
+assert.equal((await ask("his", "x".repeat(MOST + 1))).status, 413);
+assert.equal((await ask(null, texts)).status, 403);
+assert.ok(asked.every((url) => url === "https://api.github.com/user"));
+assert.equal((await call("/api/private-check", "GET")).status, 404);
 
 await proxy.dispose();
 rmSync(dir, { recursive: true, force: true });

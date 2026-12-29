@@ -1,6 +1,7 @@
 // classroom's Worker: student records behind www.mrlevine.com/api/ (root ADR 0019, ADR 0004). No pages (ADR 0002).
 import { createAuth } from "./auth";
 import { checkPlay, readLevels, savePlay } from "./plays";
+import { privateCheck } from "./private";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -8,6 +9,11 @@ export default {
     const { pathname, origin } = url;
     if (pathname === "/api/health" && (request.method === "GET" || request.method === "HEAD")) {
       return text("ok", 200, request.method);
+    }
+    // A computer asks before publishing (ADR 0014).
+    if (pathname === "/api/private-check" && request.method === "POST") {
+      const { status, body } = await privateCheck(request, env.DB);
+      return json(body, status);
     }
     if (!pathname.startsWith("/api/auth/") && pathname !== "/api/plays") return text("Not found", 404, request.method);
 
