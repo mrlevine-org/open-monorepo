@@ -21,6 +21,11 @@ test("the home page has what a screen reader needs", async () => {
   accessible(html);
 });
 
+test("every page links the privacy policy and terms", async () => {
+  const html = await (await get("/")).text();
+  assert.match(html, /<footer class="foot"><a href="https:\/\/mrlevine\.org\/privacy\/">Privacy<\/a> · <a href="https:\/\/mrlevine\.org\/terms\/">Terms<\/a><\/footer>/);
+});
+
 test("the old GitHub sign-in routes are gone", async () => {
   assert.equal((await get("/auth/login")).status, 404);
   assert.equal((await get("/auth/callback?code=abc&state=s1")).status, 404);

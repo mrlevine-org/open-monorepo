@@ -89,7 +89,8 @@ const STYLE = `
   @media (prefers-reduced-motion: reduce) { .steps .now .mark::after { animation: none; border-color: var(--coral); } }
   .steps .next { color: var(--muted); }
   .steps .next .mark { color: var(--muted); }
-  main.wide { max-width: 72rem; }
+  .foot { max-width: 40rem; margin: 0 auto; padding: 0 1.25rem 2rem; font-size: 0.95rem; color: var(--muted); }
+  main.wide, .foot.wide { max-width: 72rem; }
   .top.wide { max-width: 72rem; }
   @media (min-width: 48rem) { body { font-size: 1.1875rem; } h1 { font-size: 2.5rem; } }
   @media (min-width: 64rem) {
@@ -126,6 +127,7 @@ export function html(title: string, main: string, status = 200, options: PageOpt
 <main${wide ? ` class="wide"` : ""}>
 ${main}
 </main>
+<footer class="foot${wide}"><a href="https://mrlevine.org/privacy/">Privacy</a> · <a href="https://mrlevine.org/terms/">Terms</a></footer>
 </body>
 </html>
 `;
