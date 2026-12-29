@@ -5,13 +5,13 @@
 //   node scripts/private-check.mjs --push          every commit about to be pushed (.githooks/pre-push), from git on stdin
 //   node scripts/private-check.mjs --pull-request  a pull request, from env: TITLE, BODY, AUTHOR, BASE and HEAD
 //   node scripts/private-check.mjs --claude        a command Claude is about to run (.claude/settings.json), as JSON on stdin
-// The private list can't be in the repo: it's ~/secrets/private-words.txt, one per line, and the PRIVATE_WORDS secret on GitHub.
+// The private list can't be in the repo. It's in Cloudflare, and classroom checks text against it for Mr. Levine's GitHub sign-in (classroom
+// ADR 0014), so every computer he signs in on is covered. GitHub's own jobs use the PRIVATE_WORDS secret, so a new word goes in both.
 // Something found that's really fine to publish goes in scripts/private-ok.txt, with Mr. Levine's OK. So does each new photo,
 // as "photo <the code this prints>", once Claude has looked at it: one that shows a face or a name needs Mr. Levine's OK first.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -105,19 +105,51 @@ export const pushedRefs = (input) => input.split("\n").map((line) => line.split(
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1e9 });
 
-function privateWords() {
-  if (process.env.PRIVATE_WORDS) return listed(process.env.PRIVATE_WORDS);
-  const file = join(homedir(), "secrets", "private-words.txt");
-  if (existsSync(file)) return listed(readFileSync(file, "utf8"));
-  return null;
+const ASK = "https://www.mrlevine.com/api/private-check";
+const PIECE = 1_000_000, OVERLAP = 200, BATCH = 3_000_000;
+
+// The texts to ask about, cut to sizes one request can hold. A cut overlaps, so a word on it is still found.
+export function batches(texts) {
+  const pieces = texts.flatMap(({ where, text }) => {
+    const cut = [];
+    for (let at = 0; at === 0 || at < text.length; at += PIECE - OVERLAP) cut.push({ where, text: text.slice(at, at + PIECE) });
+    return cut;
+  });
+  const out = [[]];
+  let size = 0;
+  for (const piece of pieces) {
+    if (size && size + piece.text.length > BATCH) out.push([]), size = 0;
+    out.at(-1).push(piece), size += piece.text.length;
+  }
+  return out.filter((batch) => batch.length);
 }
 
-function main([mode, file]) {
-  const words = privateWords();
+// The GitHub sign-in this computer already has, from gh or from git. Empty when there's none.
+function signIn() {
+  const quiet = { encoding: "utf8", stdio: ["pipe", "pipe", "ignore"], timeout: 5000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } };
+  try { return execFileSync("gh", ["auth", "token"], quiet).trim(); } catch { /* no gh here: ask git */ }
+  try { return execFileSync("git", ["credential", "fill"], { ...quiet, input: "protocol=https\nhost=github.com\n\n" }).match(/^password=(.+)$/m)?.[1] ?? ""; } catch { return ""; }
+}
+
+// Where a private word is, asked of Cloudflare. Throws when it can't say, so nothing is ever called fine without an answer.
+export async function askCloudflare(texts, token, ask = fetch) {
+  if (!token) throw new Error("this computer isn't signed in to GitHub (run `gh auth login`)");
+  const found = new Set();
+  for (const batch of batches(texts)) {
+    const answer = await ask(ASK, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ texts: batch.map((piece) => piece.text) }), redirect: "error", signal: AbortSignal.timeout(8000) });
+    const said = await answer.json().catch(() => null);
+    if (!answer.ok || !Array.isArray(said?.stop)) throw new Error(said?.error ?? `it answered ${answer.status}`);
+    for (const at of said.stop) found.add(batch[at].where);
+  }
+  return [...found];
+}
+
+async function main([mode, file]) {
+  const words = process.env.PRIVATE_WORDS ? listed(process.env.PRIVATE_WORDS) : null;
   const okFile = join(import.meta.dirname, "private-ok.txt");
   const options = { words: words ?? [], ok: existsSync(okFile) ? listed(readFileSync(okFile, "utf8")) : [] };
-  const problems = [];
-  const check = (where, text) => { for (const kind of findPrivate(text, options)) problems.push(`${where}: ${kind}`); };
+  const problems = [], texts = [];
+  const check = (where, text) => { texts.push({ where, text }); for (const kind of findPrivate(text, options)) problems.push(`${where}: ${kind}`); };
   const checkDiff = (range, blob) => {
     for (const [name, lines] of Object.entries(addedLines(git("diff", "--no-ext-diff", "--no-renames", "-U0", ...range)))) check(name, `${name}\n${lines.join("\n")}`);
     // The ones an owner sent through heyyy were checked there: by a model, then by Mr. Levine (heyyy ADR 0023).
@@ -153,12 +185,20 @@ function main([mode, file]) {
     if (text === null && !skips) return;
     if (text !== null) check("This command", text);
   } else throw new Error("Say what to check: --staged, --message, --pull-request or --claude.");
-  // Without the list, only the patterns were checked. That's fine for a remix, and not for this repo.
-  if (!words && ["--claude", "--staged", "--push"].includes(mode) && /mrlevine-org\/(?:open-)?monorepo/.test(git("remote", "-v"))) problems.push("The private list is missing: put it at ~/secrets/private-words.txt");
+  // A remix has no list, so there only the patterns are checked. That's fine for it, and not for this repo.
+  if (!words && mode !== "--pull-request" && texts.length && /mrlevine-org\/(?:open-)?monorepo/.test(git("remote", "-v"))) {
+    try {
+      for (const where of await askCloudflare(texts, signIn())) problems.push(`${where}: something on the private list`);
+    } catch (error) {
+      // A commit is still only on this computer, and it's checked again when it's pushed.
+      if (mode === "--staged" || mode === "--message") console.error(`The private list couldn't be checked (${error.message}). It will be before a push.`);
+      else problems.push(`The private list couldn't be checked: ${error.message}. Nothing goes out until it can be; try again in a minute`);
+    }
+  }
   if (!words && mode === "--pull-request") console.log("::notice::PRIVATE_WORDS isn't set, so only keys, emails, phone numbers and photos were checked.");
   if (!problems.length) return;
-  console.error(`Stopped, because this repo is public and what goes out can't be taken back:\n${problems.map((problem) => `- ${problem}`).join("\n")}\nTake it out. If it's really fine to publish, ask Mr. Levine, then add it to scripts/private-ok.txt.${problems.some((problem) => problem.includes("to look at first")) ? "\nLook at each new photo. No face and no name anyone could read: add its \"photo ...\" line to scripts/private-ok.txt. A face or a name: Mr. Levine decides first." : ""}`);
+  console.error(`Stopped, because this repo is public and what goes out can't be taken back:\n${problems.map((problem) => `- ${problem}`).join("\n")}\nTake it out. If it's really fine to publish, ask Mr. Levine, then add it to scripts/private-ok.txt (a word on the private list comes off the list instead).${problems.some((problem) => problem.includes("to look at first")) ? "\nLook at each new photo. No face and no name anyone could read: add its \"photo ...\" line to scripts/private-ok.txt. A face or a name: Mr. Levine decides first." : ""}`);
   process.exit(mode === "--claude" ? 2 : 1); // 2 is how a Claude Code hook refuses a command
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));
