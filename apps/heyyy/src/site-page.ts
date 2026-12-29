@@ -19,7 +19,7 @@ export type Flash =
 export type UndoOffer = ChangeRecord & { id: number };
 
 const FLASH_COOKIE = "heyyy_flash";
-export const REPO = "mrlevine-org/monorepo";
+export const REPO = "mrlevine-org/open-monorepo";
 export const ISSUES_URL = `https://github.com/${REPO}/issues`;
 const KINDS = new Set(["done", "miss", "error", "notlive"]);
 
