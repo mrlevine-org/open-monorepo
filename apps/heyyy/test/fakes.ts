@@ -8,7 +8,6 @@ import type { SiteRepos } from "../src/build.ts";
 import type { SiteStore } from "../src/publish.ts";
 import type { SiteFiles } from "../src/serve.ts";
 import { runRequest, type Env } from "../src/index.ts";
-import type { Artifacts } from "../src/sites.ts";
 
 // A D1-shaped database on Node's built-in SQLite, with heyyy's real migrations applied.
 export function testDatabase(): Database {
@@ -52,13 +51,6 @@ export function testMailer() {
   return { mailer, sent };
 }
 
-export const unusedArtifacts: Artifacts = {
-  create: async () => {
-    throw new Error("unused");
-  },
-  delete: async () => false,
-};
-
 export const unusedRepos: SiteRepos = {
   get: async () => {
     throw new Error("unused");
@@ -67,7 +59,7 @@ export const unusedRepos: SiteRepos = {
 
 // A whole Worker env of stand-ins; pass only the parts a test cares about.
 // Requests run straight away instead of in a background Workflow, so a test sees them finished.
-export function testEnv(parts: Partial<Omit<Env, "ARTIFACTS">> & { ARTIFACTS?: Artifacts & Partial<SiteRepos> } = {}): Env {
+export function testEnv(parts: Partial<Env> = {}): Env {
   const env: Env = {
     DB: testDatabase(),
     SIGN_IN_KEY: "test-sign-in-key",
@@ -77,7 +69,7 @@ export function testEnv(parts: Partial<Omit<Env, "ARTIFACTS">> & { ARTIFACTS?: A
     SITES: {} as Env["SITES"],
     REQUESTS: { create: async ({ id }) => runRequest(env, id) },
     ...parts,
-    ARTIFACTS: { ...unusedRepos, ...unusedArtifacts, ...parts.ARTIFACTS },
+    ARTIFACTS: { ...unusedRepos, ...parts.ARTIFACTS },
   };
   return env;
 }

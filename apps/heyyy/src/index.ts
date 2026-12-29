@@ -18,7 +18,7 @@ import {
 } from "./auth.ts";
 import type { Owner } from "./auth.ts";
 import type { Sandbox } from "@cloudflare/sandbox";
-import { workersBrain, workersQuizBrain, workersSplitBrain, type Ai } from "./ai.ts";
+import { workersBrain, workersSplitBrain, type Ai } from "./ai.ts";
 import { MAX_PARTS, splitRequest, type SplitBrain } from "./split.ts";
 import { buildSite, type BuildBox, type BuildResult, type SiteRepos } from "./build.ts";
 import { checkSite } from "./check.ts";
@@ -33,13 +33,13 @@ import { createTexter, type Texter } from "texting";
 import { capFor, capReached, leftLine, requestsLeft } from "./caps.ts";
 import { ideasFor, saveIdeas } from "./ideas.ts";
 import { nextUpNext, saveUpNext, upNextFor, withUpNext } from "./up-next.ts";
-import { createOwnerSite, MAX_SITES, MAX_TITLE, ownsSite, sitesFor } from "./owner-sites.ts";
+import { ownsSite, sitesFor } from "./owner-sites.ts";
 import { escape, html, text } from "./page.ts";
 import { publishSite, type SiteStore } from "./publish.ts";
 import { emailOwner, hasLeft } from "./notify.ts";
 import { approveRequest, declineReview, finishReview, holdForReview, okReview, requestForReview, type RequestRow, undoOk, undoReview, GET_HELP, helpRequest, undoHelp, retryRequest, TRY_AGAIN, undoRetry, filedByIssue, filedRequest, filedState, finishRequest, getRequest, partLabel, type Progress, reportProgress, result, runningRequest, setPart, setStep, startRequest, STEP_LABELS, type Step, wordsFor } from "./requests.ts";
 import { backToSite, busyBlock, clearFlash, filedBody, ISSUES_URL, readFlash, REPO, sitePage, sitePicker, waitingBody, type Flash } from "./site-page.ts";
-import { aboutSection, clearNewSite, contextFor, FIRST_DRAFT, MAX_ANSWER, newSiteFor, optionsFor, saveAnswers, saveNewSiteAnswers, saveNewSiteOptions, START_QUESTIONS, type QuizBrain } from "./quiz.ts";
+import { FIRST_DRAFT } from "./quiz.ts";
 import { r2Store } from "./r2-store.ts";
 import { deletePhotos, MAX_PHOTOS, type Photo, PHOTO_FILE, photoFiles, photosFrom, photosPrefix, type Placement, placementOk, placementsOf, type PhotoStore, r2Photos, savePhotos, savePlacements } from "./photos.ts";
 import { DECLINED_MESSAGE, newReviewToken, REVIEW_HEADERS, reviewBody, reviewHash, reviewText } from "./photo-review.ts";
@@ -47,10 +47,8 @@ import { isThemePath, themeResponse } from "./theme.ts";
 import { checkPhotos, checksOf, type Guard, heldNote, isClear, saveChecks, visionGuard } from "./photo-guard.ts";
 import { keptFiles } from "./kept-files.ts";
 import { isPreviewHost, isReserved, redirectFor, serveSite, siteName, type SiteFiles } from "./serve.ts";
-import type { Artifacts } from "./sites.ts";
-
 // The build container and the store for built sites. worker.ts plugs in the real Sandbox; tests plug in fakes.
-export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, name: string): EditBox; brain(env: Env): Brain; quizBrain(env: Env): QuizBrain; splitBrain(env: Env): SplitBrain; store(env: Env): SiteStore; files(env: Env): SiteFiles; photos(env: Env): PhotoStore; guard(env: Env): Guard } = {
+export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, name: string): EditBox; brain(env: Env): Brain; splitBrain(env: Env): SplitBrain; store(env: Env): SiteStore; files(env: Env): SiteFiles; photos(env: Env): PhotoStore; guard(env: Env): Guard } = {
   box: () => {
     throw new Error("No build container here: the Sandbox only runs on Workers.");
   },
@@ -58,7 +56,6 @@ export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, 
     throw new Error("No build container here: the Sandbox only runs on Workers.");
   },
   brain: (env) => workersBrain(env.AI),
-  quizBrain: (env) => workersQuizBrain(env.AI),
   splitBrain: (env) => workersSplitBrain(env.AI),
   store: (env) => r2Store(env.SITES),
   files: (env) => r2Store(env.SITES),
@@ -69,7 +66,7 @@ export const builder: { box(env: Env, name: string): BuildBox; editor(env: Env, 
 
 export interface Env {
   AI: Ai;
-  ARTIFACTS: Artifacts & SiteRepos;
+  ARTIFACTS: SiteRepos;
   DB: Database;
   // Keys the sign-in code hashes (#280). A Worker secret, never in the repo.
   SIGN_IN_KEY: string;
@@ -166,8 +163,6 @@ export default {
       const undo = UNDO_PATH.exec(url.pathname);
       if (undo) return undoSite(request, env, undo[1], Number(undo[2]));
       switch (url.pathname) {
-        case "/new":
-          return answerNewSite(request, env);
         case "/api/progress":
           return progress(request, env);
         case "/auth/email":
@@ -202,8 +197,6 @@ export default {
     switch (url.pathname) {
       case "/":
         return home(request, env);
-      case "/new":
-        return newSitePage(request, env);
       // An emailed link from before codes (#226): sign-in starts again from the home page.
       case "/auth/email/verify":
         return toHome();
@@ -236,72 +229,19 @@ ${emailForm()}`,
   );
 }
 
-// Signed in: straight to the one site, a choice of several, or the start quiz for the first (ADRs 0010 and 0016).
+// Signed in: straight to the one site, a choice of several, or the page for an owner whose site isn't ready.
 async function sitesHome(env: Env, owner: Owner): Promise<Response> {
   const sites = await sitesFor(env.DB, owner);
-  if (sites.length === 0) return new Response(null, { status: 303, headers: { location: "/new" } });
+  if (sites.length === 0) {
+    return html(
+      "Your site isn't here yet",
+      `<h1>Your site isn't here yet</h1>\n<p>Mr. Levine builds each site. Yours will show up here when it's ready.</p>`,
+      200,
+      { signedIn: true },
+    );
+  }
   if (sites.length === 1) return new Response(null, { status: 303, headers: { location: `/sites/${sites[0].name}` } });
-  const another = sites.length < MAX_SITES ? `<p><a class="button" href="/new">Make another site</a></p>` : "";
-  return html("Your sites", `${sitePicker(sites)}\n${another}`, 200, { signedIn: true });
-}
-
-// Starting a site (#199, ADR 0016): the three quiz questions, then its name, one per screen. Nobody has to type.
-// The AI writes each question's options once; they're kept, so a reload shows the same ones.
-async function newSitePage(request: Request, env: Env, message = ""): Promise<Response> {
-  const owner = await ownerFor(env.DB, request);
-  if (!owner) return toHome();
-  const sites = await sitesFor(env.DB, owner);
-  if (sites.length >= MAX_SITES) return toHome();
-  const started = await newSiteFor(env.DB, owner.id);
-  const at = Math.min(started.answers.length, START_QUESTIONS.length - 1);
-  let options = started.options;
-  if (!options) {
-    options = await optionsFor(builder.quizBrain(env), START_QUESTIONS[at], await contextFor(env.DB, owner.id, started.answers.slice(0, at)));
-    await saveNewSiteOptions(env.DB, owner.id, options);
-  }
-  const first = sites.length === 0;
-  const alert = message ? `<p role="alert"><strong>${escape(message)}</strong></p>\n` : "";
-  const intro = at === 0 ? `<p>${first ? "Four quick questions, and heyyy makes your first draft." : "Four quick questions, and heyyy makes its first draft."} Tap an answer, or type your own.</p>\n` : "";
-  const quiz = clickQuiz({
-    action: "/new",
-    step: `${at + 1} of ${START_QUESTIONS.length}`,
-    question: START_QUESTIONS[at].ask,
-    options,
-    hidden: { question: String(at) },
-    otherLabel: "Other",
-    otherPlaceholder: at === START_QUESTIONS.length - 1 ? "Type a name" : "Type your own answer",
-    maxOther: at === START_QUESTIONS.length - 1 ? MAX_TITLE : MAX_ANSWER,
-    multi: START_QUESTIONS[at].multi,
-  });
-  const back = first ? "" : `\n<p><a href="/">Back to your sites</a></p>`;
-  return html(first ? "Welcome to heyyy" : "Make another site", `<h1>${first ? "Hey! Let's make your site." : "Let's make another site."}</h1>\n${alert}${intro}${quiz}${back}`, message ? 400 : 200, { signedIn: true });
-}
-
-// One answer. After the name, heyyy makes the site with the brief already in it, then builds the first draft (#170).
-async function answerNewSite(request: Request, env: Env): Promise<Response> {
-  const owner = await ownerFor(env.DB, request);
-  if (!owner) return toHome();
-  if ((await sitesFor(env.DB, owner)).length >= MAX_SITES) return toHome();
-  const started = await newSiteFor(env.DB, owner.id);
-  const form = await request.formData();
-  const at = started.answers.length;
-  const toQuiz = new Response(null, { status: 303, headers: { location: "/new" } });
-  // A second tab answering an old question: just show where things are.
-  if (String(form.get("question")) !== String(at)) return toQuiz;
-  const naming = at === START_QUESTIONS.length - 1;
-  const answer = answerFrom(form, naming ? MAX_TITLE : MAX_ANSWER, START_QUESTIONS[at].multi);
-  if (!answer) return newSitePage(request, env, naming ? "Pick a name, or type your own." : START_QUESTIONS[at].multi ? "Pick at least one, or type your own." : "Pick an answer, or type your own.");
-  if (!naming) {
-    await saveNewSiteAnswers(env.DB, owner.id, [...started.answers, answer]);
-    return toQuiz;
-  }
-  const result = await createOwnerSite(env.DB, env.ARTIFACTS, owner, answer, Date.now(), aboutSection(started.answers));
-  if (!result.ok) return newSitePage(request, env, result.reason);
-  const name = result.site.name;
-  await saveAnswers(env.DB, name, started.answers, Date.now());
-  await clearNewSite(env.DB, owner.id);
-  // The owner watches the steps tick and lands on a site that already says what it's for.
-  return startInBackground(env, name, owner.id, FIRST_DRAFT);
+  return html("Your sites", sitePicker(sites), 200, { signedIn: true });
 }
 
 async function showSite(request: Request, env: Env, name: string, requestId: string | null): Promise<Response> {
