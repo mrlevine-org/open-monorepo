@@ -87,6 +87,15 @@ function brief(title: string): string {
   return `# ${title}\n\n## About\n\n(Not written yet.)\n\n## Rules\n\n- Keep it simple.\n\n## Ideas\n\n(The next 3 useful changes.)\n\n## Up next\n\n(Extra parts of requests, waiting their turn.)\n`;
 }
 
+const quietBox: EditBox = {
+  clone: async () => {},
+  run: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
+  list: async () => [],
+  read: async () => streamOf(""),
+  write: async () => {},
+  push: async () => {},
+};
+
 // A signed-in owner, through the real email sign-in. `follow` opens where a 303 points, with its banner cookie, like a browser.
 async function signedIn(artifacts: SiteRepos) {
   // Requests stay one part unless a test splits them (#175).
@@ -180,6 +189,14 @@ test("owners with two or more sites pick one, and each page links back to the li
   assert.match(home, /<a href="\/sites\/bakery"><strong>Bakery<\/strong><\/a>/);
   assert.doesNotMatch(home, /Make another site|href="\/new"/);
   assert.match(await (await owner.get("/sites/bakery")).text(), /<p><a href="\/">All your sites<\/a><\/p>/);
+});
+
+test("opening a site page needs signing in", async () => {
+  const owner = await signedIn(fakeArtifacts().artifacts);
+  await owner.create("Potato");
+  const page = await worker.fetch(new Request("https://heyyy.website/sites/potato"), owner.env);
+  assert.equal(page.status, 303);
+  assert.equal(page.headers.get("location"), "/");
 });
 
 test("nobody can open, change or republish a site that isn't theirs", async () => {
@@ -423,7 +440,7 @@ test("each change is listed under Recent changes, and its ideas become the optio
   let files = new Map<string, string>();
   for (const summary of ["Changed the title to Hello.", "Made the welcome text grey."]) {
     ({ files } = fakeChanger([{ calls: [callOf("write_file", { path: "content/_index.md", contents: summary })] }, { calls: [callOf("done", { summary, ideas })] }]));
-    files.set("/workspace/site/AGENTS.md", agents("Potato"));
+    files.set("/workspace/site/AGENTS.md", brief("Potato"));
     await owner.ask("potato", "do it");
   }
   const html = await (await owner.get("/sites/potato")).text();
@@ -656,7 +673,7 @@ test("parts past the first three wait in Up next, first among the options, and l
     { calls: [callOf("done", { summary: `Did ${name}.`, commit: `feat: add ${name}` })] },
   ];
   const { files } = fakeChanger([...step("one"), ...step("two"), ...step("three")]);
-  files.set("/workspace/site/AGENTS.md", agents("Potato"));
+  files.set("/workspace/site/AGENTS.md", brief("Potato"));
   const html = await (await owner.follow(await owner.ask("potato", "Lots of things"))).text();
   assert.match(html, /All 3 changes are live\./);
   assert.match(html, /Saved in Up next, first in your list: “Add a menu”, “Add a map”\./);
