@@ -329,6 +329,15 @@ export const cases: Case[] = [
     expect: { actions: [], alreadySaved: ["dentist", "soccer"] },
   },
   { text: "gym every mon and wed 6pm", expect: [{ type: "createEvent", title: "Gym", localDateTime: nextWeekly(["Monday", "Wednesday"], "18:00"), repeat: "weekly:1,3" }] },
+  // A text every workday (#1163)
+  {
+    text: "remind me to clock in every mon tue wed thu fri at 7:15am",
+    expect: [{ type: "createEvent", title: "Clock in", localDateTime: nextWeekly(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "07:15"), repeat: "weekly:1,2,3,4,5", remind: true }],
+  },
+  {
+    text: "remind me to clock in every weekday at 7:15am",
+    expect: [{ type: "createEvent", title: "Clock in", localDateTime: nextWeekly(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "07:15"), repeat: "weekly:1,2,3,4,5", remind: true }],
+  },
   // The shapes the habit and weekly repeat tips suggest, with the user's own title (tips by moment, 2026-11-02)
   { text: "stretch every day 7am", expect: [{ type: "createEvent", title: "Stretch", localDateTime: nextTime("07:00"), repeat: "daily", remind: true }] },
   { text: "piano lesson every tue 4pm", expect: [{ type: "createEvent", title: "Piano lesson", localDateTime: nextWeekly(["Tuesday"], "16:00"), repeat: "weekly:2" }] },

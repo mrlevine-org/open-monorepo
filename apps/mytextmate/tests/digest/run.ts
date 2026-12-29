@@ -999,6 +999,28 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    // Asked for by Mr. Levine, to clock in (#1163).
+    name: "a reminder on five weekdays texts once each workday at its time, and not on the weekend",
+    async run() {
+      const t = setUp();
+      t.fake.sqlite.exec(`
+        INSERT INTO events (id, userId, title, dateTime, input, repeat, remindAt)
+        VALUES ('clock', 'student', 'Clock in', '2026-11-02T12:15:00.000Z', 'test', 'weekly:1,2,3,4,5', '2026-11-02T12:15:00.000Z');
+      `);
+      const at: string[] = [];
+      const outputs = { Test: { name: "Test", send: async (_address: string, body: string) => (t.sent.push(body), at.push(now.toISOString().slice(0, 16)), { id: "r" }) } };
+      let now = new Date("2026-11-02T05:00:00.000Z");
+      // Every 5 minutes from Monday to the Tuesday after.
+      for (; now < new Date("2026-11-10T05:00:00.000Z"); now = new Date(now.getTime() + 5 * 60_000)) {
+        await sendDueReminders({ db: t.fake.db, outputs, now });
+        await rollPastRepeats(t.fake.db, now);
+      }
+      const days = ["02", "03", "04", "05", "06", "09"].map((day) => `2026-11-${day}T12:15`);
+      const ok = JSON.stringify(at) === JSON.stringify(days) && t.sent.every((body) => body === "Reminder: Clock in at 7:15 AM");
+      return ok ? undefined : `sent ${JSON.stringify(t.sent)} at ${JSON.stringify(at)}`;
+    },
+  },
+  {
     // An auto-responder answering every reply would keep a loop going forever (2026-11-04).
     name: "past 20 replies an hour, texts get no reply and no AI, but STOP is still answered",
     async run() {
