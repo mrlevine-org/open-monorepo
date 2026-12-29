@@ -2,8 +2,8 @@
   "issues": {
     "753": {
       "title": "mytextmate: set \"the night before\" reminders for the evening before",
-      "before": "6067c76c6e59ffd79acdecfb6e1d587d7d7aba26",
-      "fix": "a7563d8bdaad1c88ccdd6d21caa15c7a50fa769f",
+      "before": "cd8eab14a2c2e6192951e312b6a2309c00dd5349",
+      "fix": "c16bf1f032fea5a6719259d6b48bc94ae6913acb",
       "app": "apps/mytextmate",
       "tests": [
         "tests/interpreter/run.ts"
@@ -16,8 +16,8 @@
     },
     "747": {
       "title": "mytextmate: read \"next Monday\" and a date with its weekday right",
-      "before": "47bf531c19f320c6feb4d4ccaa9e9336d838986c",
-      "fix": "5285c6cd0b2fd47475f4809dc3b8803820a6396b",
+      "before": "8dc037b6c9eb8112eed575247ffb0568072ea290",
+      "fix": "65d3e9f7e0b444e6bb7630f4d7051e21db84a755",
       "app": "apps/mytextmate",
       "tests": [
         "tests/interpreter/run.ts"
@@ -30,8 +30,8 @@
     },
     "738": {
       "title": "mytextmate: give no reply to an app's follow-up after its invite link",
-      "before": "6653dc39d6b33037d5bf7f469db55ae3d9932dff",
-      "fix": "3bd80dd3c3afd42f38cb4150162b3e22b6c6463e",
+      "before": "06a1d8542069624f285a180ffc9c0eb5fe3c96e4",
+      "fix": "e18d867891257d94fdb364a4badc1c798c809cad",
       "app": "apps/mytextmate",
       "tests": [
         "tests/connect/run.ts"
@@ -43,8 +43,8 @@
     },
     "601": {
       "title": "mytextmate: read \"to do list done\" as a to-do word",
-      "before": "350d64656b90160d480e909b93dd62797899f0cd",
-      "fix": "111ebb1bbf1de6d648559ff276a13d671a9e4a6c",
+      "before": "ffeb81705fec90aca698c175957e98babd90a919",
+      "fix": "0a299cb71eb4702021c6cfe02b7056a0235bd85d",
       "app": "apps/mytextmate",
       "tests": [
         "tests/connect/run.ts"
@@ -56,8 +56,8 @@
     },
     "1001": {
       "title": "heyyy: let browsers keep a site's page for 5 minutes",
-      "before": "a2afd05ca91018f5f03ff0dcd403b50cc64304e3",
-      "fix": "c7bac3010d8990cd879a8b9d459f87aec5a862fa",
+      "before": "452161e9d5fcb4a84ab168f5fd0fa2c4dc20261c",
+      "fix": "e4c9b2a69bf57b8ba20b8c9a17c6ff7769291fbc",
       "app": "apps/heyyy",
       "tests": [
         "test/serve.test.ts"
