@@ -10,7 +10,7 @@ terms stay word for word: carriers check them.
 
 # Terms of Use
 
-Last updated: December 20, 2026
+Last updated: December 29, 2026
 
 ## Intro: mrlevine.org
 
@@ -64,7 +64,7 @@ MyTextMate is a reminder service, not a replacement for Canvas: texts can be lat
 
 - You're responsible for what you ask to put on your site: you must have the right to use its words and photos.
 - We can decline a request, and say why.
-- Requests are public (see the Privacy Policy), so keep private things out of them.
+- What you ask for is private, but the change it makes to your site is public (see the Privacy Policy).
 
 ## Games and classes
 
