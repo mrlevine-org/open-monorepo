@@ -8,7 +8,7 @@
     "types": "wrangler types --env-file .dev.vars.example",
     "check": "tsc --noEmit",
     "test:worker": "node --import ./tests/register.mjs tests/run.ts",
-    "test": "npm run check && npm run test:worker && node 209/test/run.mjs",
+    "test": "npm run check && npm run test:worker && node 209/test/run.mjs && node plans/test.mjs",
     "db:local": "wrangler d1 migrations apply classroom --local"
   },
   "devDependencies": {
