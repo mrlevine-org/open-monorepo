@@ -2571,9 +2571,11 @@ It changes with your list's time, like "Good evening" at night.` &&
     // Park charts slice 1 (Mr. Levine, 2026-11-17): one source for each starter, and everyone counts, testers too.
     name: "the park files each new user under the last touch before they first became active, and counts testers",
     async run() {
+      const now = new Date("2026-12-17T15:00:00Z");
       const fake = fakeD1();
       await text(fake, "RVSU"); // a new number's first text is the partner-school keyword
-      const at = new Date(Date.now() - 60_000).toISOString();
+      const at = new Date(now.getTime() - 60_000).toISOString();
+      fake.sqlite.prepare("UPDATE messages SET createdAt = ? WHERE userId = (SELECT id FROM users WHERE source = 'rvsu')").run(at);
       fake.sqlite.exec(`
         INSERT INTO users (id, invitedBy) VALUES ('friend', 'K7Q2');
         INSERT INTO users (id, importedAt) VALUES ('app', '2026-11-14T16:09:00Z');
@@ -2594,7 +2596,7 @@ It changes with your list's time, like "Good evening" at night.` &&
           ('st2', 'stray', 'in', 'text', 'Test', 'RVSU', 'done', 'connect:canvas', '${new Date(Date.parse(at) + 17_000).toISOString()}');
         INSERT INTO connections (userId, input, domain, accessToken) VALUES ('stray', 'canvas', 'rvsu.instructure.com', 'x');`);
       const { full } = await import("../../src/parkData.ts");
-      const joined = (await full(fake.db, new Date())).days.at(-1)!.joined;
+      const joined = (await full(fake.db, now)).days.at(-1)!.joined;
       const want = { friend: 1, partner: 2, winback: 1, app: 3, website: 0, other: 1 }; // the tester is other; a first STOP isn't a start
       return JSON.stringify(joined) === JSON.stringify(want) ? undefined : JSON.stringify(joined);
     },
@@ -2606,7 +2608,7 @@ It changes with your list's time, like "Good evening" at night.` &&
     name: "the park counts a STOP after lists as a leaver, people active right now, and a pool of reachable people who aren't active",
     async run() {
       const fake = fakeD1();
-      const now = new Date();
+      const now = new Date("2026-12-17T15:00:00Z");
       const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
       fake.sqlite.exec("INSERT INTO users (id, createdAt) VALUES ('leaver', '2026-01-01T00:00:00Z'), ('replier', '2026-01-01T00:00:00Z'), ('old', '2026-01-01T00:00:00Z')");
       fake.sqlite.prepare("INSERT INTO users (id, createdAt) VALUES ('fresh', ?)").run(ago(3)); // made 3 days ago, never active
