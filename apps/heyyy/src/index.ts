@@ -45,6 +45,7 @@ import { deletePhotos, MAX_PHOTOS, type Photo, PHOTO_FILE, photoFiles, photosFro
 import { DECLINED_MESSAGE, newReviewToken, REVIEW_HEADERS, reviewBody, reviewHash, reviewText } from "./photo-review.ts";
 import { isThemePath, themeResponse } from "./theme.ts";
 import { checkPhotos, checksOf, type Guard, heldNote, isClear, saveChecks, visionGuard } from "./photo-guard.ts";
+import { keptFiles } from "./kept-files.ts";
 import { isPreviewHost, isReserved, redirectFor, serveSite, siteName, type SiteFiles } from "./serve.ts";
 import type { Artifacts } from "./sites.ts";
 
@@ -125,7 +126,7 @@ const LIVE_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})\/live$/;
 const REQUEST_PATH = /^\/sites\/([a-z0-9-]+)\/requests\/([0-9a-f-]{36})(\.json)?$/;
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     // Session cookies are Secure, so every visit moves to https first.
     if (url.protocol === "http:") {
@@ -139,7 +140,16 @@ export default {
     if (site && isReserved(site)) return Response.redirect(`https://heyyy.website${url.pathname}${url.search}`, 301);
     // A form on a site posts to its own address (#105, ADR 0019).
     if (site && request.method === "POST" && url.pathname === FORM_PATH) return submitForm(env.DB, env.EMAIL, request, site);
-    if (site) return serveSite(builder.files(env), site, request, isPreviewHost(url.hostname));
+    if (site) {
+      const preview = isPreviewHost(url.hostname);
+      const files = builder.files(env);
+      const cache = typeof caches === "undefined" ? undefined : caches.default;
+      if (!preview && cache) {
+        const waitUntil = ctx ? (promise: Promise<unknown>) => ctx.waitUntil(promise) : (promise: Promise<unknown>) => void promise.catch(() => {});
+        return serveSite(keptFiles(files, cache, waitUntil), site, request, preview);
+      }
+      return serveSite(files, site, request, preview);
+    }
     if (request.method === "POST") {
       const change = CHANGE_PATH.exec(url.pathname);
       if (change) return changeSite(request, env, change[1]);
