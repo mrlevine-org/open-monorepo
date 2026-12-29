@@ -49,7 +49,7 @@ Shared code goes in `packages/`, only once two apps need it. Every site heyyy se
 
 ## Docs
 
-- **This repo is public, and what's pushed or posted stays public for good,** even on a branch that never merges ([ADR 0039](docs/adr/0039-open-once-in-a-new-repo.md)). Never push or post a secret, a student's data, anyone's phone number or email, or a private deal. Secrets live in `~/secrets/` and in Cloudflare. Never skip the checks, and run `npm install` in a new copy to turn them on.
+- **This repo is public, and what's pushed or posted stays public for good,** even on a branch that never merges ([ADR 0039](docs/adr/0039-open-once-in-a-new-repo.md)). Never push or post a secret, a student's data, anyone's phone number or email, or a private deal. **Private things live only in Cloudflare,** never only on one computer, because Mr. Levine works from several ([classroom ADR 0014](apps/classroom/docs/adr/0014-private-words-in-cloudflare.md)). Never skip the checks, and run `npm install` in a new copy to turn them on.
 - **Each app has a `GLOSSARY.md`:** its few nouns, used the same way in code, the database and chat. The root `GLOSSARY-MAP.md` lists them; there's no root glossary.
 - **Decisions go in `docs/adr/`**, one short page each: what was decided, why, and the date. The whole repo's live in the root `docs/adr/`, and an app's in its own. A choice with a real trade-off gets an ADR; a small rule lives in the closed issue that made it.
 - **The mirror's `CLAUDE.md` follows this one.** A pull request that changes this file also updates `.github/mirror/CLAUDE-remix.md` wherever the change applies to a teacher remixing the site, or its description says `Remix: no change` and why. The `commits` check enforces it.

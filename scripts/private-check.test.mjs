@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addedLines, findPrivate, hasPlace, photoCode, photoProblems, postedText, pushedRefs, skipsChecks } from "./private-check.mjs";
+import { addedLines, askCloudflare, batches, findPrivate, hasPlace, photoCode, photoProblems, postedText, pushedRefs, skipsChecks } from "./private-check.mjs";
 
 // Everything here is made up, and split up so this file passes its own check.
 const at = "@", dash = "-";
@@ -94,4 +94,28 @@ test("a push is stopped by something private in any commit, even one a later com
     assert.equal(push("all clean", "fourth").status, 0);
     assert.match(push("still clean", "ask pat example").stderr, /The message of commit/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("long text is cut into pieces that overlap, in requests that aren't too big", () => {
+  const word = "Pat Example", long = "x".repeat(999_995) + word + "y".repeat(3_000_000);
+  const cut = batches([{ where: "a", text: long }, { where: "b", text: "" }]);
+  assert.ok(cut.length > 1);
+  assert.ok(cut.every((batch) => batch.reduce((sum, piece) => sum + piece.text.length, 0) <= 3_000_000));
+  assert.ok(cut.flat().some((piece) => piece.text.includes(word)));
+  assert.ok(cut.flat().some((piece) => piece.where === "b"));
+});
+
+test("Cloudflare says where, and no answer is never fine", async () => {
+  const answers = (status, body) => async (url, { headers, body: sent }) => {
+    assert.equal(url, "https://www.mrlevine.com/api/private-check");
+    assert.equal(headers.authorization, "Bearer made-up");
+    assert.deepEqual(JSON.parse(sent), { texts: ["one", "two"] });
+    return new Response(body, { status });
+  };
+  const texts = [{ where: "a.md", text: "one" }, { where: "b.md", text: "two" }];
+  assert.deepEqual(await askCloudflare(texts, "made-up", answers(200, '{"stop":[1]}')), ["b.md"]);
+  assert.deepEqual(await askCloudflare(texts, "made-up", answers(200, '{"stop":[]}')), []);
+  await assert.rejects(askCloudflare(texts, "made-up", answers(403, '{"error":"Only Mr. Levine can ask."}')), /Only Mr. Levine/);
+  await assert.rejects(askCloudflare(texts, "made-up", answers(200, "<html>")), /answered 200/);
+  await assert.rejects(askCloudflare(texts, ""), /gh auth login/);
 });
