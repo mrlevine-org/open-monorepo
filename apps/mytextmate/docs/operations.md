@@ -151,12 +151,14 @@ Mr. Levine doesn't run these himself: he asks, and Claude runs them and shows th
   requests a day (10M included). A full `npm run test:ai` is 1,000 to 2,000 AI calls, about $1 to $2. Check again
   if users grow 10 times.
 - **Our partner school** is the Worker secret `PARTNER_SCHOOL` (`src/partner.ts`), as JSON: its name, keyword, Canvas
-  address and our texting minimum. The copy is `~/secrets/mytextmate-partner-school.json`. To change it, edit that file,
-  then `npx wrangler secret put PARTNER_SCHOOL < ~/secrets/mytextmate-partner-school.json`, and text the keyword to check.
-- **HECVAT** (schools slice 2): `npm run hecvat -- <EDUCAUSE's .xlsx>` grades `~/secrets/hecvat.json` against EDUCAUSE's
+  address and our texting minimum. The copy is `mrlevine-private/mytextmate/partner-school.json`, in Cloudflare. To
+  change it, get that file, edit it, put it back, then `npx wrangler secret put PARTNER_SCHOOL < <file>`, and text the
+  keyword to check. (`npx wrangler r2 object get <path> --remote --file <file>`, and `put` with the same options.)
+- **HECVAT** (schools slice 2): `npm run hecvat -- <EDUCAUSE's .xlsx>` grades our answers against EDUCAUSE's
   compliant responses (what a school's copy will flag, by importance, and what's unanswered by tab); add an output path
   to write the filled workbook. EDUCAUSE's HECVAT 4.1.6 is at `~/mytextmate-schools/HECVAT416.xlsx` (outside the repo,
-  never committed: download a new version in a browser, since their site blocks scripts).
+  never committed: download a new version in a browser, since their site blocks scripts). The answers are `mrlevine-private/mytextmate/hecvat.json`, in Cloudflare: change
+  them like the partner school's file.
 - **Vulnerability scan** (monthly, since 2026-11-05): GitHub Actions runs `.github/workflows/security-scan.yml` on the
   1st of each month (OWASP ZAP's active scan of each Worker page, Nuclei on every web address, `npm audit`). Reports
   go to the private Cloudflare bucket `mrlevine-private`, in `security-scan/<date>/`, never to the run's log or
@@ -389,7 +391,7 @@ then `wrangler d1 delete mytextmate-drill --skip-confirmation`. First drill: 5 s
   so `npm run hecvat` works there (about 2 minutes). Remove this item once done.
 - Files from the move on Mr. Levine's computers are deleted once legacy retires (the switch-back needs them until then).
 - Before any school sees the HECVAT: everything `npm run hecvat` lists as "Double-check before sending", one at a time.
-  Remove each `verify` from `~/secrets/hecvat.json` once done, then the file comes back to `docs/`.
+  Remove each `verify` from the answers once done, then the file comes back to `docs/`.
 - Patents (Lazy Texts, LLC): US 11,729,126 ("User-controlled message reminders", granted 2023-08-15, the broader claim, no
   syllabus or OCR needed) is active. US 11,444,898 (narrower: claim 1 needs syllabus reminders by API or OCR) expired
   2026-09-13. Weigh the patents when choosing the open-source license (Apache 2.0, for one, grants a patent license with

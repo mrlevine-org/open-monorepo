@@ -1,23 +1,24 @@
 // The HECVAT, EDUCAUSE's security questionnaire for schools, filled and graded from our answers (schools slice 2,
 // decided 2026-11-04).
-//   npm run hecvat -- <EDUCAUSE's HECVAT .xlsx>                  grades ~/secrets/hecvat.json, writes nothing
+//   npm run hecvat -- <EDUCAUSE's HECVAT .xlsx>                  grades our answers, writes nothing
 //   npm run hecvat -- <EDUCAUSE's HECVAT .xlsx> <filled .xlsx>   also writes the filled workbook
-// The answers live in ~/secrets/hecvat.json until every one is confirmed, one per question ID, each with its evidence in
-// the code or setup. The workbook
-// is EDUCAUSE's (downloaded in a browser: their site blocks scripts) and is never committed, blank or filled.
+// The answers live in the private Cloudflare bucket until every one is confirmed, one per question ID, each with its
+// evidence in the code or setup, so every computer signed in to Cloudflare has the same ones (#1259). The workbook is
+// EDUCAUSE's (downloaded in a browser: their site blocks scripts) and is never committed, blank or filled.
 // Filling writes only the answer cells (columns C and D of each question's row), so every scoring formula, chart and
 // dropdown stays as EDUCAUSE made it, and Excel recalculates the scores when the file opens.
 // Grading reads EDUCAUSE's own compliant response for each question (the "Questions" tab), so it lists what a school's
 // copy will flag, by importance, before we send it.
 
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { readZip, writeZip } from "./zip.mjs";
 
 const [input, output] = process.argv.slice(2);
 if (!input) throw new Error("usage: npm run hecvat -- <EDUCAUSE's HECVAT .xlsx> [filled .xlsx]");
-const { version, answers, ask = {} } = JSON.parse(readFileSync(join(homedir(), "secrets", "hecvat.json"), "utf8"));
+const { version, answers, ask = {} } = JSON.parse(
+  execFileSync("npx", ["wrangler", "r2", "object", "get", "mrlevine-private/mytextmate/hecvat.json", "--remote", "--pipe"], { encoding: "utf8", shell: process.platform === "win32" }),
+);
 
 const entries = readZip(readFileSync(input));
 const file = (name) => entries.find((entry) => entry.name === name);
