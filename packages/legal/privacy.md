@@ -50,10 +50,11 @@ MyTextMate, from Lazy Texts, LLC, texts you a short daily list of what's coming 
 
 ## heyyy.website
 
-- **Collects:** a site owner's email, to send a sign-in code that works for 15 minutes; a cookie that keeps them signed in for 30 days; the requests they send, and any photos in them.
-- **Public:** each request and Get help note becomes a public GitHub issue, word for word, so don't put anything private in one. Photos in requests stay private.
+- **Collects:** a site owner's email, to send a sign-in code that works for 15 minutes; a cookie that keeps them signed in for 30 days; the requests and Get help notes they send, and any photos in them.
+- **Private:** the words of a request or Get help note, and its photos until they go live on the site.
+- **Public:** that a site asked for a change, and the change itself with a one-line summary, on GitHub, even before it goes live. So don't ask us to put anything private on a site.
 - **Visitors' forms:** a message sent through a site's form is emailed to the site's owner and never stored.
-- **Helpers:** GitHub (requests, and the AI that works on them) and Bandwidth (Get help texts).
+- **Helpers:** Cloudflare (the AI that works on requests), GitHub (where that work runs and each change is kept) and Bandwidth (Get help texts).
 
 ## Games and classes
 
