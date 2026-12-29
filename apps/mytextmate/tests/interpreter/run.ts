@@ -357,6 +357,26 @@ const cases: { name: string; run: () => Promise<unknown>; expect: unknown }[] = 
     ],
     expect: [{ actions: [{ type: "readEvents" }] }, { actions: [{ type: "readEvents", days: "all" }] }],
   },
+  // #1241: a repeat we can't do yet is said so, even when the AI leaves it out.
+  {
+    name: "\"every 6 weeks\" says it can't repeat, whatever the AI answers",
+    run: async () => [
+      await interpret("haircut every 6 weeks", { actions: [{ action: "createEvent", title: "Haircut" }] }),
+      await interpret("haircut every 6 weeks", { actions: [{ action: "createEvent", title: "Haircut", repeat: "other" }] }),
+    ],
+    expect: [0, 1].map(() => ({ actions: [{ type: "createEvent", title: "Haircut", unsupportedRepeat: true }] })),
+  },
+  {
+    name: "a repeat we can do, or one of two things added, gets no note that it can't",
+    run: async () => [
+      await interpret("trash every other tues", { actions: [{ action: "createEvent", title: "Trash", repeat: "biweekly", days: ["Tuesday"] }] }),
+      await interpret("haircut every 6 weeks, buy milk", { actions: [{ action: "createEvent", title: "Haircut" }, { action: "createEvent", title: "Buy milk" }] }),
+    ],
+    expect: [
+      { actions: [{ type: "createEvent", title: "Trash", localDateTime: "2026-11-17T23:59", repeat: "biweekly:2", allDay: true }] },
+      { actions: [{ type: "createEvent", title: "Haircut" }, { type: "createEvent", title: "Buy milk" }] },
+    ],
+  },
   // #566: "actually put it back" right after a delete restores the date the delete reply carried, even when the AI leaves it out.
   {
     name: "\"put it back\" after a timed delete brings it back at its date and time",

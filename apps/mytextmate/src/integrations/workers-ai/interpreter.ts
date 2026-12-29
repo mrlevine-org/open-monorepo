@@ -172,7 +172,7 @@ export function workersAiInterpreter(ai: Ai): Interpreter {
         read = readResult(result, context, text);
       }
       const { proposed, claimed, passed } = read;
-      const actions = keptOnTakeBack(read.actions, context, text);
+      const actions = sayCantRepeat(keptOnTakeBack(read.actions, context, text), text);
       let { alreadySaved } = read;
       // Still nothing: a text that names saved events (a pasted calendar, 2026-10-27) only repeats them.
       if (read.empty && !read.chitChat && !read.howTo) alreadySaved = namedEvents(context.events, text);
@@ -188,6 +188,17 @@ export function workersAiInterpreter(ai: Ai): Interpreter {
       };
     },
   };
+}
+
+// "Haircut every 6 weeks" is a repeat MyTextMate can't do yet, and the reply says so whether or not the model did: one
+// left it out 3 of 3 times, so the haircut looked like it would repeat (2026-12-28). Only when the text adds one thing, so
+// the note can't land on another.
+const EVERY_FEW = /\bevery\s+(\d+|two|three|four|five|six|seven|eight|nine|ten|twelve|few|couple(\s+of)?)\s+(hours?|days?|weeks?|months?|years?)\b/i;
+
+function sayCantRepeat(actions: Action[], text: string): Action[] {
+  const [only] = actions;
+  if (actions.length !== 1 || only.type !== "createEvent" || only.repeat || !EVERY_FEW.test(text)) return actions;
+  return [{ ...only, unsupportedRepeat: true }];
 }
 
 // "Just ..." right after a reply that added one thing several times, and something else, takes back only that thing's
