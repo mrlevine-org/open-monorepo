@@ -117,3 +117,5 @@ async function bandwidth(what: string, doFetch: typeof fetch, url: string, init:
   // The body says why Bandwidth refused. Never the request: it holds the number and the text.
   throw new TextError(`Bandwidth ${what} failed: ${response.status} ${await response.text()}`, response.status === 429 || response.status >= 500);
 }
+
+export { MOST_A_DAY, whenToSend, dayOf, toSend } from "./limits.ts";
