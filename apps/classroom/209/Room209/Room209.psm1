@@ -22,6 +22,10 @@ function Read-EnvFile {
     $values
 }
 
+function Get-NextPageUrl($Link) {
+    if ((@($Link) -join ', ') -match '<([^>]+)>;\s*rel="next"') { $Matches[1] }
+}
+
 function Get-CanvasRoster {
     param([Parameter(Mandatory)][hashtable]$Config)
     $canvas = Read-EnvFile $Config.CanvasEnvFile
@@ -36,7 +40,7 @@ function Get-CanvasRoster {
             $response = Invoke-WebRequest -Uri $Url -Headers $headers -UseBasicParsing
             $items += @($response.Content | ConvertFrom-Json)
             $Url = $null
-            if ($response.Headers.Link -match '<([^>]+)>;\s*rel="next"') { $Url = $Matches[1] }
+            $Url = Get-NextPageUrl $response.Headers.Link
         }
         $items
     }

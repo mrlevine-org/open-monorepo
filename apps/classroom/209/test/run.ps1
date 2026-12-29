@@ -285,5 +285,15 @@ Test-Case 'when a username is in two files, the newest slip wins' {
     Assert-Equal $slips[0].Password 'Newpass-New-0002'
 }
 
+# ---- Canvas Link header in Windows PowerShell and PowerShell 7 (#258) ----
+Test-Case 'a Link header finds the next page whether it is a string or a list' {
+    $module = Get-Module Room209
+    $text = '<https://canvas.example/api/v1/courses?page=2>; rel="next", <https://canvas.example/api/v1/courses?page=5>; rel="last"'
+    Assert-Equal (& $module { param($l) Get-NextPageUrl $l } $text) 'https://canvas.example/api/v1/courses?page=2'
+    $list = @('<https://canvas.example/api/v1/courses?page=1>; rel="current"', '<https://canvas.example/api/v1/courses?page=2>; rel="next"')
+    Assert-Equal (& $module { param($l) Get-NextPageUrl $l } $list) 'https://canvas.example/api/v1/courses?page=2'
+    Assert-Equal (& $module { param($l) Get-NextPageUrl $l } @()) ''
+}
+
 if ($script:failures) { Write-Host "`n$($script:failures) failed"; exit 1 }
 Write-Host "`nall passed"
