@@ -42,10 +42,11 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0036](0036-test-the-models-a-home-computer-can-run.md) | Test the models a home computer can run, then decide on buying it | 2026-12-28 |
 | [0037](0037-buy-the-home-computer-if-its-work-is-good.md) | Buy the home computer if its work is good (replaced by 0038) | 2026-12-28 |
 | [0038](0038-local-ai-later.md) | Leave local AI for later, with DeepSeek on Cloudflare as the agent | 2026-12-28 |
+| [0039](0039-open-once-in-a-new-repo.md) | Open once, in a new repo, and never rewrite it again (finishes 0002) | 2026-12-28 |
 
 Recorded in closed issues instead, all 2026-11-30:
 
-- One change per commit, checked by the hook and GitHub: [#3](https://github.com/mrlevine-org/monorepo/issues/3)
-- The roadmap is GitHub Issues: [#7](https://github.com/mrlevine-org/monorepo/issues/7)
-- The whole repo is AGPL-3.0-or-later: [#10](https://github.com/mrlevine-org/monorepo/issues/10)
-- No AI attribution lines: [#12](https://github.com/mrlevine-org/monorepo/issues/12)
+- One change per commit, checked by the hook and GitHub: [#3](https://github.com/mrlevine-org/open-monorepo/issues/3)
+- The roadmap is GitHub Issues: [#7](https://github.com/mrlevine-org/open-monorepo/issues/7)
+- The whole repo is AGPL-3.0-or-later: [#10](https://github.com/mrlevine-org/open-monorepo/issues/10)
+- No AI attribution lines: [#12](https://github.com/mrlevine-org/open-monorepo/issues/12)

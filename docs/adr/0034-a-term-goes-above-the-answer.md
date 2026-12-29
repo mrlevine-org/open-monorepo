@@ -4,7 +4,7 @@ Replaced by [0035](0035-a-term-opens-its-answer.md) on 2026-12-26.
 
 Date: 2026-12-26. Decided by Mr. Levine, while editing Talking to Machines.
 
-Replaces part of [0029](0029-ideas-as-questions.md) and of [#974](https://github.com/mrlevine-org/monorepo/issues/974), which kept a term inside the answer so students guessed before they learned its name.
+Replaces part of [0029](0029-ideas-as-questions.md) and of [#974](https://github.com/mrlevine-org/open-monorepo/issues/974), which kept a term inside the answer so students guessed before they learned its name.
 
 ## Decision
 

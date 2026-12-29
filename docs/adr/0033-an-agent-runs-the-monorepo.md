@@ -1,6 +1,6 @@
 # 0033. An agent runs the monorepo, and Mr. Levine decides in the park
 
-Date: 2026-12-25. Decided by Mr. Levine, in a grill ([#1116](https://github.com/mrlevine-org/monorepo/issues/1116)).
+Date: 2026-12-25. Decided by Mr. Levine, in a grill ([#1116](https://github.com/mrlevine-org/open-monorepo/issues/1116)).
 
 Changed in part by [0036](0036-test-the-models-a-home-computer-can-run.md) on 2026-12-28: the first test's models and the home computer.
 

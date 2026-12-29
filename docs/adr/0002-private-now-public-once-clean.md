@@ -1,6 +1,6 @@
 # 0002. Private now, public once clean
 
-Date: 2026-11-30. Decided by Mr. Levine.
+Date: 2026-11-30. Decided by Mr. Levine. Finished by [0039](0039-open-once-in-a-new-repo.md) on 2026-12-28.
 
 ## Decision
 
