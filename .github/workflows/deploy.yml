@@ -28,7 +28,7 @@ jobs:
           if [ "$MANUAL" = "true" ] || echo "$changed" | grep -qE '^(apps/heyyy/|package-lock\.json$)'; then
             echo "heyyy=true" >> "$GITHUB_OUTPUT"
           fi
-          if [ "$MANUAL" = "true" ] || echo "$changed" | grep -qE '^(apps/mytextmate/|package-lock\.json$)'; then
+          if [ "$MANUAL" = "true" ] || echo "$changed" | grep -qE '^(apps/mytextmate/|packages/legal/|package-lock\.json$)'; then
             echo "mytextmate=true" >> "$GITHUB_OUTPUT"
           fi
           # Also when this file changes, so adding classroom's job (#818) deploys it.
@@ -40,7 +40,8 @@ jobs:
           if [ "$MANUAL" = "true" ] || echo "$changed" | grep -q '^packages/theme/'; then
             names=$(ls -d sites/*/ 2>/dev/null | cut -d/ -f2 | grep -E '^[a-z0-9-]+$')
           else
-            names=$(echo "$changed" | grep -E '^sites/[a-z0-9-]+/' | cut -d/ -f2 | sort -u)
+            # mrlevine.org's pages are the shared privacy policy and terms (#604).
+            names=$(echo "$changed" | sed 's|^packages/legal/|sites/mrlevine-org/|' | grep -E '^sites/[a-z0-9-]+/' | cut -d/ -f2 | sort -u)
           fi
           list=$(for name in $names; do [ -d "sites/$name" ] && echo "$name"; done | jq -R . | jq -sc .)
           echo "sites=${list:-[]}" >> "$GITHUB_OUTPUT"
