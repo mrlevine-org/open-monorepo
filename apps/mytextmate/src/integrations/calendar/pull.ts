@@ -2,8 +2,11 @@
 // turned on MyTextMate's Canvas key can use Canvas's own calendar link. Pulled before each list, like Canvas.
 // A link is as private as a password: it's encrypted, never logged, and never sent back to the app.
 
+import { isBlocked } from "../../core/blocked";
 import { decrypt, encrypt } from "../../core/crypto";
 import { type Pull, PullFailed } from "../../core/digest";
+import type { Output } from "../../core/output";
+import { textUser } from "../../core/send";
 import * as store from "../../core/store";
 import { readCalendar } from "./ics";
 
@@ -21,7 +24,11 @@ export class BadLink extends Error {
   }
 }
 
-export function calendarPull(connectionsKey: string): Pull {
+// Sent once, when a link stops working (Mr. Levine, 2026-12-30).
+const brokenText = (name: string) => `Your calendar "${name}" stopped connecting to MyTextMate, so new events won't show up. Text SETTINGS to add its link again.`;
+
+// `outputs` maps an output name to the output that sends through it, for that text.
+export function calendarPull(connectionsKey: string, outputs: Record<string, Output>): Pull {
   return async (db, userId, now) => {
     const user = await store.findUser(db, userId);
     if (!user) return;
@@ -32,8 +39,8 @@ export function calendarPull(connectionsKey: string): Pull {
         await sync(db, user, calendar.id, new URL(await decrypt(connectionsKey, calendar.url)), now);
       } catch (error) {
         console.warn(`Calendar ${calendar.id} not read: ${error instanceof Error ? error.message : "error"}`);
-        if (error instanceof BadLink && error.gone) await store.markCalendarBroken(db, calendar.id, now);
-        else failed = true;
+        if (!(error instanceof BadLink && error.gone)) failed = true;
+        else if (await store.markCalendarBroken(db, calendar.id, now)) await textUser(db, outputs, { userId, kind: "notice", body: brokenText(isBlocked(calendar.name) ? calendar.site : calendar.name) });
       }
     }
     if (failed) throw new PullFailed("Your calendar", "a calendar didn't answer");
