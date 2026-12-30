@@ -863,7 +863,7 @@ export async function recordRetry(
 // --- Cleanup, hourly ---
 
 // The tables that hold an account's data, children first (each row is tied to the account).
-const USER_TABLES = ["events", "connections", "feedback", "leads", "links", "messages", "sendLog", "contacts"];
+const USER_TABLES = ["events", "connections", "feedback", "leads", "links", "messages", "sendLog", "sessions", "contacts"];
 
 // Accounts with no text in and no text sent since `before` (2 years ago), and created before it, are deleted with
 // everything they hold (Security and Privacy Program, retention; security follow-up 3, 2026-11-05). An opted-out
@@ -1232,4 +1232,107 @@ export async function saveLead(db: D1Database, lead: { userId: string; domain: s
 // Canvas's login. An old row holds only a hash of a dead token, the user and the school picked.
 export async function deleteOldLinks(db: D1Database, before: Date) {
   await db.prepare("DELETE FROM links WHERE expiresAt < ?").bind(before.toISOString()).run();
+}
+
+// --- Signing in to the app (see signIn.ts and migrations/0060_sign_in.sql) ---
+
+// Whether a number may be texted: not after STOP, even from an account since deleted, and not one that refuses our texts.
+export async function canText(db: D1Database, output: string, address: string): Promise<boolean> {
+  const no = await db
+    .prepare(
+      `SELECT 1 FROM contacts JOIN users ON users.id = contacts.userId
+        WHERE contacts.output = ?1 AND contacts.address = ?2 AND (users.optedOut = 1 OR contacts.stoppedAt IS NOT NULL)
+      UNION ALL SELECT 1 FROM optOuts WHERE output = ?1 AND address = ?2`,
+    )
+    .bind(output, address)
+    .first();
+  return !no;
+}
+
+// Saves a new code, unless a limit is reached: at most `max` since `since`, to this number or to all. One query, so two
+// asks at once can't both take the last one. Returns its ID, or null.
+export async function addCode(
+  db: D1Database,
+  { address, codeHash, now }: { address: string; codeHash: string; now: Date },
+  limits: { since: Date; max: number; all: boolean }[],
+): Promise<string | null> {
+  const id = crypto.randomUUID();
+  const under = limits.map(({ all }) => `(SELECT COUNT(*) FROM codes WHERE createdAt > ? ${all ? "" : "AND address = ?"}) < ?`);
+  const { meta } = await db
+    .prepare(`INSERT INTO codes (id, address, codeHash, createdAt) SELECT ?, ?, ?, ? WHERE ${under.join(" AND ")}`)
+    .bind(id, address, codeHash, now.toISOString(), ...limits.flatMap(({ since, max, all }) => [since.toISOString(), ...(all ? [] : [address]), max]))
+    .run();
+  return meta.changes ? id : null;
+}
+
+export async function deleteCode(db: D1Database, id: string) {
+  await db.prepare("DELETE FROM codes WHERE id = ?").bind(id).run();
+}
+
+// Counts a try at the number's newest code, and returns it while it's still good: unused, sent since `since`, and with
+// tries left.
+export async function tryCode(db: D1Database, address: string, tries: number, since: Date): Promise<{ id: string; codeHash: string } | null> {
+  return db
+    .prepare(
+      `UPDATE codes SET tries = tries + 1
+        WHERE id = (SELECT id FROM codes WHERE address = ? ORDER BY createdAt DESC, rowid DESC LIMIT 1) AND usedAt IS NULL AND tries < ? AND createdAt > ?
+        RETURNING id, codeHash`,
+    )
+    .bind(address, tries, since.toISOString())
+    .first<{ id: string; codeHash: string }>();
+}
+
+// Marks a code used. False if it already was, so two right tries at once can't both sign in.
+export async function useCode(db: D1Database, id: string, now: Date): Promise<boolean> {
+  const { meta } = await db.prepare("UPDATE codes SET usedAt = ? WHERE id = ? AND usedAt IS NULL").bind(now.toISOString(), id).run();
+  return meta.changes > 0;
+}
+
+export async function addSession(db: D1Database, token: string, userId: string, now: Date) {
+  const at = now.toISOString();
+  await db.prepare("INSERT INTO sessions (tokenHash, userId, createdAt, usedAt) VALUES (?, ?, ?, ?)").bind(await tokenHash(token), userId, at, at).run();
+}
+
+// Whose session a token is, when it was used since `since`. Saves that it was used, at most once a day.
+export async function useSession(db: D1Database, token: string, now: Date, since: Date): Promise<string | null> {
+  const hash = await tokenHash(token);
+  const session = await db.prepare("SELECT userId, usedAt FROM sessions WHERE tokenHash = ? AND usedAt > ?").bind(hash, since.toISOString()).first<{ userId: string; usedAt: string }>();
+  if (session && now.getTime() - Date.parse(session.usedAt) > 86_400_000) await db.prepare("UPDATE sessions SET usedAt = ? WHERE tokenHash = ?").bind(now.toISOString(), hash).run();
+  return session?.userId ?? null;
+}
+
+export async function deleteSession(db: D1Database, token: string) {
+  await db.prepare("DELETE FROM sessions WHERE tokenHash = ?").bind(await tokenHash(token)).run();
+}
+
+export async function deleteOtherSessions(db: D1Database, userId: string, token: string) {
+  await db.prepare("DELETE FROM sessions WHERE userId = ? AND tokenHash != ?").bind(userId, await tokenHash(token)).run();
+}
+
+// Moves a person to a new number, which starts with a clean record. False when it's someone else's already.
+export async function changeAddress(db: D1Database, userId: string, output: string, address: string): Promise<boolean> {
+  const { meta } = await db
+    .prepare(
+      `UPDATE contacts SET address = ?1, refusedInRow = 0, stoppedAt = NULL, stoppedWhy = NULL WHERE userId = ?2 AND output = ?3
+        AND NOT EXISTS (SELECT 1 FROM contacts AS other WHERE other.output = ?3 AND other.address = ?1 AND other.userId != ?2)`,
+    )
+    .bind(address, userId, output)
+    .run();
+  return meta.changes > 0;
+}
+
+// The welcome to someone who joined outside of texting, for the every-minute job to send and retry.
+export async function queueWelcome(db: D1Database, userId: string, channel: string, body: string, now: Date) {
+  await db
+    .prepare("INSERT INTO messages (id, userId, direction, kind, channel, body, status, attempts, createdAt) VALUES (?, ?, 'out', 'welcome', ?, ?, 'queued', 0, ?)")
+    .bind(crypto.randomUUID(), userId, channel, body, now.toISOString())
+    .run();
+}
+
+// Codes a day old, and sessions unused since `unused`.
+export async function deleteOldSignIns(db: D1Database, now: Date, unused: Date) {
+  await db.batch([
+    db.prepare("DELETE FROM codes WHERE createdAt < ?").bind(new Date(now.getTime() - 86_400_000).toISOString()),
+    db.prepare("DELETE FROM sessions WHERE usedAt < ?").bind(unused.toISOString()),
+  ]);
 }

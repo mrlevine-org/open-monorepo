@@ -6,6 +6,7 @@ interface __BaseEnv_Env {
 	EMAIL: SendEmail;
 	DIGESTS: Queue;
 	TEXTS: Queue;
+	SIGN_IN_LIMIT: RateLimit;
 	AI: Ai;
 	ASSETS: Fetcher;
 	BANDWIDTH_ACCOUNT_ID: string;

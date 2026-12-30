@@ -16,6 +16,7 @@ Find what an attacker could do to students' data, to our number, or to the servi
    - `/bandwidth/inbound`: Bandwidth's callbacks, guarded by HTTP Basic. A forged one could make us text any number.
    - Canvas pages (`/canvas/<token>`, the login's return address): one-time links, a school picker, the OAuth code swap.
    - Settings pages: one-time links, a form that changes a student's settings.
+   - The app's sign-in (`/api/code`, `/api/session`, `/api/phone`): a 6-digit code by text, with limits on codes and guesses. A gap could open someone's account, flood a phone, or run up our texting bill.
    - Invite pages (`/i/<code>`), the website (`www`), and the text-only page.
    - The admin park (`/park`, `/park/data`): behind Cloudflare Access, checked again in the Worker.
 2. **Texts in as an attack surface**: every text is untrusted input read by an AI that turns it into actions (prompt injection, a text that makes the AI act on another user's data, resource abuse, texting loops).

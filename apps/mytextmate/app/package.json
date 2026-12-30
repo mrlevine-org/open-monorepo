@@ -6,7 +6,8 @@
   "scripts": {
     "start": "ng serve --host 0.0.0.0",
     "build": "ng build",
-    "test": "node test/screens.mjs"
+    "test": "node test/screens.mjs",
+    "live": "ng serve --configuration live --host 0.0.0.0"
   },
   "dependencies": {
     "@angular/common": "^22.3.4",

@@ -30,6 +30,9 @@
     }
   ],
   "ai": { "binding": "AI" },
+  // Signing in to the app: at most 20 asks a minute from one internet address (see src/signIn.ts). High enough for a
+  // class on one school's Wi-Fi.
+  "ratelimits": [{ "name": "SIGN_IN_LIMIT", "namespace_id": "1334", "simple": { "limit": 20, "period": 60 } }],
   // Cloudflare Email, for paying schools' weekly usage reports (src/schoolReport.ts). It can send only to Mr. Levine,
   // who forwards them (decided 2026-11-09), so a bug can never email students' names anywhere else.
   "send_email": [
