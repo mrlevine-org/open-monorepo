@@ -101,7 +101,6 @@ What MyTextMate does and why, with the date and reason for each decision. It cam
 
 ## Long-term ideas (after the MVP)
 
-- Open source (Mr. Levine, 2026-11-13): the whole repo goes public once the security reviewer signs off (see Open Source).
 - A new lightweight app in the stores (Mr. Levine, 2026-11-15), in place of the old one, which breaks past sign-in since legacy's functions went: likely one screen that starts MyTextMate by text.
 - Flexible schedule: different times on different days ("weekends 10am"), several digests a day ("7am and 9pm"), one-off changes ("skip tomorrow"). Legacy has one send time per student, so move day doesn't need it (measured 2026-10-24).
 - More inputs: photos and screenshots, Canvas, and many more after that.
