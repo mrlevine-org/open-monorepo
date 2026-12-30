@@ -9,6 +9,12 @@ import { Store, wordsOf } from "./store";
 
 addIcons({ arrowForwardOutline, helpOutline, schoolOutline });
 
+// By name or initials.
+export function matches({ name }: School, search: string): boolean {
+  const words = search.trim().toLowerCase();
+  return name.toLowerCase().includes(words) || (name.match(/\b[A-Z]/g) ?? []).join("").toLowerCase().includes(words);
+}
+
 @Component({
   selector: "app-school",
   imports: [IonButton, IonContent, IonIcon, IonItem, IonLabel, IonRouterLink, IonSearchbar, IonSpinner, Loading, Problem, RouterLink],
@@ -60,10 +66,7 @@ export class SchoolPage {
   protected readonly isNew = computed(() => !this.current() && !this.store.account()?.calendars.length);
   protected readonly schools = signal<School[] | null>(null);
   protected readonly search = signal("");
-  protected readonly found = computed(() => {
-    const words = this.search().trim().toLowerCase();
-    return (this.schools() ?? []).filter(({ name }) => name.toLowerCase().includes(words) || (name.match(/\b[A-Z]/g) ?? []).join("").toLowerCase().includes(words));
-  });
+  protected readonly found = computed(() => (this.schools() ?? []).filter((school) => matches(school, this.search())));
   protected readonly connecting = signal("");
   protected readonly problem = signal("");
 

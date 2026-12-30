@@ -26,6 +26,11 @@ export class LiveApi extends Api {
     }
   }
 
+  async begin(): Promise<void> {
+    const { token } = await call<{ token: string }>("POST", "guest", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    localStorage.setItem(TOKEN, token);
+  }
+
   openLink(token: string): void {
     sessionStorage.setItem(TOKEN, token);
   }

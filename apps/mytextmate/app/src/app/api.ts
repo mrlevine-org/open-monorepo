@@ -21,7 +21,7 @@ export interface Subscription {
 }
 
 export interface Person {
-  phone: string; // ten digits
+  phone: string; // ten digits, or "" while they're still setting up
   school: School | null;
   settings: Settings;
   subscription: Subscription;
@@ -84,6 +84,7 @@ export class Problem extends Error {}
 export abstract class Api {
   abstract sendCode(phone: string): Promise<void>;
   abstract checkCode(phone: string, code: string): Promise<void>; // signs in, or moves the person signed in to this number
+  abstract begin(): Promise<void>; // starts setup for someone new, who gives their number at the end of it
   abstract openLink(token: string): void; // signs in with the settings link in a text, for as long as it works
   abstract signOut(): Promise<void>;
   abstract deleteAccount(): Promise<void>;
