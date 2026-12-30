@@ -30,7 +30,7 @@ function setUp() {
     const headers = { "Content-Type": type, ...(token && { Authorization: `Bearer ${token}` }) };
     const request = new Request(`https://app.mytextmate.com/api/${path}`, { method, headers, ...(body && { body: JSON.stringify(body) }) });
     const now = new Date(START + at.ms);
-    const response = ((await signInApi(request, { db, output, now, allow: async () => at.allow })) ?? (await appApi(request, { db, now, pull: async () => {} })))!;
+    const response = ((await signInApi(request, { db, output, now, allow: async () => at.allow })) ?? (await appApi(request, { db, now, pull: async () => {}, connectionsKey: "", allow: async () => true })))!;
     return { status: response.status, ...((await response.json()) as { token?: string; isNew?: boolean; person?: { phone: string }; problem?: string }) };
   };
   const lastCode = () => texts.at(-1)!.body.match(/\d{6}/)![0];

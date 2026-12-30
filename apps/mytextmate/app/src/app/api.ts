@@ -49,7 +49,9 @@ export interface Item {
 export interface Calendar {
   id: string;
   name: string;
-  url: string;
+  url: string; // only a new one's: a saved link stays private
+  site?: string; // where a saved one is from, "calendar.google.com"
+  broken?: boolean; // its link stopped working
 }
 
 export interface Choice<T> {

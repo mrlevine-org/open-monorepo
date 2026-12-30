@@ -11,6 +11,7 @@ import { bandwidthConfig } from "./integrations/bandwidth/client";
 import { canvasConnect, canvasPage } from "./integrations/canvas/connect";
 import { queueCanvasNudges } from "./integrations/canvas/nudge";
 import { queueInviteThanks } from "./thanks";
+import { calendarPull } from "./integrations/calendar/pull";
 import { canvasPull } from "./integrations/canvas/pull";
 import { isFromBandwidth, parseBandwidthCallbacks, parseBandwidthDeliveries } from "./integrations/bandwidth/input";
 import { bandwidthOutput } from "./integrations/bandwidth/output";
@@ -185,7 +186,7 @@ async function retryText(textId: string, env: Env): Promise<void> {
 
 // Inputs that bring a user's events up to date before each digest.
 function pullsOf(env: Env) {
-  return [canvasPull({ clientSecret: env.CANVAS_CLIENT_SECRET, connectionsKey: env.CONNECTIONS_KEY }, outputsOf(env))];
+  return [canvasPull({ clientSecret: env.CANVAS_CLIENT_SECRET, connectionsKey: env.CONNECTIONS_KEY }, outputsOf(env)), calendarPull(env.CONNECTIONS_KEY)];
 }
 
 // Every output the Worker can send through, by name. The test outputs exist only in local runs.
@@ -313,7 +314,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     const allow = async () => (await env.SIGN_IN_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "none" })).success;
     const signIn = await signInApi(request, { db: env.DB, output: outputsOf(env).Bandwidth, now: new Date(), allow });
     if (signIn) return signIn;
-    const app = await appApi(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0] });
+    const app = await appApi(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0], connectionsKey: env.CONNECTIONS_KEY, allow });
     if (app) return app;
     // The Canvas link's preview card (see canvas/connect.ts), from the website's files.
     if (url.pathname === "/site/img/og-canvas.png") return env.ASSETS.fetch(request);

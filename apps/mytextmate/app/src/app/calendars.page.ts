@@ -5,7 +5,7 @@ import { IonAccordion, IonAccordionGroup, IonButton, IonContent, IonIcon, IonInp
 import { addIcons } from "ionicons";
 import { addOutline, trashOutline } from "ionicons/icons";
 import { Loading, Saved } from "./parts";
-import { Store } from "./store";
+import { newId, Store } from "./store";
 
 addIcons({ addOutline, trashOutline });
 
@@ -34,14 +34,15 @@ addIcons({ addOutline, trashOutline });
           <div>
             <ion-accordion-group [value]="open()" (ionChange)="opened($event)">
               @for (calendar of calendars; track calendar.id) {
-                <ion-accordion [value]="calendar.id" [class.new-event]="calendar.id.startsWith('new-')">
+                <ion-accordion [value]="calendar.id" [class.new-event]="store.added.has(calendar.id)">
                   <ion-item slot="header" class="event">
                     <img slot="start" class="source" src="images/calendar.webp" alt="">
-                    <ion-label>{{ calendar.name || "(unnamed calendar)" }}</ion-label>
+                    <ion-label>{{ calendar.name || "(unnamed calendar)" }}@if (calendar.broken) {<p>This link stopped working. Delete it, then add its new link.</p>}</ion-label>
                   </ion-item>
                   <div slot="content" class="editor">
-                    <ion-item><ion-input label="Name:" labelPlacement="stacked" placeholder="(unnamed calendar)" [value]="calendar.name" (ionInput)="store.saveCalendar({ id: calendar.id, url: calendar.url, name: $event.detail.value ?? '' }, true)" /></ion-item>
-                    <ion-item><ion-input type="url" label="URL:" labelPlacement="stacked" placeholder="https://example.com/calendar.ics" [value]="calendar.url" (ionInput)="store.saveCalendar({ id: calendar.id, name: calendar.name, url: $event.detail.value ?? '' }, true)" /></ion-item>
+                    <ion-item><ion-input label="Name:" labelPlacement="stacked" placeholder="(unnamed calendar)" [value]="calendar.name" (ionInput)="store.saveCalendar({ ...calendar, name: $event.detail.value ?? '' }, true)" /></ion-item>
+                    @if (calendar.site) { <p>From {{ calendar.site }}. Its link is saved, and kept private.</p> }
+                    @else { <ion-item><ion-input type="url" label="URL:" labelPlacement="stacked" placeholder="https://example.com/calendar.ics" [value]="calendar.url" (ionInput)="store.saveCalendar({ ...calendar, url: $event.detail.value ?? '' }, true)" /></ion-item> }
                     <ion-button class="delete" color="danger" (click)="store.deleteCalendar(calendar.id)"><ion-icon slot="start" aria-hidden="true" name="trash-outline" />Delete</ion-button>
                   </div>
                 </ion-accordion>
@@ -71,7 +72,8 @@ export class CalendarsPage {
   }
 
   protected add(): void {
-    const id = `new-${Date.now()}`;
+    const id = newId();
+    this.store.added.add(id);
     this.store.saveCalendar({ id, name: "", url: "" });
     setTimeout(() => this.open.set(id)); // once it's on the page
   }

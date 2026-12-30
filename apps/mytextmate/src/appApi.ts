@@ -5,6 +5,8 @@
 //   PUT    /api/events/<id>    {title, due, ...}  one of their own, new or changed; {hidden} hides or shows a Canvas item
 //   DELETE /api/events/<id>
 //   PUT    /api/events/<id>/done  {done}         checks one off, or back on; a repeat's <id> ends in its day, "@2027-01-05"
+//   PUT    /api/calendars/<id> {name, url}       a new calendar link, or with no url, a new name for one
+//   DELETE /api/calendars/<id>                   takes its events with it
 //   GET    /api/list                             the next daily list, in parts
 //   GET    /api/schools                          every school that can connect
 //   POST   /api/school         {domain}          {url} of the school's Canvas login
@@ -18,20 +20,28 @@ import { fallsOnDay, nextOccurrence, repeatWords, withoutSkip, withSkip } from "
 import { localDate } from "./core/schedule";
 import * as store from "./core/store";
 import { formatForUser, localToUtc, toLocal } from "./core/time";
+import { addCalendar, BadLink } from "./integrations/calendar/pull";
 import { canvasLogin, KNOWN_SCHOOLS, schoolOf } from "./integrations/canvas/connect";
 import { appSettings, nextList, saveAppSettings } from "./settings";
 import { type Body, json, read, SIGNED_OUT, signedIn } from "./signIn";
 
 const MAX_BODY = 20_000;
 const MAX_EVENTS = 500; // of their own
+const MAX_CALENDARS = 10;
 const TYPES = ["Appointment", "Assignment", "Event", "Exam", "Meeting", "Note", "Quiz"];
 const APPOINTMENTS = ["Appointment", "Meeting"]; // what they go to
+
+const NEW_ID = /^[0-9a-f-]{32,36}$/; // the app makes a new one's ID, as random as ours
 
 const PROBLEMS = {
   request: [400, "Something was missing. Please try again."],
   past: [400, "That time has already passed. Pick one still ahead."],
   repeat: [400, "An event that repeats needs a date."],
   school: [400, "That school can't connect yet."],
+  link: [400, "That link isn't a calendar we can read. Copy its .ics link and try again."],
+  noAnswer: [502, "That calendar didn't answer. Please try again in a minute."],
+  calendars: [409, `That's ${MAX_CALENDARS} calendars, the most you can have. Delete one first.`],
+  busy: [429, "That's a lot of tries. Please wait a minute, then try again."],
   signedOut: SIGNED_OUT,
   stopped: [403, "You texted STOP, so your texts are off. Text START to MyTextMate, then open the app again."],
   gone: [404, "That event is already gone."],
@@ -42,10 +52,13 @@ const problem = (name: keyof typeof PROBLEMS) => json({ problem: PROBLEMS[name][
 interface Deps {
   db: D1Database;
   now: Date;
-  pull: Pull;
+  pull: Pull; // Canvas's
+  connectionsKey: string;
+  allow: () => Promise<boolean>; // false when this internet address has asked too much this minute
 }
 
-export async function appApi(request: Request, { db, now, pull }: Deps): Promise<Response | null> {
+export async function appApi(request: Request, deps: Deps): Promise<Response | null> {
+  const { db, now, pull } = deps;
   const [, root, name, id, done, ...rest] = new URL(request.url).pathname.split("/");
   if (root !== "api" || rest.length) return null;
   const userId = await signedIn(request, { db, now });
@@ -77,6 +90,11 @@ export async function appApi(request: Request, { db, now, pull }: Deps): Promise
     }
     case "PUT events/id/done":
       return typeof body.done === "boolean" ? finish(db, user, now, id, body.done) : problem("request");
+    case "PUT calendars/id":
+      return saveCalendar(user, id, body, deps);
+    case "DELETE calendars/id":
+      await store.deleteCalendar(db, user.id, id);
+      return json({});
     case "GET list":
       return list(db, user, now);
     case "GET schools":
@@ -91,10 +109,11 @@ export async function appApi(request: Request, { db, now, pull }: Deps): Promise
 }
 
 async function account(db: D1Database, user: store.User, now: Date): Promise<Response> {
-  const [contacts, connection, { courses, groups }, dated, hidden, todos] = await Promise.all([
+  const [contacts, connection, { courses, groups }, calendars, dated, hidden, todos] = await Promise.all([
     store.listContacts(db, user.id),
     store.findConnection(db, user.id, "canvas"),
     store.listCourses(db, user.id),
+    store.listCalendars(db, user.id),
     store.listEvents(db, user.id, now),
     store.listHiddenEvents(db, user.id, now),
     store.listTodos(db, user.id),
@@ -107,7 +126,7 @@ async function account(db: D1Database, user: store.User, now: Date): Promise<Res
     due: event.dateTime && localTime(new Date(event.dateTime), user.timeZone),
     allDay: !!event.allDay,
     repeats: event.repeat ? repeatWords(event.repeat) : "",
-    source: event.externalId ? "canvas" : "text",
+    source: !event.externalId ? "text" : event.externalId.startsWith("ics:") ? "calendar" : "canvas",
     hidden: isHidden,
   });
   return json({
@@ -117,6 +136,7 @@ async function account(db: D1Database, user: store.User, now: Date): Promise<Res
       settings: appSettings(user),
     },
     items: [...dated.filter((event) => !event.done).map((event) => shown(event)), ...hidden.filter((event) => !event.done).map((event) => shown(event, true)), ...todos.map((event) => shown(event))],
+    calendars: calendars.map(({ id, name, site, brokenAt }) => ({ id, name, url: "", site, broken: !!brokenAt })),
     courses: courses.map((course) => ({ value: course.id, label: classLabel(course) })),
     groups: groups.map((group) => ({ value: group.id, label: group.name })),
   });
@@ -130,8 +150,7 @@ async function saveEvent(db: D1Database, user: store.User, now: Date, id: string
     return json({});
   }
   const { title, type, course, due, allDay } = body;
-  // The app makes a new event's ID, as random as ours.
-  if ((!event && !/^[0-9a-f-]{32,36}$/.test(id)) || typeof title !== "string" || !title.trim() || typeof type !== "string" || typeof course !== "string") return problem("request");
+  if ((!event && !NEW_ID.test(id)) || typeof title !== "string" || !title.trim() || typeof type !== "string" || typeof course !== "string") return problem("request");
   if (due !== null && (typeof due !== "string" || !isLocalTime(due))) return problem("request");
   const was = event?.dateTime ?? null;
   const same = due !== null && was !== null && due === localTime(new Date(was), user.timeZone);
@@ -162,6 +181,20 @@ async function saveEvent(db: D1Database, user: store.User, now: Date, id: string
     MAX_EVENTS,
   );
   return kept ? json({}) : problem("full");
+}
+
+async function saveCalendar(user: store.User, id: string, { name, url }: Body, { db, now, connectionsKey, allow }: Deps): Promise<Response> {
+  if (!NEW_ID.test(id) || typeof name !== "string") return problem("request");
+  const words = name.trim().slice(0, 60);
+  if (!url) return (await store.renameCalendar(db, user.id, id, words)) ? json({}) : problem("request");
+  if (typeof url !== "string") return problem("request");
+  if (!(await allow())) return problem("busy");
+  try {
+    return (await addCalendar(db, user, connectionsKey, { id, name: words, link: url, max: MAX_CALENDARS }, now)) ? json({}) : problem("calendars");
+  } catch (error) {
+    console.warn(`New calendar not read: ${error instanceof Error ? error.message : "error"}`);
+    return problem(error instanceof BadLink ? "link" : "noAnswer");
+  }
 }
 
 // Done as by text: a one-time event leaves the list, and a repeat skips that day. Undone, it's as it was.

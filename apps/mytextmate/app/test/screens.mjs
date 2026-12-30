@@ -103,7 +103,7 @@ for (mode of ["md", "ios"]) {
       await expect("calendars next", page.getByRole("heading", { name: "My Calendars" }));
       await page.getByRole("button", { name: /Add/ }).click();
       await page.getByLabel("URL:").locator("visible=true").fill("https://example.com/a.ics");
-      await expect("a saved calendar", page.getByText("Saved", { exact: true }));
+      await expect("a saved calendar", page.getByText("From example.com."));
       await look("calendar-open");
       await tab(page, "Home");
       await expect("their Canvas work", page.getByText("Essay 2 draft"));
