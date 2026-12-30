@@ -1,0 +1,184 @@
+<ion-segment aria-label="Home" [value]="view()" (ionChange)="show($event.detail.value)">
+  <ion-segment-button value="events"><ion-icon aria-hidden="true" name="calendar-number" /><ion-label>Events</ion-label></ion-segment-button>
+  <ion-segment-button value="preferences"><ion-icon aria-hidden="true" name="options" /><ion-label>Preferences</ion-label></ion-segment-button>
+  <ion-segment-button value="preview"><ion-icon aria-hidden="true" name="chatbox" /><ion-label>Preview</ion-label></ion-segment-button>
+</ion-segment>
+
+<ion-content>
+  <div class="container">
+    @if (settings(); as settings) {
+      @switch (view()) {
+        @case ("events") {
+          <div class="heading-row">
+            <h1 class="heading">My Events</h1>
+            <ion-button (click)="addItem()"><ion-icon slot="start" aria-hidden="true" name="add-outline" />Add<span class="wide">&nbsp;Event</span></ion-button>
+          </div>
+          @if (!items().length) {
+            <p>Nothing here yet. Add an event, or connect your school or calendar in Account.</p>
+          }
+          <div>
+            <ion-accordion-group [value]="open()" (ionChange)="opened($event)">
+              @for (item of items(); track item.id) {
+                @if (item.source === "text") {
+                  <ion-accordion [value]="item.id" [class.new-event]="item.id.startsWith('new-')">
+                    <ion-item slot="header" class="event">
+                      <img slot="start" class="source" [src]="image(item)" alt="MyTextMate">
+                      <ion-label>
+                        <p class="when">{{ formatDue(item.due) }}</p>
+                        <p>@if (item.course && settings.showClass) {{{ item.course }}&nbsp;}@if (item.type) {{{ item.type }}:&nbsp;}{{ item.title || "(unnamed event)" }}</p>
+                      </ion-label>
+                    </ion-item>
+                    <div slot="content" class="editor">
+                      <ion-item>
+                        <ion-input label="Event Name:" labelPlacement="stacked" placeholder="(unnamed event)" [value]="item.title" (ionInput)="store.saveItem({ ...item, title: $event.detail.value ?? '' }, true)" />
+                      </ion-item>
+                      <ion-item>
+                        <ion-select label="Event Type:" labelPlacement="stacked" [value]="item.type" (ionChange)="store.saveItem({ ...item, type: $event.detail.value })">
+                          <ion-select-option value="">None</ion-select-option>
+                          @for (type of EVENT_TYPES; track type) { <ion-select-option [value]="type">{{ type }}</ion-select-option> }
+                        </ion-select>
+                      </ion-item>
+                      @if (courses().length) {
+                        <ion-item>
+                          <ion-select label="Event Course:" labelPlacement="stacked" [value]="item.course" (ionChange)="store.saveItem({ ...item, course: $event.detail.value })">
+                            <ion-select-option value="">None</ion-select-option>
+                            @for (course of courses(); track course.value) { <ion-select-option [value]="course.label">{{ course.label }}</ion-select-option> }
+                          </ion-select>
+                        </ion-item>
+                      }
+                      <ion-item>
+                        <ion-input type="datetime-local" label="Event Date:" labelPlacement="stacked" helperText="With no date, it's a to-do." [value]="item.due" (ionInput)="store.saveItem({ ...item, due: $event.detail.value || null }, true)" />
+                      </ion-item>
+                      <ion-button class="delete" color="danger" (click)="store.deleteItem(item.id)"><ion-icon slot="start" aria-hidden="true" name="trash-outline" />Delete</ion-button>
+                    </div>
+                  </ion-accordion>
+                } @else {
+                  <ion-item class="event">
+                    <img slot="start" class="source" [src]="image(item)" [alt]="sourceName(item)">
+                    <ion-toggle [checked]="!item.hidden" (ionChange)="store.saveItem({ ...item, hidden: !$event.detail.checked })">
+                      <span class="when">{{ formatDue(item.due) }}</span><br>
+                      @if (item.course && settings.showClass) {{{ item.course }}&nbsp;}@if (item.type) {{{ item.type }}:&nbsp;}{{ item.title }}
+                    </ion-toggle>
+                  </ion-item>
+                }
+              }
+            </ion-accordion-group>
+          </div>
+        }
+
+        @case ("preferences") {
+          <h1 class="heading">My Preferences</h1>
+          <div>
+            <h2 class="label">Text me on:</h2>
+            <ion-item>
+              <ion-select aria-label="Days" placeholder="No days" [multiple]="true" [value]="settings.days" (ionChange)="store.saveSettings({ days: $event.detail.value })">
+                @for (day of DAYS; track day.value) { <ion-select-option [value]="day.value">{{ day.label }}</ion-select-option> }
+              </ion-select>
+            </ion-item>
+            <div class="row">
+              <ion-item>
+                <ion-select aria-label="Time" [value]="settings.sendTime" (ionChange)="store.saveSettings({ sendTime: $event.detail.value })">
+                  @for (time of sendTimes(); track time.value) { <ion-select-option [value]="time.value">{{ time.label }}</ion-select-option> }
+                </ion-select>
+              </ion-item>
+              <ion-item class="grow">
+                <ion-select aria-label="Time zone" [value]="settings.timeZone" (ionChange)="store.saveSettings({ timeZone: $event.detail.value })">
+                  @for (zone of timeZones(); track zone.value) { <ion-select-option [value]="zone.value">{{ zone.label }}</ion-select-option> }
+                </ion-select>
+              </ion-item>
+            </div>
+
+            <h2 class="label">Greet me with:</h2>
+            <div class="row">
+              <ion-item>
+                <ion-select aria-label="Greeting" [value]="settings.greeting" (ionChange)="store.saveSettings({ greeting: $event.detail.value })">
+                  @for (greeting of greetings(); track greeting.value) { <ion-select-option [value]="greeting.value">{{ greeting.label }}</ion-select-option> }
+                </ion-select>
+              </ion-item>
+              <ion-item class="grow">
+                <ion-input aria-label="Your preferred name" placeholder="(your preferred name)" autocomplete="nickname" [maxlength]="30" [value]="settings.name" (ionInput)="store.saveSettings({ name: $event.detail.value ?? '' }, true)" />
+              </ion-item>
+            </div>
+
+            <h2 class="label">Send me up to:</h2>
+            <ion-item>
+              <ion-select aria-label="How many events" [value]="settings.maxItems" (ionChange)="store.saveSettings({ maxItems: $event.detail.value })">
+                @for (max of maxItems(); track max.value) { <ion-select-option [value]="max.value">{{ max.label }}</ion-select-option> }
+              </ion-select>
+            </ion-item>
+            <ion-item>
+              <ion-select aria-label="How many days ahead" [value]="settings.lookAheadDays" (ionChange)="store.saveSettings({ lookAheadDays: $event.detail.value })">
+                @for (days of lookAhead(); track days.value) { <ion-select-option [value]="days.value">{{ days.label }}</ion-select-option> }
+              </ion-select>
+            </ion-item>
+
+            @if (school()) {
+              <h2 class="label">For Canvas events:</h2>
+              @if (courses().length) {
+                <ion-item>
+                  <ion-select label="Show me events from course:" labelPlacement="stacked" placeholder="None" [multiple]="true" [value]="shown(courses(), settings.hiddenCourses)" (ionChange)="store.saveSettings({ hiddenCourses: shown(courses(), $event.detail.value) })">
+                    @for (course of courses(); track course.value) { <ion-select-option [value]="course.value">{{ course.label }}</ion-select-option> }
+                  </ion-select>
+                </ion-item>
+              } @else { <p>You're not in any courses.</p> }
+              @if (groups().length) {
+                <ion-item>
+                  <ion-select label="Show me events from group:" labelPlacement="stacked" placeholder="None" [multiple]="true" [value]="shown(groups(), settings.hiddenGroups)" (ionChange)="store.saveSettings({ hiddenGroups: shown(groups(), $event.detail.value) })">
+                    @for (group of groups(); track group.value) { <ion-select-option [value]="group.value">{{ group.label }}</ion-select-option> }
+                  </ion-select>
+                </ion-item>
+              }
+              <ion-item>
+                <ion-select label="Show me events of type:" labelPlacement="stacked" placeholder="None" [multiple]="true" [value]="shown(CANVAS_TYPES, settings.hiddenTypes)" (ionChange)="store.saveSettings({ hiddenTypes: shown(CANVAS_TYPES, $event.detail.value) })">
+                  @for (type of CANVAS_TYPES; track type.value) { <ion-select-option [value]="type.value">{{ type.label }}</ion-select-option> }
+                </ion-select>
+              </ion-item>
+              <ion-item>
+                <ion-toggle [checked]="settings.showClass" (ionChange)="store.saveSettings({ showClass: $event.detail.checked })">Show me the course where each event was created</ion-toggle>
+              </ion-item>
+              <ion-item>
+                <ion-toggle [checked]="settings.showCompleted" (ionChange)="store.saveSettings({ showCompleted: $event.detail.checked })">Show me events that I check off in my Canvas to-do list</ion-toggle>
+              </ion-item>
+            }
+          </div>
+        }
+
+        @case ("preview") {
+          <h1 class="heading">My Preview</h1>
+          @if (listProblem(); as text) {
+            <app-problem [text]="text" />
+            <ion-button (click)="loadList()">Try again</ion-button>
+          } @else if (store.list(); as list) {
+            @if (list.goesOut) {
+              <p>Your next text, {{ list.goesOut }}. Tap an event when you finish it.</p>
+              <div class="text">
+                <p>{{ list.opener }}</p>
+                @for (row of list.items; track row.id) {
+                  <button type="button" role="checkbox" class="finish" [attr.aria-checked]="row.done" (click)="store.finish(row.id, !row.done)">
+                    <ion-icon aria-hidden="true" [name]="row.done ? 'checkmark-circle' : 'ellipse-outline'" />
+                    <span>{{ row.when }}<br>{{ row.text }}</span>
+                  </button>
+                }
+                @if (list.todos.length) { <p>To do:</p> }
+                @for (row of list.todos; track row.id) {
+                  <button type="button" role="checkbox" class="finish" [attr.aria-checked]="row.done" (click)="store.finish(row.id, !row.done)">
+                    <ion-icon aria-hidden="true" [name]="row.done ? 'checkmark-circle' : 'ellipse-outline'" />
+                    <span>{{ row.text }}</span>
+                  </button>
+                }
+                @if (list.more) { <p>{{ list.more }}</p> }
+              </div>
+            } @else {
+              <p>No text is coming: every day is off in Preferences.</p>
+            }
+          } @else {
+            <app-loading />
+          }
+        }
+      }
+    } @else {
+      <app-loading />
+    }
+  </div>
+</ion-content>
+<app-saved />
