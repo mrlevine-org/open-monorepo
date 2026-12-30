@@ -4,11 +4,11 @@ WCAG Edition, based on VPAT® Version 2.5 (Information Technology Industry Counc
 
 ## Name of Product/Version
 
-MyTextMate, the service as of November 2026
+MyTextMate, the service as of December 2026
 
 ## Report Date
 
-December 30, 2026 (carousel buttons and picture descriptions fixed; first published November 6, 2026)
+December 30, 2026 (the settings page became the app's screens; first published November 6, 2026)
 
 ## Product Description
 
@@ -17,10 +17,11 @@ remember. Students sign up and use it entirely by text message, in their phone's
 support it:
 
 - **Canvas connection pages** (`beta.mytextmate.com`, moving to `app.mytextmate.com`): a texted, one-time link opens
-  a school search, then the school's own Canvas login, then a confirmation page that offers the settings page.
-- **Settings page** (same address): a texted, one-time link opens a form with the student's list settings (time,
-  time zone, days, greeting, name, items and days ahead, class names, and which Canvas classes, groups and kinds of
-  items show) and a preview of their next list.
+  a school search, then the school's own Canvas login, then a confirmation page that offers their settings.
+- **The app in a browser** (`app.mytextmate.com`): a texted link, or a code texted to their phone, opens the student's
+  events, their list settings (time, time zone, days, greeting, name, items and days ahead, class names, and which
+  Canvas classes, groups and kinds of items show), a preview of their next list, and their account (school, calendar
+  links, phone number, and deleting it all).
 - **Text-only page**: tells visitors to the old web app that everything now happens by text.
 - **Website** (`mytextmate.com`): 14 pages describing the service, plus a "page not found" page, and an invite page
   (`mytextmate.com/i/<code>`) a student's friend opens from a forwarded text, with one button to start by text.
@@ -50,13 +51,17 @@ Charlie Levine, Founder, Lazy Texts, LLC (d/b/a MyTextMate), charlie@mytextmate.
   visible focus; they now show a ring on keyboard focus.
 - **Layout:** every web page in Microsoft Edge at 320 pixels wide (reflow) and 640 pixels wide (200% zoom), with and
   without WCAG 1.4.12's text spacing: no sideways scrolling and no text cut off.
-- **Settings page** (November 10, 2026): the same automated, keyboard and layout checks in Microsoft Edge on each
+- **The app's screens** (December 30, 2026): axe-core on every screen at 390 and 1280 pixels, in its iPhone and Android
+  styles, before every change. In Chromium, every screen at 320 and 1280 pixels, with and without WCAG 1.4.12's text
+  spacing, and Preferences by keyboard. Fixed before release: long choices were cut off, the account tabs ran off the
+  screen at 320 pixels, and the name field had no clear focus ring.
+- **The older settings page** (November 10, 2026; it only answers links texted before December 30): the same automated, keyboard and layout checks in Microsoft Edge on each
   version of the page (new student, Canvas student, saved, with errors, expired), in light and dark mode at 1280, 640
   and 320 pixels, and autosave driven in the browser (saving, errors shown and cleared, the time saved only once
   left, no focused field hidden behind the status line). Fixed before release: the time field's hour and minute parts
   showed no focus ring, fields with an error lacked their red border, and a field focused near the bottom could sit
   under the status line.
-- **Code review:** the HTML of the Canvas connection pages and the settings page, and the rules every text message follows (plain text,
+- **Code review:** the HTML of the Canvas connection pages and the older settings page, and the rules every text message follows (plain text,
   length, wording).
 - **Not yet done:** testing with screen readers, and an audit by a third party (see the roadmap below).
 
@@ -119,7 +124,7 @@ Charlie Levine, Founder, Lazy Texts, LLC (d/b/a MyTextMate), charlie@mytextmate.
 | 1.2.4 Captions (Live) (Level AA) | Not Applicable | No live media. |
 | 1.2.5 Audio Description (Prerecorded) (Level AA) | Supports | The video's narration describes what it shows. |
 | 1.3.4 Orientation (Level AA) | Supports | Every page works in portrait and landscape. |
-| 1.3.5 Identify Input Purpose (Level AA) | Supports | The only field asking for the user's own details is the settings page's name, marked as a nickname (autocomplete) so browsers can fill it. |
+| 1.3.5 Identify Input Purpose (Level AA) | Supports | The fields asking for the user's own details, their phone number and name, are marked as such (autocomplete) so browsers can fill them. |
 | 1.4.3 Contrast (Minimum) (Level AA) | Supports | Text meets 4.5:1 (3:1 for large text), in light and dark mode on the Canvas pages. |
 | 1.4.4 Resize Text (Level AA) | Supports | At 200% zoom, nothing is cut off and there is no sideways scrolling. Texts follow the phone's text size. |
 | 1.4.5 Images of Text (Level AA) | Partially Supports | Two home page illustrations show words as part of the picture (a sample text message, and a "before and after" image); their text alternatives give those words in full. All other text is real text. |
@@ -134,8 +139,8 @@ Charlie Levine, Founder, Lazy Texts, LLC (d/b/a MyTextMate), charlie@mytextmate.
 | 3.2.3 Consistent Navigation (Level AA) | Supports | The menu and footer are the same on every website page. |
 | 3.2.4 Consistent Identification (Level AA) | Supports | Controls that do the same thing are named the same way. |
 | 3.3.3 Error Suggestion (Level AA) | Supports | Web: "No school by that name. Try part of it." The settings form says how to fix each problem ("Pick at least one day. To stop all texts, text STOP."). Texts: where a fix is known, the reply says what to send instead (for example, when a name can't be used). |
-| 3.3.4 Error Prevention (Legal, Financial, Data) (Level AA) | Supports | Every change made by text gets a reply saying exactly what changed, and a deleted item's reply includes its date, so texting "bring it back" restores it. No legal commitments or payments are made on these pages. Settings saved on the settings page can be changed back at any time, on the page or by text, and the page shows them, with the next list, right after saving. |
-| 4.1.3 Status Messages (Level AA) | Supports | The school search announces "Searching...", how many schools were found, or that none were, to screen readers without moving focus. The settings page announces each save in a status line that stays on screen ("Saving...", "Saved.", or what to fix), without moving focus; without scripts, "Saved" shows in a status message and the page title. |
+| 3.3.4 Error Prevention (Legal, Financial, Data) (Level AA) | Supports | Every change made by text gets a reply saying exactly what changed, and a deleted item's reply includes its date, so texting "bring it back" restores it. No legal commitments or payments are made on these pages. Settings saved in the app can be changed back at any time, there or by text. Deleting an account asks first, and says what goes. |
+| 4.1.3 Status Messages (Level AA) | Supports | The school search announces "Searching...", how many schools were found, or that none were, to screen readers without moving focus. The app announces each save ("Saved", or what to fix) in a status message, without moving focus. |
 
 ### Table 3: Success Criteria, Level AAA
 
@@ -145,7 +150,7 @@ Not evaluated.
 
 - By November 30, 2026: the checks under Evaluation Methods saved as one script that runs before every change to a
   web page.
-- By February 28, 2027: screen reader testing of the Canvas connection pages, the settings page and the website with VoiceOver (iPhone
+- By February 28, 2027: screen reader testing of the Canvas connection pages, the app and the website with VoiceOver (iPhone
   and Mac), TalkBack and NVDA.
 
 ## Legal Disclaimer

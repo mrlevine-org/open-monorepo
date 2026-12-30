@@ -20,8 +20,9 @@ import { ICON_LINKS } from "./icons";
 
 const BASE = "https://app.mytextmate.com";
 
+// The app's screens since 2026-12-30 (#1349, Mr. Levine). The page below only answers links texted before that.
 export function settingsUrl(token: string): string {
-  return `${BASE}/settings/${token}`;
+  return `${BASE}/open/${token}`;
 }
 
 // A new link to a user's settings page, for the page Canvas returns to (settings page slice 4). It works as long as a

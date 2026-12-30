@@ -135,7 +135,7 @@ function fakeCanvas(answer: () => Response) {
 const TOKENS = { access_token: "access-123", refresh_token: "refresh-456", expires_in: 3600, user: { id: 42, name: "Test" } };
 const tokenOf = (reply: string) => reply.match(/\/canvas\/([A-Za-z0-9_-]{22})(?=$|\s)/)?.[1] ?? "";
 
-const settingsTokenOf = (reply: string) => reply.match(/\/settings\/([A-Za-z0-9_-]{22})$/)?.[1] ?? "";
+const settingsTokenOf = (reply: string) => reply.match(/\/open\/([A-Za-z0-9_-]{22})$/)?.[1] ?? "";
 const settingsVisit = async (fake: ReturnType<typeof fakeD1>, path: string, now = NOW) => {
   const response = await settingsPage(new Request(`https://app.mytextmate.com${path}`), { db: fake.db, now });
   return response && { status: response.status, html: await response.text(), headers: response.headers };
@@ -254,7 +254,7 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const html = first?.html ?? "";
       const ok =
         reply.startsWith("Welcome to MyTextMate!") &&
-        reply.endsWith(`\nSee your settings and how your next list will look. The link works for 20 hours: https://app.mytextmate.com/settings/${token}`) &&
+        reply.endsWith(`\nSee your settings and how your next list will look. The link works for 20 hours: https://app.mytextmate.com/open/${token}`) &&
         row.actions === "settings" &&
         !row.aiResponse &&
         link.purpose === "settings" &&
@@ -994,8 +994,8 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
         settingsLink: (userId) => newSettingsLink(fake.db, userId, NOW),
       });
       const html = (await back?.text()) ?? "";
-      const link = html.match(/href="https:\/\/app\.mytextmate\.com(\/settings\/[A-Za-z0-9_-]{22})">Review your settings<\/a>/)?.[1];
-      const settings = link && (await settingsVisit(fake, link));
+      const link = html.match(/href="https:\/\/app\.mytextmate\.com\/open(\/[A-Za-z0-9_-]{22})">Review your settings<\/a>/)?.[1];
+      const settings = link && (await settingsVisit(fake, `/settings${link}`));
       const ok = html.includes("Canvas is connected") && html.includes("or close this page. The usual settings work fine.") && settings?.status === 200 && !!settings.html.includes("Show class names");
       return ok ? undefined : `link ${link}, settings ${settings && settings.status}`;
     },

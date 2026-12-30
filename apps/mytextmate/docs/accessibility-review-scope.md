@@ -10,10 +10,9 @@ Check that MyTextMate's accessibility report ([vpat.md](vpat.md)) is true, by us
 
 1. **The website:** every page at `www.mytextmate.com`.
 2. **Connecting Canvas:** the texted link, the school search and the page that confirms it worked.
-3. **The settings page:** the texted link, the form, its errors and its saved message.
-4. **The app in a browser** (`app.mytextmate.com/login`): signing in, the list, adding an event, a calendar, and the settings.
-5. **The texts themselves:** signing up, the daily list, and changing or finishing an item, with a screen reader on.
-6. **The report:** each row's level and its explanation, against WCAG 2.1 A and AA.
+3. **The app in a browser** (text SETTINGS, or `app.mytextmate.com/login`): signing in, the list, adding an event, a calendar, and the settings.
+4. **The texts themselves:** signing up, the daily list, and changing or finishing an item, with a screen reader on.
+5. **The report:** each row's level and its explanation, against WCAG 2.1 A and AA.
 
 ## How to test
 
