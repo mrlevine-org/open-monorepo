@@ -4,7 +4,7 @@
 import type { Output } from "../../src/core/output.ts";
 import * as store from "../../src/core/store.ts";
 import { appApi } from "../../src/appApi.ts";
-import { codeText, SESSION_MS, signInApi } from "../../src/signIn.ts";
+import { codeText, type Review, reviewFrom, SESSION_MS, signInApi } from "../../src/signIn.ts";
 import { fakeD1 } from "../digest/fakeD1.ts";
 
 const START = Date.parse("2026-12-30T18:00:00Z");
@@ -17,7 +17,7 @@ const ADDRESS = `+1${PHONE}`;
 function setUp() {
   const { db, sqlite } = fakeD1();
   const texts: { to: string; body: string }[] = [];
-  const at = { ms: 0, allow: true, broken: false };
+  const at: { ms: number; allow: boolean; broken: boolean; review?: Review | null } = { ms: 0, allow: true, broken: false };
   const output: Output = {
     name: "Bandwidth",
     send: async (to, body) => {
@@ -30,7 +30,7 @@ function setUp() {
     const headers = { "Content-Type": type, ...(token && { Authorization: `Bearer ${token}` }) };
     const request = new Request(`https://app.mytextmate.com/api/${path}`, { method, headers, ...(body && { body: JSON.stringify(body) }) });
     const now = new Date(START + at.ms);
-    const response = ((await signInApi(request, { db, output, now, allow: async () => at.allow })) ?? (await appApi(request, { db, now, pull: async () => {}, connectionsKey: "", allow: async () => true })))!;
+    const response = ((await signInApi(request, { db, output, now, allow: async () => at.allow, review: at.review })) ?? (await appApi(request, { db, now, pull: async () => {}, connectionsKey: "", allow: async () => true })))!;
     return { status: response.status, ...((await response.json()) as { token?: string; isNew?: boolean; person?: { phone: string }; problem?: string }) };
   };
   const lastCode = () => texts.at(-1)!.body.match(/\d{6}/)![0];
@@ -44,6 +44,32 @@ function setUp() {
 }
 
 const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
+  {
+    name: "the stores' reviewers sign in with a fixed code, which texts nothing and opens only their account",
+    run: async () => {
+      const t = setUp();
+      const review = { phone: "8505550142", code: "246810" };
+      const enter = async (phone: string, code: string) => {
+        await t.ask("POST", "code", { phone });
+        const { status, token } = await t.ask("POST", "session", { phone, code });
+        return token ? (await t.ask("GET", "account", undefined, token)).person?.phone : status;
+      };
+      const off = await enter(review.phone, review.code);
+      const sentWhileOff = t.texts.splice(0).length;
+      t.at.review = review;
+      const inside = await enter(review.phone, review.code);
+      const texted = t.texts.length + t.count("SELECT COUNT(*) FROM messages");
+      const wrong = await enter(review.phone, "135791");
+      const others = await enter(PHONE, review.code);
+      const saved = [JSON.stringify(review), undefined, "{", JSON.stringify({ ...review, phone: "8505551234" }), JSON.stringify({ ...review, code: "1" })].map(reviewFrom);
+      return [
+        [[off, sentWhileOff], [400, 1]],
+        [[inside, texted, t.count("SELECT COUNT(*) FROM users WHERE pausedAt IS NOT NULL")], [review.phone, 0, 1]],
+        [[wrong, others], [400, 400]],
+        [saved, [review, null, null, null, null]],
+      ];
+    },
+  },
   {
     name: "a setup screen is counted with nothing about who, and only a real one",
     run: async () => {
