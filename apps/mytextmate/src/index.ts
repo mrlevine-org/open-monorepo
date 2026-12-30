@@ -361,7 +361,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 // screen; /open/<token> is the settings link in a text.
 async function openApp(request: Request, env: Env): Promise<Response | null> {
   const { pathname, origin } = new URL(request.url);
-  const screen = /^\/(home|login|account|open)(\/|$)/.test(pathname);
+  const screen = /^\/(start|home|login|account|open)(\/|$)/.test(pathname);
   if (!["GET", "HEAD"].includes(request.method) || (!screen && !/^\/[\w/-]+(\.[\w-]+)*\.(js|css|webp|png|woff2?)$/.test(pathname))) return null;
   const file = await env.ASSETS.fetch(new Request(new URL(screen ? "/app/" : `/app${pathname}`, origin), { method: request.method, headers: request.headers }));
   if (file.status !== 200 && file.status !== 304) return null;

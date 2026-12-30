@@ -18,7 +18,8 @@ export class LiveApi extends Api {
 
   async checkCode(phone: string, code: string): Promise<void> {
     if (tokenNow()) {
-      await call("POST", "phone", { phone, code });
+      const { token } = await call<{ token?: string }>("POST", "phone", { phone, code });
+      if (token) localStorage.setItem(TOKEN, token); // the number had its own account, so setup ends in that one
     } else {
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const { token } = await call<{ token: string }>("POST", "session", { phone, code, timeZone });
