@@ -11,7 +11,7 @@ import { encrypt } from "./core/crypto";
 import { DEFAULT_SEND_TIME, DEFAULT_TIME_ZONE } from "./core/defaults";
 import { connectWelcomeText } from "./core/format";
 import { LINK_MS, newToken } from "./core/connect";
-import { createLink, markConnectionBroken, saveConnection, setQuietKey } from "./core/store";
+import { createLink, markConnectionBroken, queueWelcome, saveConnection, setQuietKey } from "./core/store";
 import { CANVAS_CLIENT_ID, RETURN, USER_AGENT, canvasConnect } from "./integrations/canvas/connect";
 import { type AppSignUp, countSignUps, type FirebaseKey, googleToken, listSignInsAfter, listSignUpsAfter } from "./integrations/firebase/legacyApp";
 
@@ -123,10 +123,7 @@ export async function scoop(db: D1Database, secrets: ScoopSecrets, signUp: AppSi
     await createLink(db, token, { userId: id, purpose: canvasConnect.word, expiresAt: new Date(now.getTime() + LINK_MS) });
     url = canvasConnect.url(token);
   }
-  await db
-    .prepare("INSERT INTO messages (id, userId, direction, kind, channel, body, status, attempts, createdAt) VALUES (?, ?, 'out', 'welcome', 'Bandwidth', ?, 'queued', 0, ?)")
-    .bind(crypto.randomUUID(), id, connectWelcomeText(sendTime, false, canvasConnect.label, url), now.toISOString())
-    .run();
+  await queueWelcome(db, id, "Bandwidth", connectWelcomeText(sendTime, false, canvasConnect.label, url), now);
   return true;
 }
 

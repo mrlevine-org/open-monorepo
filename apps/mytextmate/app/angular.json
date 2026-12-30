@@ -23,13 +23,17 @@
               "outputHashing": "all",
               "budgets": [{ "type": "initial", "maximumWarning": "1.2mb", "maximumError": "2mb" }]
             },
-            "development": { "optimization": false, "sourceMap": true }
+            "development": { "optimization": false, "sourceMap": true },
+            "live": { "fileReplacements": [{ "replace": "src/app/source.ts", "with": "src/app/source.live.ts" }] }
           },
           "defaultConfiguration": "production"
         },
         "serve": {
           "builder": "@angular/build:dev-server",
-          "options": { "buildTarget": "app:build:development", "port": 8100 }
+          "options": { "buildTarget": "app:build:development", "port": 8100 },
+          "configurations": {
+            "live": { "buildTarget": "app:build:development,live", "port": 8101, "proxyConfig": "proxy.json" }
+          }
         }
       }
     }

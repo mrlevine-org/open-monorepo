@@ -24,14 +24,19 @@ export class DemoApi extends Api {
   private me: Account | null = null;
   private finished = new Set<string>();
 
-  sendCode(): Promise<void> {
+  sendCode(_phone: string): Promise<void> {
     return later(undefined);
   }
 
-  checkCode(phone: string, code: string): Promise<boolean> {
-    if (!/^\d{6}$/.test(code)) return later(false);
-    this.me = this.me ? { ...this.me, person: { ...this.me.person, phone } } : phone.endsWith("0") ? newPerson(phone) : student(phone);
-    return later(true);
+  async checkCode(phone: string, _code: string): Promise<void> {
+    await later(undefined);
+    this.madeUp(phone);
+  }
+
+  // The same made-up person with another number, or a new one.
+  protected madeUp(phone: string): void {
+    if (this.me) this.me.person.phone = phone;
+    else this.me = phone.endsWith("0") ? newPerson(phone) : student(phone);
   }
 
   signOut(): Promise<void> {

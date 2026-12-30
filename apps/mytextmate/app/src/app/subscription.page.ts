@@ -27,7 +27,7 @@ import { formatDay } from "./time";
               </ion-card-header>
               @if (plan() === "yearly") { <ion-card-content>Two months free, next to paying monthly.</ion-card-content> }
               <ion-button expand="block" class="ion-margin" [disabled]="busy()" (click)="subscribe()">Subscribe</ion-button>
-              <p class="terms"><a href="https://www.mytextmate.com/terms" target="_blank" rel="noopener">Terms of Use</a> and <a href="https://www.mytextmate.com/privacy" target="_blank" rel="noopener">Privacy Policy</a></p>
+              <p class="terms"><a href="https://www.mytextmate.com/legal/terms" target="_blank" rel="noopener">Terms of Use</a> and <a href="https://www.mytextmate.com/legal/privacy" target="_blank" rel="noopener">Privacy Policy</a></p>
             </ion-card>
           } @else {
             <h1 class="heading">My Subscription</h1>

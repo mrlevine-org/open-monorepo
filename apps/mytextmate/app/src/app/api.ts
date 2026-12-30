@@ -75,9 +75,12 @@ export interface List {
 
 export type Plan = "monthly" | "yearly";
 
+// Something that went wrong, in words for the person.
+export class Problem extends Error {}
+
 export abstract class Api {
   abstract sendCode(phone: string): Promise<void>;
-  abstract checkCode(phone: string, code: string): Promise<boolean>;
+  abstract checkCode(phone: string, code: string): Promise<void>; // signs in, or moves the person signed in to this number
   abstract signOut(): Promise<void>;
   abstract deleteAccount(): Promise<void>;
   abstract account(): Promise<Account | null>; // null when signed out

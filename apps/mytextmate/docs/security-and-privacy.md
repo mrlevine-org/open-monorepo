@@ -31,6 +31,8 @@ MyTextMate collects only what it needs to send each student their reminders.
 | Canvas assignments, if the student connects Canvas | To list upcoming deadlines | Refreshed from Canvas daily; removed when they pass |
 | Canvas login tokens | To read the student's own Canvas planner | Encrypted; deleted with the account |
 | Messages in and out | To deliver the service, support students, and find and fix the service's mistakes | Wording deleted after 30 days |
+| Sign-in codes for the app | To check that a phone number is the person's own | Only scrambled (SHA-256); deleted after a day |
+| Which phones are signed in to the app | To keep the person signed in | Until they sign out, or 90 days unused |
 | Web request logs (Canvas connection pages) | Security and troubleshooting | Cloudflare's log retention |
 
 Nothing is sold, shared for advertising, or combined with data from other sources. The full list of stored fields is
@@ -43,7 +45,8 @@ the database schema (`migrations/`).
 - **Strong sign-in.** Every administrative account (hosting, SMS carrier, code hosting, payments, domains) uses
   multifactor authentication.
 - **Encryption.** TLS for all data in transit. Data at rest is encrypted by the hosting provider (AES-256-GCM), and
-  Canvas tokens are encrypted again by the application (AES-GCM). One-time links are stored only as SHA-256 hashes.
+  Canvas tokens are encrypted again by the application (AES-GCM). One-time links, sign-in codes and
+  sign-ins are stored only as SHA-256 hashes.
 - **Secrets.** Credentials live in the hosting provider's encrypted secret store and in a private folder on the
   founder's computer, never in code or chat.
 - **Secure development.** Parameterized database queries, validated inputs, authenticated inbound requests, and
