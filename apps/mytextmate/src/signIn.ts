@@ -51,6 +51,21 @@ interface Deps {
   now: Date;
   allow: () => Promise<boolean>; // false when this internet address has asked too much this minute
   unpaid?: Unpaid | null;
+  review?: Review | null;
+}
+
+// Apple's and Google's reviewers can't get a text, so one made-up number has a fixed code, which opens one demo account
+// (#1392). Both are in the Worker secret STORE_REVIEW, as JSON (see .dev.vars.example). Nothing is ever texted to it.
+export type Review = { phone: string; code: string };
+
+export function reviewFrom(saved: string | undefined): Review | null {
+  try {
+    const { phone, code } = JSON.parse(saved || "{}") as Partial<Review>;
+    // 555-0100 to 555-0199 are set aside for made-up numbers, so it's never a real person's.
+    return /^[2-9]\d{2}55501\d{2}$/.test(phone ?? "") && /^\d{6}$/.test(code ?? "") ? { phone: phone!, code: code! } : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function signInApi(request: Request, deps: Deps): Promise<Response | null> {
@@ -93,15 +108,16 @@ export async function signedIn(request: Request, { db, now }: Pick<Deps, "db" | 
   return { userId: link.userId, byLink: true };
 }
 
-async function sendCode(body: Body | null, { db, output, now, allow }: Deps): Promise<Response> {
+async function sendCode(body: Body | null, { db, output, now, allow, review }: Deps): Promise<Response> {
   if (!body) return problem("request");
   const address = addressOf(body.phone);
   if (!address) return problem("phone");
   if (!(await allow())) return problem("busy");
   // Someone who texted STOP, or whose number refuses texts, gets none. The answer is the same as for anyone, so it never
   // says who that is; the app tells everyone what to do when no code comes.
-  if (await store.canText(db, output.name, address)) {
-    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
+  const fixed = review?.phone === body.phone ? review?.code : undefined;
+  if (fixed || (await store.canText(db, output.name, address))) {
+    const code = fixed ?? String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
     const ago = (ms: number) => new Date(now.getTime() - ms);
     const id = await store.addCode(db, { address, codeHash: await hash(address, code), now }, [
       { since: ago(HOUR), max: PER_HOUR, all: false },
@@ -109,6 +125,7 @@ async function sendCode(body: Body | null, { db, output, now, allow }: Deps): Pr
       { since: ago(HOUR), max: ALL_PER_HOUR, all: true },
     ]);
     if (!id) return problem("many");
+    if (fixed) return json({});
     try {
       await output.send(address, codeText(code));
     } catch (error) {
@@ -131,10 +148,12 @@ async function signIn(body: Body | null, deps: Deps): Promise<Response> {
 
 // Signs a number in to its account, which joins first when it isn't here yet.
 async function enter(address: string, timeZone: string | null, deps: Deps, guestId?: string): Promise<{ token: string; isNew: boolean }> {
-  const { db, output, now } = deps;
+  const { db, output, now, review } = deps;
   const { user, isNew } = await store.findOrCreateUser(db, output.name, address);
+  const isReview = !!review && address === addressOf(review.phone);
   if (guestId) await store.keepSetup(db, guestId, user.id); // before the welcome, which goes by what's on their list
-  if (isNew) await join(user, timeZone, !!guestId, deps);
+  if (isReview) await store.setPaused(db, user.id, now); // no welcome, list or reminder
+  else if (isNew) await join(user, timeZone, !!guestId, deps);
   const token = newToken();
   await store.addSession(db, token, user.id, now);
   return { token, isNew };

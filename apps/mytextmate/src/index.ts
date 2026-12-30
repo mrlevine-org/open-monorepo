@@ -21,7 +21,7 @@ import { textOnlyPage } from "./textOnly";
 import { ICON_256, ICON_32 } from "./icons";
 import { parseSignature, sendDueReports } from "./schoolReport";
 import { appleLinks, forPhoneApp } from "./phoneApp";
-import { SESSION_MS, signInApi } from "./signIn";
+import { reviewFrom, SESSION_MS, signInApi } from "./signIn";
 import { appApi } from "./appApi";
 import { partner } from "./partner";
 import { newSettingsLink, settingsPage, settingsUrl } from "./settings";
@@ -333,7 +333,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (links) return links;
     // The app's sign-in (see signIn.ts).
     const allow = async () => (await env.SIGN_IN_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "none" })).success;
-    const signIn = await signInApi(request, { db: env.DB, output: outputsOf(env).Bandwidth, now: new Date(), allow, unpaid: unpaidOf(env) });
+    const signIn = await signInApi(request, { db: env.DB, output: outputsOf(env).Bandwidth, now: new Date(), allow, unpaid: unpaidOf(env), review: reviewFrom((env as { STORE_REVIEW?: string }).STORE_REVIEW) });
     if (signIn) return signIn;
     const app = await appApi(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0], connectionsKey: env.CONNECTIONS_KEY, selling, payer: partner(), allow });
     if (app) return app;
