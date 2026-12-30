@@ -4,7 +4,7 @@
 import { createHmac } from "node:crypto";
 import { appApi } from "../../src/appApi.ts";
 import * as store from "../../src/core/store.ts";
-import { type Selling, sellingFrom, stripeWebhook } from "../../src/subscriptions.ts";
+import { cancelStopped, type Selling, sellingFrom, stripeWebhook } from "../../src/subscriptions.ts";
 import { fakeD1 } from "../digest/fakeD1.ts";
 
 const NOW = Date.parse("2027-02-10T18:00:00Z");
@@ -177,6 +177,35 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
         [[method, path], ["DELETE", "subscriptions/sub_1"]],
         [[late, t.asked.at(-1)!.method, t.asked.at(-1)!.path], [200, "DELETE", "subscriptions/sub_2"]],
         [t.count("SELECT COUNT(*) FROM subscriptions"), 0],
+      ];
+    },
+  },
+  {
+    name: "STOP cancels, again a minute later when Stripe doesn't answer, and nobody else's",
+    run: async () => {
+      const t = await setUp();
+      await t.tell("sub_1", "new", "active");
+      await t.tell("sub_2", "early", "active", { customer: "cus_2" });
+      const sweep = async () => {
+        const before = t.asked.length;
+        await cancelStopped(t.db, SELLING, new Date(NOW));
+        return t.asked.slice(before).map(({ method, path }) => `${method} ${path}`);
+      };
+      const nobody = await sweep();
+      await store.setOptedOut(t.db, "new", true);
+      await cancelStopped(t.db, null, new Date(NOW));
+      const error = console.error;
+      console.error = () => {};
+      t.down.now = true;
+      const down = await sweep();
+      const still = t.count("SELECT COUNT(*) FROM subscriptions WHERE status = 'active'");
+      t.down.now = false;
+      console.error = error;
+      const up = await sweep();
+      return [
+        [[nobody, down, still, up, await sweep()], [[], ["DELETE subscriptions/sub_1"], 2, ["DELETE subscriptions/sub_1"], []]],
+        [(await t.ask("new", "POST", "subscription", { plan: "monthly" })).code, 403],
+        [(await t.status("early")).status, "active"],
       ];
     },
   },
