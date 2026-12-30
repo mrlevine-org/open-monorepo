@@ -16,9 +16,8 @@ export interface Settings {
 }
 
 export interface Subscription {
-  status: "free" | "trial" | "active" | "pastDue" | "paused" | "ended";
+  status: "free" | "none" | "active" | "pastDue" | "paused";
   paidBy: string | null; // the school that pays, or null
-  trialEnds: string | null; // the first day that isn't free, "2027-01-15"
 }
 
 export interface Person {

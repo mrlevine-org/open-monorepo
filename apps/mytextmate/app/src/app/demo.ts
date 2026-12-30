@@ -140,12 +140,12 @@ export class DemoApi extends Api {
   }
 
   subscribe(_plan: Plan): Promise<null> {
-    this.signedIn().person.subscription = { status: "active", paidBy: null, trialEnds: null };
+    this.signedIn().person.subscription = { status: "active", paidBy: null };
     return later(null);
   }
 
   manageSubscription(): Promise<null> {
-    this.signedIn().person.subscription = { status: "ended", paidBy: null, trialEnds: null };
+    this.signedIn().person.subscription = { status: "none", paidBy: null };
     return later(null);
   }
 
@@ -158,8 +158,7 @@ export class DemoApi extends Api {
 const typeOf = (item: Item) => ({ Quiz: "quiz", Discussion: "discussion_topic" })[item.type] ?? "assignment";
 
 function newPerson(phone: string): Account {
-  const trialEnds = addDays(nowIn(DEFAULT_SETTINGS.timeZone), 30).slice(0, 10);
-  return { person: { phone, school: null, settings: { ...DEFAULT_SETTINGS }, subscription: { status: "trial", paidBy: null, trialEnds } }, items: [], calendars: [], courses: [], groups: [] };
+  return { person: { phone, school: null, settings: { ...DEFAULT_SETTINGS }, subscription: { status: "none", paidBy: null } }, items: [], calendars: [], courses: [], groups: [] };
 }
 
 function student(phone: string): Account {

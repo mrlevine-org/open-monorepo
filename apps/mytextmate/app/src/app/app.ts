@@ -3,7 +3,6 @@ import { IonApp, IonButton, IonHeader, IonRouterLink, IonRouterOutlet, IonToolba
 import { RouterLink } from "@angular/router";
 import { Problem } from "./parts";
 import { Store } from "./store";
-import { formatDay } from "./time";
 
 @Component({
   selector: "app-root",
@@ -40,9 +39,7 @@ export class App {
   protected readonly offer = computed(() => {
     const subscription = this.store.account()?.person.subscription;
     switch (subscription?.status) {
-      case "trial":
-        return `Free until ${formatDay(subscription.trialEnds!)}. Subscribe ➩`;
-      case "ended":
+      case "none":
         return "Subscribe to MyTextMate ➩";
       case "pastDue":
         return "Resolve My Failed Payment ➩";

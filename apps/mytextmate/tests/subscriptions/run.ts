@@ -12,7 +12,7 @@ const DAY = 86_400_000;
 const SECRET = "made-up-secret";
 const SELLING: Selling = { start: "2027-02-01", key: "made-up-key", webhookSecret: SECRET, monthly: "price_m", yearly: "price_y" };
 const PAYER = { name: "Test State", domain: "test.instructure.com" };
-const FREE = { status: "free", paidBy: null, trialEnds: null };
+const FREE = { status: "free", paidBy: null };
 
 type Asked = { method: string; path: string; body: Record<string, string>; once: string | null };
 
@@ -84,39 +84,34 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
     },
   },
   {
-    name: "who was here first and whose school pays are free, and someone new has 30 days",
+    name: "who was here first and whose school pays are free, and someone new pays from the first day",
     run: async () => {
       const t = await setUp();
-      const early = await t.status("early");
-      const first = await t.status("new"); // joined Feb 4, 9 PM in New York
       const refused = [(await t.ask("early", "POST", "subscription", { plan: "monthly" })).code, (await t.ask("paid", "POST", "subscription", { plan: "monthly" })).code];
-      t.at.ms = 40 * DAY;
       return [
-        [early, FREE],
-        [first, { status: "trial", paidBy: null, trialEnds: "2027-03-06" }],
         [refused, [409, 409]],
         [t.asked.length, 0],
-        [[await t.status("early"), await t.status("new"), await t.status("paid")], [FREE, { status: "ended", paidBy: null, trialEnds: null }, { status: "active", paidBy: "Test State", trialEnds: null }]],
+        [[await t.status("early"), await t.status("new"), await t.status("paid")], [FREE, { status: "none", paidBy: null }, { status: "active", paidBy: "Test State" }]],
       ];
     },
   },
   {
-    name: "subscribing early keeps the free days, and asking twice opens one page",
+    name: "asking twice in a day opens one page, with no free days",
     run: async () => {
       const t = await setUp();
       const { url } = await t.ask("new", "POST", "subscription", { plan: "yearly" });
       await t.ask("l".repeat(22), "POST", "subscription", { plan: "yearly" }); // a texted link can pay too
-      const [first, second] = t.asked;
-      t.at.ms = 40 * DAY;
       await t.ask("new", "POST", "subscription", { plan: "monthly" });
+      const [first, second, third] = t.asked;
+      t.at.ms = DAY;
+      await t.ask("new", "POST", "subscription", { plan: "yearly" });
       const bad = (await t.ask("new", "POST", "subscription", { plan: "weekly" })).code;
       return [
         [url, "https://stripe.example/checkout/sessions"],
         [[first.body["line_items[0][price]"], first.body["subscription_data[metadata][mytextmateUser]"], first.body.mode], ["price_y", "new", "subscription"]],
-        [first.body["subscription_data[trial_end]"], String(Date.parse("2027-03-07T02:00:00Z") / 1000)],
-        [first.once, second.once],
-        [[t.asked[2].body["line_items[0][price]"], "subscription_data[trial_end]" in t.asked[2].body, t.asked[2].once === first.once], ["price_m", false, false]],
-        [bad, 400],
+        [Object.keys(first.body).filter((key) => key.includes("trial")), []],
+        [[first.once === second.once, first.once === third.once, first.once === t.asked[3].once], [true, false, false]],
+        [[third.body["line_items[0][price]"], bad], ["price_m", 400]],
       ];
     },
   },
@@ -134,8 +129,8 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
       const other = [await t.tell("sub_9", null, "active"), await t.tell("sub_1", "new", "incomplete")];
       return [
         [answers, [401, 401, 200, 200, 200, 200, 200, 200]],
-        [before, "trial"],
-        [seen, ["active", "active", "paused", "pastDue", "active", "trial"]], // canceled with free days left
+        [before, "none"],
+        [seen, ["active", "active", "paused", "pastDue", "active", "none"]],
         [[other, t.count("SELECT COUNT(*) FROM subscriptions")], [[200, 200], 1]],
         [t.asked.some(({ method }) => method === "DELETE"), false],
       ];

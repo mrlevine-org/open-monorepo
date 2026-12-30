@@ -1,6 +1,6 @@
 # 0005. The old app comes back, on Cloudflare
 
-Date: 2026-12-30. Decided by Mr. Levine ([#1330](https://github.com/mrlevine-org/open-monorepo/issues/1330)). Replaces the vision's idea of a new one-screen app.
+Date: 2026-12-30. Decided by Mr. Levine ([#1330](https://github.com/mrlevine-org/open-monorepo/issues/1330)). Replaces the vision's idea of a new one-screen app. The 30 free days were replaced by [0006](0006-no-free-trial.md) on 2026-12-30.
 
 ## Decision
 
