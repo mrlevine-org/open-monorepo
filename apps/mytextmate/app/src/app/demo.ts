@@ -47,6 +47,8 @@ export class DemoApi extends Api {
     return later(undefined);
   }
 
+  reached(_step: number): void {}
+
   openLink(_token: string): void {
     this.madeUp("5555550123");
   }

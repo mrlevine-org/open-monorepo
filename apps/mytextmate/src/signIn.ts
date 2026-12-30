@@ -3,6 +3,7 @@
 //   POST   /api/code     {phone}                  texts a code
 //   POST   /api/session  {phone, code, timeZone}  a right code gives {token, isNew}; a number that isn't here yet joins
 //   POST   /api/guest    {timeZone}               starts setup with no number yet: gives {token}
+//   POST   /api/setup    {step}                   counts one more person at a setup screen, and not who
 //   DELETE /api/session                           signs this phone out
 //   POST   /api/phone    {phone, code}            moves the person signed in to a new number; for a guest it's their
 //                                                 first, and gives {token} when that number has its own account already
@@ -61,6 +62,12 @@ export async function signInApi(request: Request, deps: Deps): Promise<Response 
       return signIn(await read(request), deps);
     case "POST /api/guest":
       return addGuest(await read(request), deps);
+    case "POST /api/setup": {
+      const step = Number((await read(request))?.step);
+      if (!Number.isInteger(step) || step < 1 || step > store.SETUP_STEPS) return problem("request");
+      await store.countSetup(deps.db, step, deps.now);
+      return json({});
+    }
     case "DELETE /api/session": {
       const token = tokenOf(request);
       if (token) await store.deleteSession(deps.db, token);

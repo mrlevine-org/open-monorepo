@@ -135,6 +135,7 @@ export async function stripeWebhook(request: Request, db: D1Database, selling: S
   const status = statusOf(found);
   if (status === null) return answer(200);
   const kept = await store.saveSubscription(db, userId, { customerId: found.customer, subscriptionId: found.id, status }, now);
+  if (kept && type === "checkout.session.completed") await store.countSetup(db, store.PAID_STEP, now);
   if (kept || status === "ended") return answer(200);
   // They deleted their account with Stripe's page still open, or paid twice: never charge for that.
   console.error("A subscription with no account, or a second one for the same person, was canceled");

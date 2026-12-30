@@ -85,6 +85,7 @@ export abstract class Api {
   abstract sendCode(phone: string): Promise<void>;
   abstract checkCode(phone: string, code: string): Promise<void>; // signs in, or moves the person signed in to this number
   abstract begin(): Promise<void>; // starts setup for someone new, who gives their number at the end of it
+  abstract reached(step: number): void; // counts a setup screen, and not who saw it
   abstract openLink(token: string): void; // signs in with the settings link in a text, for as long as it works
   abstract signOut(): Promise<void>;
   abstract deleteAccount(): Promise<void>;
