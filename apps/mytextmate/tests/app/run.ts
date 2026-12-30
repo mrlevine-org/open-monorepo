@@ -35,7 +35,7 @@ async function setUp() {
   const ask = async (method: string, path: string, body?: object, token: string | null = SAM): Promise<Answer> => {
     const headers = { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) };
     const request = new Request(`https://app.mytextmate.com/api/${path}`, { method, headers, ...(body && { body: JSON.stringify(body) }) });
-    const response = (await appApi(request, { db, now: new Date(NOW + at.ms), pull: async (_db, userId) => void pulls.push(userId) }))!;
+    const response = (await appApi(request, { db, now: new Date(NOW + at.ms), pull: async (_db, userId) => void pulls.push(userId), connectionsKey: "", allow: async () => true }))!;
     const answer = await response.json();
     return { status: response.status, ...(Array.isArray(answer) ? { all: answer } : (answer as object)) };
   };

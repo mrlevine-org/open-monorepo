@@ -12,7 +12,7 @@ export class Store {
   readonly status = signal<"" | "saving" | "saved" | "failed" | "refused">("");
   readonly refused = signal(""); // why the last change can't be saved
   readonly trouble = signal(""); // why nothing can be shown
-  readonly added = new Set<string>(); // items made since the app opened
+  readonly added = new Set<string>(); // items and calendars made since the app opened
 
   private loading?: Promise<Account | null>;
   private queue: (() => Promise<void>)[] = [];
@@ -44,6 +44,7 @@ export class Store {
       }
       // One with no name yet is only here.
       account?.items.push(...(this.account()?.items.filter((item) => !item.title.trim()) ?? []));
+      account?.calendars.push(...(this.account()?.calendars.filter(({ id, site }) => !site && !account.calendars.some((saved) => saved.id === id)) ?? []));
       // By date, to-dos last.
       account?.items.sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
       this.account.set(account);
@@ -101,13 +102,21 @@ export class Store {
 
   saveCalendar(calendar: Calendar, typing = false): void {
     this.account.update((account) => account && { ...account, calendars: replace(account.calendars, calendar) });
-    // A link that isn't one yet waits until it is.
-    if (URL.canParse(calendar.url)) this.save(calendar.id, () => this.api.saveCalendar(calendar), typing);
+    // A link that isn't one yet waits until it is. A new one brings its events.
+    const job = async () => {
+      await this.api.saveCalendar(calendar);
+      if (calendar.url) this.stale = true;
+    };
+    if (calendar.site || isLink(calendar.url)) this.save(calendar.id, job, typing);
+    else this.cancel(calendar.id);
   }
 
   deleteCalendar(id: string): void {
     this.account.update((account) => account && { ...account, calendars: account.calendars.filter((calendar) => calendar.id !== id) });
-    this.save(id, () => this.api.deleteCalendar(id));
+    this.save(id, async () => {
+      await this.api.deleteCalendar(id);
+      this.stale = true;
+    });
   }
 
   finish(id: string, done: boolean): void {
@@ -193,6 +202,12 @@ export class Store {
     }
   }
 }
+
+// "webcal://school.edu/me.ics" too, and not "https://sch" on the way there.
+const isLink = (url: string) => /^(https?|webcals?):\/\/[^/\s]+\.[^/\s]+\/\S+$/i.test(url.trim());
+
+// An ID as random as MyTextMate's own. Not randomUUID, which a phone on the computer's own address doesn't have.
+export const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
 export const wordsOf = (error: unknown) => (error instanceof Problem ? error.message : OFFLINE);
 

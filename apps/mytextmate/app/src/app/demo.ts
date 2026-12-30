@@ -91,7 +91,8 @@ export class DemoApi extends Api {
 
   saveCalendar(calendar: Calendar): Promise<void> {
     const me = this.signedIn();
-    me.calendars = [...me.calendars.filter(({ id }) => id !== calendar.id), { ...calendar }];
+    const site = calendar.url ? new URL(calendar.url).hostname : calendar.site;
+    me.calendars = [...me.calendars.filter(({ id }) => id !== calendar.id), { ...calendar, name: calendar.name || site!, url: "", site }];
     return later(undefined);
   }
 
@@ -165,7 +166,7 @@ function student(phone: string): Account {
     ...canvasItems(now),
     { id: "i1", title: "Swim practice", type: "", course: "", due: `${addDays(now, 4).slice(0, 10)}T17:00`, allDay: false, repeats: "", source: "calendar", hidden: false },
   ];
-  me.calendars = [{ id: "k1", name: "Swim team", url: "https://calendar.example.com/swim-team.ics" }];
+  me.calendars = [{ id: "k1", name: "Swim team", url: "", site: "calendar.example.com" }];
   me.courses = COURSES;
   me.groups = GROUPS;
   return me;

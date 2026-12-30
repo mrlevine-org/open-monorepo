@@ -18,6 +18,7 @@ Find what an attacker could do to students' data, to our number, or to the servi
    - Settings pages: one-time links, a form that changes a student's settings.
    - The app's sign-in (`/api/code`, `/api/session`, `/api/phone`): a 6-digit code by text, with limits on codes and guesses. A gap could open someone's account, flood a phone, or run up our texting bill.
    - What the app shows and saves (the rest of `/api/`, `src/appApi.ts`): each request carries the token signing in gave. A gap could show or change someone else's list, or delete their account.
+   - Calendar links (`src/integrations/calendar/`): the Worker fetches an address a person gives it. A gap could reach something private, leak a link, or tie the Worker up with a hostile file.
    - Invite pages (`/i/<code>`), the website (`www`), and the text-only page.
    - The admin park (`/park`, `/park/data`): behind Cloudflare Access, checked again in the Worker.
 2. **Texts in as an attack surface**: every text is untrusted input read by an AI that turns it into actions (prompt injection, a text that makes the AI act on another user's data, resource abuse, texting loops).

@@ -30,6 +30,7 @@ MyTextMate collects only what it needs to send each student their reminders.
 | Reminders the student texts or adds in the app | To remind them | Deleted as each one passes, or when done (checked off in the app: that night) |
 | Canvas assignments, if the student connects Canvas | To list upcoming deadlines | Refreshed from Canvas daily; removed when they pass |
 | Canvas login tokens | To read the student's own Canvas planner | Encrypted; deleted with the account |
+| Calendar links and their events, if the person adds one | To list upcoming events | The link is encrypted, and deleted with the calendar or the account; events are refreshed daily and removed when they pass |
 | Messages in and out | To deliver the service, support students, and find and fix the service's mistakes | Wording deleted after 30 days |
 | Sign-in codes for the app | To check that a phone number is the person's own | Only scrambled (SHA-256); deleted after a day |
 | Which phones are signed in to the app | To keep the person signed in | Until they sign out, or 90 days unused |

@@ -7,7 +7,7 @@ import { addOutline, calendarNumber, chatbox, checkmarkCircle, ellipseOutline, o
 import type { Choice, Item } from "./api";
 import { CANVAS_TYPES, DAYS, EVENT_TYPES, GREETINGS, LOOK_AHEAD, MAX_ITEMS, SEND_TIMES, TIME_ZONES, withCurrent } from "./options";
 import { Loading, Problem, Saved } from "./parts";
-import { Store, wordsOf } from "./store";
+import { newId, Store, wordsOf } from "./store";
 import { addDays, formatDue, formatTime, nowIn } from "./time";
 
 addIcons({ addOutline, calendarNumber, chatbox, checkmarkCircle, ellipseOutline, options, trashOutline });
@@ -84,8 +84,7 @@ export class HomePage {
   }
 
   protected addItem(): void {
-    // The ID it's saved with. Not randomUUID, which a phone on the computer's own address doesn't have.
-    const id = [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const id = newId();
     this.store.added.add(id);
     const due = `${addDays(nowIn(this.settings()!.timeZone), 1).slice(0, 10)}T23:59`;
     this.store.saveItem({ id, title: "", type: "", course: "", due, allDay: false, repeats: "", source: "text", hidden: false });

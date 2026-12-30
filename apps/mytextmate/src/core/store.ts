@@ -746,12 +746,13 @@ export async function tipHistory(db: D1Database, userId: string, since: Date): P
 }
 
 // Whether someone has nothing that could ever be on their list: no open item saved (any date, to-dos too, hidden ones
-// left out) and no working Canvas connection (reflect 2026-11-16).
+// left out) and no working Canvas connection (reflect 2026-11-16) or calendar.
 export async function hasNothingToList(db: D1Database, userId: string): Promise<boolean> {
   const row = await db
     .prepare(
       `SELECT NOT EXISTS (SELECT 1 FROM events WHERE userId = ?1 AND done = 0 AND hidden = 0)
-        AND NOT EXISTS (SELECT 1 FROM connections WHERE userId = ?1 AND input = 'canvas' AND brokenAt IS NULL) AS empty`,
+        AND NOT EXISTS (SELECT 1 FROM connections WHERE userId = ?1 AND input = 'canvas' AND brokenAt IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM calendars WHERE userId = ?1 AND brokenAt IS NULL) AS empty`,
     )
     .bind(userId)
     .first<{ empty: number }>();
@@ -920,7 +921,7 @@ export async function recordRetry(
 // --- Cleanup, hourly ---
 
 // The tables that hold an account's data, children first (each row is tied to the account).
-const USER_TABLES = ["events", "connections", "feedback", "leads", "links", "messages", "sendLog", "sessions", "contacts"];
+const USER_TABLES = ["events", "connections", "feedback", "leads", "links", "messages", "sendLog", "sessions", "calendars", "contacts"];
 
 // Accounts with no text in and no text sent since `before` (2 years ago), and created before it, are deleted with
 // everything they hold (Security and Privacy Program, retention; security follow-up 3, 2026-11-05). An opted-out
@@ -1154,6 +1155,51 @@ export async function updateConnectionToken(db: D1Database, userId: string, inpu
     .run();
 }
 
+// A person's calendar links (see integrations/calendar/pull.ts and migrations/0062_calendars.sql).
+export interface Calendar {
+  id: string;
+  userId: string;
+  name: string;
+  url: string; // encrypted
+  site: string;
+  brokenAt?: string | null; // when the link stopped working
+}
+
+export async function listCalendars(db: D1Database, userId: string): Promise<Calendar[]> {
+  const { results } = await db.prepare("SELECT id, userId, name, url, site, brokenAt FROM calendars WHERE userId = ? ORDER BY createdAt").bind(userId).all<Calendar>();
+  return results;
+}
+
+// Saves a new calendar, or a new link for one of theirs. False when it's not theirs, or they have `max` already.
+export async function saveCalendar(db: D1Database, calendar: Calendar, max: number): Promise<boolean> {
+  const { meta } = await db
+    .prepare(
+      `INSERT INTO calendars (id, userId, name, url, site) SELECT ?1, ?2, ?3, ?4, ?5
+        WHERE EXISTS (SELECT 1 FROM calendars WHERE id = ?1) OR (SELECT COUNT(*) FROM calendars WHERE userId = ?2) < ?6
+      ON CONFLICT (id) DO UPDATE SET name = excluded.name, url = excluded.url, site = excluded.site, brokenAt = NULL WHERE calendars.userId = excluded.userId`,
+    )
+    .bind(calendar.id, calendar.userId, plainLine(calendar.name, calendar.site), calendar.url, calendar.site, max)
+    .run();
+  return meta.changes > 0;
+}
+
+export async function renameCalendar(db: D1Database, userId: string, id: string, name: string): Promise<boolean> {
+  const { meta } = await db.prepare("UPDATE calendars SET name = COALESCE(?, site) WHERE id = ? AND userId = ?").bind(plainLine(name, null), id, userId).run();
+  return meta.changes > 0;
+}
+
+export async function markCalendarBroken(db: D1Database, id: string, at: Date) {
+  await db.prepare("UPDATE calendars SET brokenAt = ? WHERE id = ? AND brokenAt IS NULL").bind(at.toISOString(), id).run();
+}
+
+// Its events go with it.
+export async function deleteCalendar(db: D1Database, userId: string, id: string) {
+  await db.batch([
+    db.prepare("DELETE FROM events WHERE userId = ?1 AND input = 'calendar' AND externalId LIKE 'ics:' || ?2 || ':%' AND EXISTS (SELECT 1 FROM calendars WHERE id = ?2 AND userId = ?1)").bind(userId, id),
+    db.prepare("DELETE FROM calendars WHERE userId = ?1 AND id = ?2").bind(userId, id),
+  ]);
+}
+
 // One item an input pulled, like a Canvas assignment.
 export interface PulledEvent {
   externalId: string;
@@ -1173,13 +1219,14 @@ const SYNC_CHUNK = 500;
 // Makes the user's events from `input` from `from` on match a fresh pull: new items are added, changed ones updated
 // (unchanged ones aren't written at all), and ones no longer there removed. A pull that stopped before reading
 // everything (`complete` false) removes nothing, since the missing ones may just be unread. Done stays done once it's
-// done here, so a pull never undoes a student's "done". All or nothing.
+// done here, so a pull never undoes a student's "done". All or nothing. `within` starts every ID of this pull when the
+// input has several, like one of a person's calendars, so the others' events stay.
 export async function syncPulledEvents(
   db: D1Database,
   userId: string,
   input: string,
   items: PulledEvent[],
-  { from, complete }: { from: Date; complete: boolean },
+  { from, complete, within = "" }: { from: Date; complete: boolean; within?: string },
 ) {
   const statements: D1PreparedStatement[] = [];
   for (let i = 0; i < items.length; i += SYNC_CHUNK) {
@@ -1225,9 +1272,9 @@ export async function syncPulledEvents(
     statements.push(
       db
         .prepare(
-          "DELETE FROM events WHERE userId = ? AND input = ? AND externalId IS NOT NULL AND dateTime >= ? AND externalId NOT IN (SELECT value FROM json_each(?))",
+          "DELETE FROM events WHERE userId = ?1 AND input = ?2 AND externalId IS NOT NULL AND dateTime >= ?3 AND externalId NOT IN (SELECT value FROM json_each(?4)) AND substr(externalId, 1, length(?5)) = ?5",
         )
-        .bind(userId, input, from.toISOString(), JSON.stringify(items.map((item) => item.externalId))),
+        .bind(userId, input, from.toISOString(), JSON.stringify(items.map((item) => item.externalId)), within),
     );
   }
   if (statements.length) await db.batch(statements);

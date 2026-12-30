@@ -12,6 +12,7 @@
     "test:connect": "node --import ./tests/register.mjs tests/connect/run.ts",
     "test:sign-in": "node --import ./tests/register.mjs tests/signIn/run.ts",
     "test:app": "node --import ./tests/register.mjs tests/app/run.ts",
+    "test:calendar": "node --import ./tests/register.mjs tests/calendar/run.ts",
     "test:interpreter": "node --import ./tests/register.mjs tests/interpreter/run.ts",
     "test:winback": "node --import ./tests/register.mjs tests/winback/run.ts",
     "test:copies": "node --import ./tests/register.mjs tests/copies/run.ts",
@@ -28,10 +29,13 @@
     "test:d1": "node tests/d1/run.mjs",
     "test:legal": "node scripts/legal-pages.mjs && node tests/legal/run.mjs",
     "report": "node scripts/report.mjs",
-    "test": "npm run check && npm run test:digest && npm run test:connect && npm run test:sign-in && npm run test:app && npm run test:interpreter && npm run test:winback && npm run test:copies && npm run test:report && npm run test:d1 && npm run test:legal"
+    "test": "npm run check && npm run test:digest && npm run test:connect && npm run test:sign-in && npm run test:app && npm run test:calendar && npm run test:interpreter && npm run test:winback && npm run test:copies && npm run test:report && npm run test:d1 && npm run test:legal"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
     "wrangler": "^4.170.0"
+  },
+  "dependencies": {
+    "ical.js": "2.2.1"
   }
 }

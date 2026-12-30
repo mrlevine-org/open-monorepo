@@ -1,5 +1,4 @@
-// MyTextMate itself (apps/mytextmate/src/signIn.ts and appApi.ts). Calendars (#1336) and subscriptions (#1338) aren't
-// there yet.
+// MyTextMate itself (apps/mytextmate/src/signIn.ts and appApi.ts). Subscriptions aren't there yet (#1338).
 import { Injectable } from "@angular/core";
 import { type Account, Api, type Calendar, type Item, type List, type Plan, Problem, type School, type Settings } from "./api";
 
@@ -36,7 +35,7 @@ export class LiveApi extends Api {
     try {
       const account = await call<Account>("GET", "account");
       // Free for everyone until there's something to subscribe to.
-      return { ...account, calendars: [], person: { ...account.person, subscription: { status: "active", paidBy: null, trialEnds: null } } };
+      return { ...account, person: { ...account.person, subscription: { status: "active", paidBy: null, trialEnds: null } } };
     } catch (error) {
       if (!(error instanceof SignedOut)) throw error;
       localStorage.removeItem(TOKEN);
@@ -86,11 +85,13 @@ export class LiveApi extends Api {
     await call("PUT", `events/${id}/done`, { done });
   }
 
-  async saveCalendar(_calendar: Calendar): Promise<void> {
-    throw new Problem("Calendars are coming soon.");
+  async saveCalendar({ id, name, url }: Calendar): Promise<void> {
+    await call("PUT", `calendars/${id}`, { name, url });
   }
 
-  async deleteCalendar(_id: string): Promise<void> {}
+  async deleteCalendar(id: string): Promise<void> {
+    await call("DELETE", `calendars/${id}`);
+  }
 
   nextList(): Promise<List> {
     return call("GET", "list");
