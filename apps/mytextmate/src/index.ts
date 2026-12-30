@@ -189,7 +189,7 @@ async function retryText(textId: string, env: Env): Promise<void> {
 
 // Inputs that bring a user's events up to date before each digest.
 function pullsOf(env: Env) {
-  return [canvasPull({ clientSecret: env.CANVAS_CLIENT_SECRET, connectionsKey: env.CONNECTIONS_KEY }, outputsOf(env)), calendarPull(env.CONNECTIONS_KEY)];
+  return [canvasPull({ clientSecret: env.CANVAS_CLIENT_SECRET, connectionsKey: env.CONNECTIONS_KEY }, outputsOf(env)), calendarPull(env.CONNECTIONS_KEY, outputsOf(env))];
 }
 
 // Every output the Worker can send through, by name. The test outputs exist only in local runs.

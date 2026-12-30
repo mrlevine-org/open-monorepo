@@ -1223,8 +1223,10 @@ export async function renameCalendar(db: D1Database, userId: string, id: string,
   return meta.changes > 0;
 }
 
-export async function markCalendarBroken(db: D1Database, id: string, at: Date) {
-  await db.prepare("UPDATE calendars SET brokenAt = ? WHERE id = ? AND brokenAt IS NULL").bind(at.toISOString(), id).run();
+// True only for the call that marked it, so they're texted once.
+export async function markCalendarBroken(db: D1Database, id: string, at: Date): Promise<boolean> {
+  const { meta } = await db.prepare("UPDATE calendars SET brokenAt = ? WHERE id = ? AND brokenAt IS NULL").bind(at.toISOString(), id).run();
+  return meta.changes > 0;
 }
 
 // Its events go with it.

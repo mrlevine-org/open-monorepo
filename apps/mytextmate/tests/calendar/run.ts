@@ -42,8 +42,10 @@ async function setUp() {
     return { status: response.status, ...((await response.json()) as Record<string, any>) };
   };
   const titles = () => sqlite.prepare("SELECT title FROM events ORDER BY dateTime").all().map((row: any) => row.title);
-  const pull = () => calendarPull(KEY)(db, "sam", NOW).then(() => "ok", (error) => (error instanceof PullFailed ? error.source : String(error)));
-  return { db, sqlite, web, asked, logs, allow, ask, titles, pull };
+  const texts: string[] = [];
+  const outputs = { Bandwidth: { name: "Bandwidth", send: async (_to: string, body: string) => (texts.push(body), { id: `t${texts.length}` }) } };
+  const pull = () => calendarPull(KEY, outputs)(db, "sam", NOW).then(() => "ok", (error) => (error instanceof PullFailed ? error.source : String(error)));
+  return { db, sqlite, web, asked, logs, allow, ask, titles, pull, texts };
 }
 
 const swim = (day = "0104") => event("UID:swim", "SUMMARY:Swim practice", `DTSTART:2027${day}T220000Z`);
@@ -169,7 +171,7 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
     },
   },
   {
-    name: "a calendar that doesn't answer keeps its events and says so, and one that's gone is asked no more",
+    name: "a calendar that doesn't answer keeps its events and says so, and one that's gone is texted about once and asked no more",
     run: async () => {
       const t = await setUp();
       t.web[FEED] = () => new Response(file(swim()));
@@ -185,6 +187,7 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
         [results, ["Your calendar", "Your calendar", "ok"]],
         [[again, t.asked.length, t.titles()], ["ok", asked, ["Swim practice"]]],
         [(await t.ask("GET", "account")).calendars[0].broken, true],
+        [t.texts, ['Your calendar "Swim team" stopped connecting to MyTextMate, so new events won\'t show up. Text SETTINGS to add its link again.']],
       ];
     },
   },
