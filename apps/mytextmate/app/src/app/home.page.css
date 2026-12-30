@@ -1,0 +1,8 @@
+.text { position: relative; margin-left: 8px; padding: 4px 16px; border-radius: 1.15rem; background: #fff; color: #000; font-size: 1.1rem; line-height: 1.5; }
+.text::before { position: absolute; bottom: -0.1rem; left: -0.35rem; height: 1rem; border-left: 1rem solid #fff; border-bottom-right-radius: 0.8rem 0.7rem; content: ""; }
+.text::after { position: absolute; bottom: -0.1rem; left: -10px; width: 10px; height: 1rem; background: var(--ion-background-color); border-bottom-right-radius: 0.5rem; content: ""; }
+.finish { display: flex; gap: 10px; align-items: flex-start; width: 100%; min-height: 44px; margin: 0; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; line-height: inherit; text-align: left; cursor: pointer; }
+.finish:focus-visible { outline: 3px solid var(--ion-background-color); outline-offset: 2px; border-radius: 4px; }
+.finish ion-icon { flex: none; margin-top: 2px; font-size: 1.5rem; color: var(--ion-background-color); }
+.finish[aria-checked="true"] span { text-decoration: line-through; }
+.finish[aria-checked="true"] ion-icon { color: #1c7a5c; }

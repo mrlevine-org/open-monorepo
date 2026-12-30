@@ -1,0 +1,38 @@
+import { inject } from "@angular/core";
+import { type CanActivateFn, Router, type Routes } from "@angular/router";
+import { Store } from "./store";
+
+const signedIn: CanActivateFn = async () => {
+  const router = inject(Router);
+  return !!(await inject(Store).load()) || router.parseUrl("/login");
+};
+const signedOut: CanActivateFn = async () => {
+  const router = inject(Router);
+  return !(await inject(Store).load()) || router.parseUrl("/home");
+};
+
+export const routes: Routes = [
+  { path: "login", title: "Log In | MyTextMate", canActivate: [signedOut], loadComponent: () => import("./phone.page").then((m) => m.PhonePage) },
+  {
+    path: "",
+    canActivate: [signedIn],
+    loadComponent: () => import("./tabs").then((m) => m.MainTabs),
+    children: [
+      { path: "home", title: "Home | MyTextMate", loadComponent: () => import("./home.page").then((m) => m.HomePage) },
+      {
+        path: "account",
+        loadComponent: () => import("./tabs").then((m) => m.AccountTabs),
+        children: [
+          { path: "profile", title: "Profile | MyTextMate", loadComponent: () => import("./profile.page").then((m) => m.ProfilePage) },
+          { path: "school", title: "School | MyTextMate", loadComponent: () => import("./school.page").then((m) => m.SchoolPage) },
+          { path: "calendars", title: "Calendars | MyTextMate", loadComponent: () => import("./calendars.page").then((m) => m.CalendarsPage) },
+          { path: "subscription", title: "Subscription | MyTextMate", loadComponent: () => import("./subscription.page").then((m) => m.SubscriptionPage) },
+          { path: "phone", title: "Phone | MyTextMate", loadComponent: () => import("./phone.page").then((m) => m.PhonePage) },
+          { path: "", redirectTo: "profile", pathMatch: "full" },
+        ],
+      },
+      { path: "", redirectTo: "home", pathMatch: "full" },
+    ],
+  },
+  { path: "**", redirectTo: "" },
+];

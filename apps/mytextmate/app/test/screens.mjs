@@ -1,0 +1,126 @@
+// Opens the app with its made-up data in a real browser, tries what each screen is for, and checks each against WCAG
+// 2.1 AA with axe-core. Does it all twice: Ionic draws its parts one way on iPhones and another everywhere else.
+//   node test/screens.mjs [address] [folder for pictures]
+// CHROME can name a browser; without it, the computer's own Chrome is used.
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { chromium } from "playwright-core";
+
+const [address = "http://localhost:8100", pictures] = process.argv.slice(2);
+const axe = await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" });
+const failures = [];
+let mode;
+
+// Runs one walk through the app in its own window. `look` checks the screen as it stands.
+async function walk(who, viewport, steps) {
+  const name = `${mode}-${who}`;
+  const page = await (await browser.newContext({ viewport, reducedMotion: "reduce" })).newPage();
+  page.setDefaultTimeout(10_000);
+  page.on("pageerror", (error) => failures.push(`${name}: ${error.message}`));
+  page.on("console", (message) => message.type() === "error" && failures.push(`${name}: ${message.text()}`));
+  const look = async (screen) => {
+    await page.waitForTimeout(500);
+    if (pictures) await page.screenshot({ path: `${pictures}/${name}-${screen}.png` });
+    if (!(await page.evaluate("!!window.axe"))) await page.evaluate(axe);
+    const { violations } = await page.evaluate(() => window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] }));
+    for (const { id, nodes } of violations) for (const node of nodes) failures.push(`${name} ${screen}: ${id} at ${node.target.flat().join(" ")}: ${node.any[0]?.message ?? node.all[0]?.message ?? node.none[0]?.message}`);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (wide > 0) failures.push(`${name} ${screen}: ${wide}px wider than the screen`);
+  };
+  const expect = async (what, locator) => locator.waitFor().catch(() => failures.push(`${name}: missing ${what}`));
+  try {
+    await steps(page, look, expect);
+  } catch (error) {
+    failures.push(`${name}: ${error.message}`);
+    if (pictures) await page.screenshot({ path: `${pictures}/${name}-stuck.png` });
+  }
+  await page.context().close();
+}
+
+async function signIn(page, phone, look) {
+  await page.goto(`${address}/?ionic:mode=${mode}`);
+  await page.getByRole("heading", { name: "Log In" }).waitFor();
+  await look?.("login");
+  await page.getByLabel("Phone number").pressSequentially(phone);
+  await page.getByRole("button", { name: "Verify" }).click();
+  await page.getByText("Enter the 6-digit code").waitFor();
+  await look?.("code");
+  await page.locator("ion-input-otp input").first().click();
+  await page.keyboard.type("123456");
+}
+
+const tab = (page, name) => page.locator("ion-segment-button:visible, ion-tab-button:visible").filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).click();
+const phone = { width: 390, height: 844 };
+
+for (mode of ["md", "ios"]) {
+  await Promise.all([
+    walk("student", phone, async (page, look, expect) => {
+      await signIn(page, "5555550123", look);
+      await expect("their events", page.getByText("Dentist"));
+      await look("events");
+      await page.getByRole("button", { name: /Add/ }).click();
+      await page.getByLabel("Event Name:").locator("visible=true").fill("Turn in form");
+      await expect("a saved change", page.getByText("Saved", { exact: true }));
+      await look("event-open");
+      await page.getByLabel("Event Date:").locator("visible=true").fill("");
+      await expect("a to-do", page.getByText("To do", { exact: true }).first());
+      await tab(page, "Preview");
+      const row = page.getByRole("checkbox", { name: /Turn in form/ });
+      await expect("the new to-do in the preview", row);
+      await row.click();
+      await expect("a finished event", page.locator('[role=checkbox][aria-checked="true"]'));
+      await look("preview");
+      await tab(page, "Preferences");
+      await look("preferences");
+      await page.getByLabel("Greeting").press("Enter");
+      await page.getByRole("radio", { name: "Howdy" }).click();
+      await look("greeting");
+      await page.getByRole("button", { name: "OK" }).click();
+      await tab(page, "Preview");
+      await expect("the new greeting", page.getByText(/^Howdy Sam/));
+    }),
+    walk("account", phone, async (page, look, expect) => {
+      await signIn(page, "5555550123");
+      await tab(page, "Account");
+      await expect("their number", page.getByText("(555) 555-0123"));
+      await look("profile");
+      for (const [name, heading] of [["School", "My School"], ["Calendars", "My Calendars"], ["Subscription", "Subscribe"], ["Phone", "My Phone Number"]]) {
+        await tab(page, name);
+        await expect(heading, page.getByRole("heading", { name: heading }));
+        await look(name.toLowerCase());
+      }
+      await tab(page, "Profile");
+      await page.getByRole("button", { name: "Delete Account" }).click();
+      await page.getByRole("alertdialog").waitFor();
+      await look("delete");
+      await page.getByRole("alertdialog").getByRole("button", { name: "Delete Account" }).click();
+      await expect("the way back in", page.getByRole("heading", { name: "Log In" }));
+    }),
+    walk("new", phone, async (page, look, expect) => {
+      await signIn(page, "5555550100");
+      await page.getByText("Example University").click();
+      await expect("calendars next", page.getByRole("heading", { name: "My Calendars" }));
+      await page.getByRole("button", { name: /Add/ }).click();
+      await page.getByLabel("URL:").locator("visible=true").fill("https://example.com/a.ics");
+      await expect("a saved calendar", page.getByText("Saved", { exact: true }));
+      await look("calendar-open");
+      await tab(page, "Home");
+      await expect("their Canvas work", page.getByText("Essay 2 draft"));
+    }),
+    walk("wide", { width: 1280, height: 800 }, async (page, look, expect) => {
+      await signIn(page, "5555550123");
+      await expect("their events", page.getByText("Dentist"));
+      await look("events");
+      await tab(page, "Preview");
+      await page.getByRole("checkbox").first().waitFor();
+      await look("preview");
+    }),
+  ]);
+}
+await browser.close();
+if (failures.length) {
+  console.error([...new Set(failures)].join("\n"));
+  process.exit(1);
+}
+console.log("Every screen works and meets WCAG 2.1 AA.");

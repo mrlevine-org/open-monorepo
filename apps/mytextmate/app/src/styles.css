@@ -1,0 +1,133 @@
+/* The look people know from the first app: its colors, font and spacing, on Ionic's parts. */
+@import "@ionic/angular/css/core.css";
+@import "@ionic/angular/css/normalize.css";
+@import "@ionic/angular/css/structure.css";
+@import "@ionic/angular/css/typography.css";
+@import "@ionic/angular/css/padding.css";
+@import "@fontsource/varela-round/latin.css";
+@import "@fontsource/varela-round/latin-ext.css";
+
+/* Words on green and pink are dark, not white, which was too faint to read (WCAG 1.4.3). */
+:root {
+  --ion-background-color: #43608c;
+  --ion-background-color-rgb: 67, 96, 140;
+  --ion-text-color: #ffffff;
+  --ion-text-color-rgb: 255, 255, 255;
+  --ion-color-step-50: #4c6892;
+  --ion-color-step-100: #567098;
+  --ion-color-step-150: #5f789d;
+  --ion-color-step-200: #6980a3;
+  --ion-color-step-250: #7288a9;
+  --ion-color-step-300: #7b90af;
+  --ion-color-step-350: #8598b4;
+  --ion-color-step-400: #8ea0ba;
+  --ion-color-step-450: #98a8c0;
+  --ion-color-step-500: #a1b0c6;
+  --ion-color-step-550: #aab7cb;
+  --ion-color-step-600: #b4bfd1;
+  --ion-color-step-650: #bdc7d7;
+  --ion-color-step-700: #c7cfdd;
+  --ion-color-step-750: #d0d7e2;
+  --ion-color-step-800: #d9dfe8;
+  --ion-color-step-850: #e3e7ee;
+  --ion-color-step-900: #eceff4;
+  --ion-color-step-950: #f6f7f9;
+  --ion-font-family: "Varela Round", sans-serif;
+  --ion-overlay-background-color: var(--ion-background-color);
+  --ion-item-background: transparent;
+  --ion-toolbar-background: var(--ion-background-color);
+  --ion-tab-bar-background: var(--ion-background-color);
+  --ion-color-primary: #f8dda5;
+  --ion-color-primary-rgb: 248, 221, 165;
+  --ion-color-primary-contrast: var(--ion-background-color);
+  --ion-color-primary-contrast-rgb: var(--ion-background-color-rgb);
+  --ion-color-primary-shade: #dac291;
+  --ion-color-primary-tint: #f9e0ae;
+  --ion-color-secondary: #ded1b6;
+  --ion-color-secondary-rgb: 222, 209, 182;
+  --ion-color-secondary-contrast: var(--ion-background-color);
+  --ion-color-secondary-contrast-rgb: var(--ion-background-color-rgb);
+  --ion-color-secondary-shade: #c3b8a0;
+  --ion-color-secondary-tint: #e1d6bd;
+  --ion-color-tertiary: #d8ceb8;
+  --ion-color-tertiary-rgb: 216, 206, 184;
+  --ion-color-tertiary-contrast: var(--ion-background-color);
+  --ion-color-tertiary-contrast-rgb: var(--ion-background-color-rgb);
+  --ion-color-tertiary-shade: #beb5a2;
+  --ion-color-tertiary-tint: #dcd3bf;
+  --ion-color-success: #30c193;
+  --ion-color-success-rgb: 48, 193, 147;
+  --ion-color-success-contrast: #16233a;
+  --ion-color-success-contrast-rgb: 22, 35, 58;
+  --ion-color-success-shade: #2aaa81;
+  --ion-color-success-tint: #45c79e;
+  --ion-color-warning: #cc73a5;
+  --ion-color-warning-rgb: 204, 115, 165;
+  --ion-color-warning-contrast: #16233a;
+  --ion-color-warning-contrast-rgb: 22, 35, 58;
+  --ion-color-warning-shade: #b46591;
+  --ion-color-warning-tint: #d181ae;
+  --ion-color-danger: #cc73a5;
+  --ion-color-danger-rgb: 204, 115, 165;
+  --ion-color-danger-contrast: #16233a;
+  --ion-color-danger-contrast-rgb: 22, 35, 58;
+  --ion-color-danger-shade: #b46591;
+  --ion-color-danger-tint: #d181ae;
+  --ion-color-medium: #5a749f;
+  --ion-color-medium-rgb: 90, 116, 159;
+  --ion-color-medium-contrast: #ffffff;
+  --ion-color-medium-contrast-rgb: 255, 255, 255;
+  --ion-color-medium-shade: #4f668c;
+  --ion-color-medium-tint: #6b82a9;
+  --ion-color-light: #ffffff;
+  --ion-color-light-rgb: 255, 255, 255;
+  --ion-color-light-contrast: #43608c;
+  --ion-color-light-contrast-rgb: 67, 96, 140;
+  --ion-color-light-shade: #e0e0e0;
+  --ion-color-light-tint: #ffffff;
+  --ion-color-dark: #43608c;
+  --ion-color-dark-rgb: 67, 96, 140;
+  --ion-color-dark-contrast: #ffffff;
+  --ion-color-dark-contrast-rgb: 255, 255, 255;
+  --ion-color-dark-shade: #3b547b;
+  --ion-color-dark-tint: #567098;
+}
+
+ion-content { --padding-start: 16px; --padding-end: 16px; --padding-top: 24px; --padding-bottom: 90px; }
+ion-card { --background: var(--ion-color-medium); --color: var(--ion-text-color); }
+ion-card-title, ion-card-subtitle { --color: var(--ion-text-color); }
+ion-card a { color: var(--ion-text-color); }
+ion-segment-button { --color: var(--ion-text-color); --color-checked: var(--ion-color-primary); min-width: 0; }
+ion-segment-button.ios { --indicator-color: var(--ion-color-primary); --color-checked: var(--ion-background-color); }
+ion-tab-button { --color: var(--ion-text-color); --color-selected: var(--ion-color-primary); }
+ion-button, ion-segment-button, ion-tab-button { text-transform: none; letter-spacing: normal; }
+ion-label { white-space: normal !important; }
+ion-item { --detail-icon-opacity: 1; --border-width: 0 0 1px; --inner-border-width: 0; }
+ion-input, ion-select, ion-searchbar { --highlight-color-focused: var(--ion-color-primary); --highlight-color-valid: var(--ion-color-primary); --placeholder-opacity: 0.85; }
+ion-toggle { width: 100%; }
+ion-toggle::part(label) { white-space: normal; margin-block: 12px; }
+ion-input-otp { --border-color: var(--ion-color-light); --highlight-color-focused: var(--ion-color-primary); }
+ion-accordion-group { display: flex; flex-direction: column; gap: 16px; }
+ion-accordion { border-radius: 4px; background: var(--ion-color-medium); }
+.select-alert .alert-head { display: none; }
+ion-input { color-scheme: dark; }
+ion-input .input-bottom { border-top: 0; padding-bottom: 8px; }
+ion-input .helper-text { color: var(--ion-text-color) !important; }
+
+a { color: var(--ion-color-primary); font-weight: bold; text-decoration: underline; }
+.container { max-width: 700px; margin: auto; }
+.row { display: flex; flex-flow: wrap; width: 100%; }
+.grow { flex-grow: 1; }
+.heading { margin: 0 0 16px; color: var(--ion-color-primary); font-size: 1.75rem; font-weight: 700; }
+.heading-row { display: flex; align-items: center; margin-bottom: 16px; }
+.heading-row .heading { margin: 0 16px 0 0; }
+.label { margin: 24px 0 4px; font-size: 1.1rem; font-weight: 600; }
+.event { --background: var(--ion-color-medium); --border-width: 0; border-radius: 4px; }
+ion-item.event ion-label p, .event .when { color: var(--ion-text-color); font-size: 1rem; line-height: 1.4; }
+.event .when { font-weight: 600; }
+.source { width: 40px; margin-block: 10px; }
+.new-event { border: 2px solid var(--ion-color-success); }
+.editor { padding-bottom: 16px; }
+.editor .delete { margin: 16px 16px 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 599px) { .wide { display: none; } }
