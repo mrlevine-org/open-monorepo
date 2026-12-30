@@ -160,6 +160,7 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
         [seen, ["active", "active", "paused", "pastDue", "active", "none"]],
         [[other, t.count("SELECT COUNT(*) FROM subscriptions")], [[200, 200], 1]],
         [t.asked.some(({ method }) => method === "DELETE"), false],
+        [t.count("SELECT SUM(people) FROM setupCounts WHERE step = 8"), 1], // the first payment, once
       ];
     },
   },

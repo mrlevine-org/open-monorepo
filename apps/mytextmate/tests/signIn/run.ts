@@ -45,6 +45,18 @@ function setUp() {
 
 const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
   {
+    name: "a setup screen is counted with nothing about who, and only a real one",
+    run: async () => {
+      const t = setUp();
+      const answers = [];
+      for (const step of [1, 1, 2, 7, 0, 8, "x", 1.5]) answers.push((await t.ask("POST", "setup", { step })).status);
+      return [
+        [answers, [200, 200, 200, 200, 400, 400, 400, 400]],
+        [t.sqlite.prepare("SELECT * FROM setupCounts ORDER BY step").all().map((row) => Object.values(row)), [["2026-12-30", 1, 2], ["2026-12-30", 2, 1], ["2026-12-30", 7, 1]]],
+      ];
+    },
+  },
+  {
     name: "a new person joins: the approved words, their time zone, one welcome with STOP, and no other text",
     run: async () => {
       const t = setUp();

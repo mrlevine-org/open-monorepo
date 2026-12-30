@@ -4,6 +4,7 @@ import { type Account, Api, type Calendar, type Item, type List, type Plan, Prob
 import { onPhone, showPage, TOKEN } from "./phone";
 
 // A phone stays signed in; a texted link is only for the tab it opened, and wins there.
+const SEEN = "setupSteps";
 const tokenNow = () => sessionStorage.getItem(TOKEN) ?? localStorage.getItem(TOKEN);
 const forget = () => {
   sessionStorage.removeItem(TOKEN);
@@ -30,6 +31,14 @@ export class LiveApi extends Api {
   async begin(): Promise<void> {
     const { token } = await call<{ token: string }>("POST", "guest", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     localStorage.setItem(TOKEN, token);
+  }
+
+  // Once a visit each, so going back doesn't count again. One that doesn't arrive is only one fewer.
+  reached(step: number): void {
+    const seen = sessionStorage.getItem(SEEN) ?? "";
+    if (seen.includes(String(step))) return;
+    sessionStorage.setItem(SEEN, seen + step);
+    call("POST", "setup", { step }).catch(() => {});
   }
 
   openLink(token: string): void {

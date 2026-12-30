@@ -1056,6 +1056,16 @@ export async function countInviteVisit(db: D1Database, code: string, now: Date) 
     .run();
 }
 
+// One more person at a setup screen today, or paying, counted with nothing about who (#1369).
+export const SETUP_STEPS = 7;
+export const PAID_STEP = 8;
+export async function countSetup(db: D1Database, step: number, now: Date) {
+  await db
+    .prepare("INSERT INTO setupCounts (date, step, people) VALUES (?, ?, 1) ON CONFLICT (date, step) DO UPDATE SET people = people + 1")
+    .bind(now.toISOString().slice(0, 10), step)
+    .run();
+}
+
 // One-time links (see connect.ts). Each is found by its token's hash, and only while it's unexpired. `usedAt` says
 // whether it has done its job.
 export interface Link {

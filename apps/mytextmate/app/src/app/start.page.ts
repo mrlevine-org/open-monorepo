@@ -109,6 +109,7 @@ export class StartPage {
       const step = this.step();
       untracked(() => {
         this.problem.set("");
+        this.api.reached(step);
         if (step === 5) void this.loadList();
         if (step === 6) this.made = [...this.own(), ...this.account()!.calendars].map(({ id }) => id);
         // A new step is read out from its heading, like a new page.
