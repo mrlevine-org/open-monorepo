@@ -1,2 +1,5 @@
 www/
 .angular/
+# Made by scripts/phone.mjs
+ios/
+android/

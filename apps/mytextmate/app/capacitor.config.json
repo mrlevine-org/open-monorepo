@@ -1,0 +1,9 @@
+{
+  "appId": "com.mytextmate.mytextmate",
+  "appName": "MyTextMate",
+  "webDir": "www",
+  "backgroundColor": "#43608c",
+  "plugins": {
+    "SystemBars": { "style": "DARK", "initialViewportFitValueHint": "cover" }
+  }
+}

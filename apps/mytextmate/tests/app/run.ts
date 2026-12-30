@@ -3,6 +3,7 @@
 
 import { appApi } from "../../src/appApi.ts";
 import * as store from "../../src/core/store.ts";
+import { appleLinks, forPhoneApp } from "../../src/phoneApp.ts";
 import { signInApi } from "../../src/signIn.ts";
 import { fakeD1 } from "../digest/fakeD1.ts";
 
@@ -338,6 +339,23 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
         [[refused.status, moved.status, refused.problem], [403, 403, "You're here from a texted link. For this, sign out, then sign in with your number."]],
         [t.count("SELECT COUNT(*) FROM users"), 2],
         [[other, (await t.ask("GET", "account", undefined, link)).status], [401, 401]],
+      ];
+    },
+  },
+  {
+    name: "the phone app may ask, and other websites may not",
+    run: async () => {
+      let asked = 0;
+      const ask = async (method: string, origin: string, path = "/api/account") => {
+        const response = await forPhoneApp(new Request(`https://app.mytextmate.com${path}`, { method, headers: { Origin: origin } }), async () => (asked++, new Response("{}", { status: 401 })));
+        return [response.status, response.headers.get("Access-Control-Allow-Origin")];
+      };
+      return [
+        [[await ask("OPTIONS", "capacitor://localhost"), asked], [[204, "capacitor://localhost"], 0]],
+        [await ask("GET", "https://localhost"), [401, "https://localhost"]],
+        [[await ask("GET", "https://example.com"), await ask("OPTIONS", "https://localhost.example.com"), await ask("GET", "null")], [[401, null], [401, null], [401, null]]],
+        [await ask("GET", "capacitor://localhost", "/park/data"), [401, null]],
+        [[appleLinks(new Request("https://app.mytextmate.com/home")), appleLinks(new Request("https://app.mytextmate.com/.well-known/apple-app-site-association"))?.headers.get("Content-Type")], [null, "application/json"]],
       ];
     },
   },

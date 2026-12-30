@@ -7,6 +7,7 @@
     "start": "ng serve --host 0.0.0.0",
     "build": "ng build",
     "test": "node test/screens.mjs",
+    "phone": "ng build --configuration production,live && node scripts/phone.mjs",
     "live": "ng serve --configuration live --host 0.0.0.0"
   },
   "dependencies": {
@@ -15,6 +16,9 @@
     "@angular/forms": "^22.3.4",
     "@angular/platform-browser": "^22.3.4",
     "@angular/router": "^22.3.4",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/browser": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
     "@fontsource/varela-round": "^6.0.2",
     "@ionic/angular": "^9.1.2",
     "ionicons": "^8.1.1",
@@ -26,6 +30,9 @@
     "@angular/cli": "^22.3.2",
     "@angular/compiler": "^22.3.4",
     "@angular/compiler-cli": "^22.3.4",
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
     "axe-core": "^4.14.1",
     "playwright-core": "^1.66.1",
     "typescript": "~6.0"

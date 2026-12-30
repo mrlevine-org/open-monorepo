@@ -20,6 +20,7 @@ import { workersAiInterpreter } from "./integrations/workers-ai/interpreter";
 import { textOnlyPage } from "./textOnly";
 import { ICON_256, ICON_32 } from "./icons";
 import { parseSignature, sendDueReports } from "./schoolReport";
+import { appleLinks, forPhoneApp } from "./phoneApp";
 import { SESSION_MS, signInApi } from "./signIn";
 import { appApi } from "./appApi";
 import { partner } from "./partner";
@@ -59,7 +60,7 @@ export default {
       url.protocol = "https:";
       return withSecurityHeaders(Response.redirect(url.toString(), 301));
     }
-    return withSecurityHeaders(await route(request, env, ctx));
+    return withSecurityHeaders(await forPhoneApp(request, () => route(request, env, ctx)));
   },
 
   // Runs every minute (see "triggers" in wrangler.jsonc).
@@ -317,6 +318,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     const selling = sellingFrom((env as { SUBSCRIPTIONS?: string }).SUBSCRIPTIONS);
     const fromStripe = await stripeWebhook(request, env.DB, selling, new Date());
     if (fromStripe) return fromStripe;
+    const links = appleLinks(request);
+    if (links) return links;
     // The app's sign-in (see signIn.ts).
     const allow = async () => (await env.SIGN_IN_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "none" })).success;
     const signIn = await signInApi(request, { db: env.DB, output: outputsOf(env).Bandwidth, now: new Date(), allow });
