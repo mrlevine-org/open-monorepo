@@ -27,3 +27,10 @@
 /* Links in the legal and blog pages' text (2026-11-06, Mr. Levine): sand on the see-through navy card measured 4.27:1
    (WCAG 2.1 AA needs 4.5:1), so they're white like the words around them, and the underline marks them as links. */
 .blog-post-container .w-richtext a { color: #fff; }
+
+/* The home page carousels' numbered buttons (2026-12-30, #1323): the current one was white and the rest 40% white, too
+   alike to tell apart (WCAG 1.4.11 needs 3:1). Now the current one is navy, and each has an edge that shows on any of
+   the page's backgrounds. */
+.w-slider-nav.w-num > .w-slider-dot { background-color: #fff; color: #43608c; box-shadow: 0 0 0 2px #43608c; }
+.w-slider-nav.w-num > .w-slider-dot.w-active { background-color: #43608c; color: #fff; box-shadow: 0 0 0 2px #fff; }
+.w-slider-nav.w-num > .w-slider-dot:focus-visible { box-shadow: 0 0 0 4px #43608c; }

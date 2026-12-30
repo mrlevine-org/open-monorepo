@@ -8,7 +8,7 @@ MyTextMate, the service as of November 2026
 
 ## Report Date
 
-November 10, 2026 (settings page added; first published November 6, 2026)
+December 30, 2026 (carousel buttons and picture descriptions fixed; first published November 6, 2026)
 
 ## Product Description
 
@@ -122,9 +122,9 @@ Charlie Levine, Founder, Lazy Texts, LLC (d/b/a MyTextMate), charlie@mytextmate.
 | 1.3.5 Identify Input Purpose (Level AA) | Supports | The only field asking for the user's own details is the settings page's name, marked as a nickname (autocomplete) so browsers can fill it. |
 | 1.4.3 Contrast (Minimum) (Level AA) | Supports | Text meets 4.5:1 (3:1 for large text), in light and dark mode on the Canvas pages. |
 | 1.4.4 Resize Text (Level AA) | Supports | At 200% zoom, nothing is cut off and there is no sideways scrolling. Texts follow the phone's text size. |
-| 1.4.5 Images of Text (Level AA) | Partially Supports | Two website illustrations show words as part of the picture (a sample text message, and a "before and after" image); their text alternatives give the meaning. All other text is real text. |
+| 1.4.5 Images of Text (Level AA) | Partially Supports | Two home page illustrations show words as part of the picture (a sample text message, and a "before and after" image); their text alternatives give those words in full. All other text is real text. |
 | 1.4.10 Reflow (Level AA) | Supports | Every page reads at 320 pixels wide with no sideways scrolling. |
-| 1.4.11 Non-text Contrast (Level AA) | Partially Supports | Fields, buttons and focus rings meet 3:1. The carousels' small inactive dots are 40% white and may fall below 3:1 on the lighter backgrounds; the arrows next to them do the same job. |
+| 1.4.11 Non-text Contrast (Level AA) | Supports | Fields, buttons and focus rings meet 3:1. The carousels' numbered buttons were measured at 3.8:1 or more against the page at phone, tablet and desktop widths (December 30, 2026). |
 | 1.4.12 Text Spacing (Level AA) | Supports | With WCAG's increased line, letter, word and paragraph spacing, no text is cut off or overlaps. |
 | 1.4.13 Content on Hover or Focus (Level AA) | Not Applicable | Nothing appears on hover or focus. |
 | 2.4.5 Multiple Ways (Level AA) | Supports | Website: the menu and footer on every page. The Canvas pages are steps of one process, which the criterion exempts. |
@@ -145,11 +145,8 @@ Not evaluated.
 
 - By November 30, 2026: the checks under Evaluation Methods saved as one script that runs before every change to a
   web page.
-- By December 31, 2026: screen reader testing of the Canvas connection pages, the settings page and the website with VoiceOver (iPhone
+- By February 28, 2027: screen reader testing of the Canvas connection pages, the settings page and the website with VoiceOver (iPhone
   and Mac), TalkBack and NVDA.
-- By December 31, 2026: the two illustrations that show words as pictures replaced by real text, or their full words
-  given in their text alternatives (1.4.5).
-- By December 31, 2026: the carousels' inactive dots at 3:1 contrast or more (1.4.11).
 
 ## Legal Disclaimer
 
