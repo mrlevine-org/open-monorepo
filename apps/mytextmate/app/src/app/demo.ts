@@ -6,9 +6,9 @@ import { DEFAULT_SETTINGS } from "./options";
 import { addDays, formatDue, nowIn, weekday } from "./time";
 
 const SCHOOLS: School[] = [
-  { domain: "canvas.example.edu", name: "Example University", abbreviation: "EXU" },
-  { domain: "sample.example.edu", name: "Sample State College", abbreviation: "SSC" },
-  { domain: "demo.example.edu", name: "Demo Technical College", abbreviation: "DTC" },
+  { domain: "canvas.example.edu", name: "Example University" },
+  { domain: "sample.example.edu", name: "Sample State College" },
+  { domain: "demo.example.edu", name: "Demo Technical College" },
 ];
 const COURSES = [
   { value: 1, label: "ENC 1101" },
@@ -34,7 +34,7 @@ export class DemoApi extends Api {
   }
 
   // The same made-up person with another number, or a new one.
-  protected madeUp(phone: string): void {
+  private madeUp(phone: string): void {
     if (this.me) this.me.person.phone = phone;
     else this.me = phone.endsWith("0") ? newPerson(phone) : student(phone);
   }
@@ -66,8 +66,8 @@ export class DemoApi extends Api {
     return later(undefined);
   }
 
-  saveSettings(settings: Settings): Promise<void> {
-    this.signedIn().person.settings = structuredClone(settings);
+  saveSettings(change: Partial<Settings>): Promise<void> {
+    Object.assign(this.signedIn().person.settings, structuredClone(change));
     return later(undefined);
   }
 
@@ -101,7 +101,7 @@ export class DemoApi extends Api {
     return later(undefined);
   }
 
-  // Close to what's texted (apps/mytextmate/src/core/format.ts), which will make the real one.
+  // Close to what's texted, which apps/mytextmate/src/core/format.ts writes.
   nextList(): Promise<List> {
     const { person, items } = this.signedIn();
     const { sendTime, timeZone, days, greeting, name, maxItems, lookAheadDays, showClass, hiddenCourses, hiddenTypes } = person.settings;
@@ -126,6 +126,7 @@ export class DemoApi extends Api {
     const span = lookAheadDays === 1 ? "your day" : `your next ${lookAheadDays} days`;
     return later({
       goesOut: days.length ? formatDue(goesOut) : "",
+      quiet: false,
       opener: first.length + rest.length ? `${hello}, here's ${span}:` : `${hello}, all clear: nothing in ${span}.`,
       items: first.map((item) => ({ id: item.id, when: `${tag(item.due!)}${formatDue(item.due)}`, text: text(item), done: this.finished.has(item.id) })),
       todos: rest.map((item) => ({ id: item.id, text: text(item), done: this.finished.has(item.id) })),
@@ -154,7 +155,7 @@ function newPerson(phone: string): Account {
 function student(phone: string): Account {
   const me = newPerson(phone);
   const now = nowIn(me.person.settings.timeZone);
-  const own = (id: string, title: string, type: string, due: string | null): Item => ({ id, title, type, course: "", due, source: "text", hidden: false });
+  const own = (id: string, title: string, type: string, due: string | null): Item => ({ id, title, type, course: "", due, allDay: false, repeats: "", source: "text", hidden: false });
   me.person.school = SCHOOLS[0];
   me.person.settings = { ...me.person.settings, greeting: "Hey", name: "Sam" };
   me.items = [
@@ -162,7 +163,7 @@ function student(phone: string): Account {
     own("t2", "Call Grandma", "", `${addDays(now, 3).slice(0, 10)}T18:30`),
     own("t3", "Buy lab goggles", "", null),
     ...canvasItems(now),
-    { id: "i1", title: "Swim practice", type: "", course: "", due: `${addDays(now, 4).slice(0, 10)}T17:00`, source: "calendar", hidden: false },
+    { id: "i1", title: "Swim practice", type: "", course: "", due: `${addDays(now, 4).slice(0, 10)}T17:00`, allDay: false, repeats: "", source: "calendar", hidden: false },
   ];
   me.calendars = [{ id: "k1", name: "Swim team", url: "https://calendar.example.com/swim-team.ics" }];
   me.courses = COURSES;
@@ -171,6 +172,6 @@ function student(phone: string): Account {
 }
 
 function canvasItems(now: string): Item[] {
-  const due = (id: string, title: string, type: string, course: string, days: number): Item => ({ id, title, type, course, due: `${addDays(now, days).slice(0, 10)}T23:59`, source: "canvas", hidden: false });
+  const due = (id: string, title: string, type: string, course: string, days: number): Item => ({ id, title, type, course, due: `${addDays(now, days).slice(0, 10)}T23:59`, allDay: false, repeats: "", source: "canvas", hidden: false });
   return [due("c1", "Essay 2 draft", "", "ENC 1101", 1), due("c2", "Chapter 5", "Quiz", "MAC 1105", 2), due("c3", "Cell structure", "Discussion", "BSC 2010", 5), due("c4", "Lab report", "", "BSC 2010", 6)];
 }

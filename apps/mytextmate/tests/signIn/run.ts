@@ -3,6 +3,7 @@
 
 import type { Output } from "../../src/core/output.ts";
 import * as store from "../../src/core/store.ts";
+import { appApi } from "../../src/appApi.ts";
 import { codeText, SESSION_MS, signInApi } from "../../src/signIn.ts";
 import { fakeD1 } from "../digest/fakeD1.ts";
 
@@ -28,8 +29,9 @@ function setUp() {
   const ask = async (method: string, path: string, body?: object, token?: string, type = "application/json") => {
     const headers = { "Content-Type": type, ...(token && { Authorization: `Bearer ${token}` }) };
     const request = new Request(`https://app.mytextmate.com/api/${path}`, { method, headers, ...(body && { body: JSON.stringify(body) }) });
-    const response = (await signInApi(request, { db, output, now: new Date(START + at.ms), allow: async () => at.allow }))!;
-    return { status: response.status, ...((await response.json()) as { token?: string; isNew?: boolean; phone?: string; problem?: string }) };
+    const now = new Date(START + at.ms);
+    const response = ((await signInApi(request, { db, output, now, allow: async () => at.allow })) ?? (await appApi(request, { db, now, pull: async () => {} })))!;
+    return { status: response.status, ...((await response.json()) as { token?: string; isNew?: boolean; person?: { phone: string }; problem?: string }) };
   };
   const lastCode = () => texts.at(-1)!.body.match(/\d{6}/)![0];
   const signIn = async (phone = PHONE) => {
@@ -56,7 +58,7 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
         [{ ...user }, { source: "app", timeZone: "America/Chicago", quietKey: "clear" }],
         [welcome.map(({ kind, status }) => [kind, status]), [["welcome", "queued"]]],
         [welcome[0].body.includes("Reply STOP to opt out."), true],
-        [(await t.ask("GET", "session", undefined, session.token)).phone, PHONE],
+        [(await t.ask("GET", "account", undefined, session.token)).person?.phone, PHONE],
       ];
     },
   },
@@ -191,7 +193,7 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
     run: async () => {
       const t = setUp();
       const { token } = await t.signIn();
-      const status = async () => (await t.ask("GET", "session", undefined, token)).status;
+      const status = async () => (await t.ask("GET", "account", undefined, token)).status;
       t.at.ms = 89 * DAY;
       const used = await status();
       t.at.ms = 178 * DAY;
@@ -210,7 +212,7 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
       const two = (await t.signIn()).token;
       await t.ask("DELETE", "session", undefined, one);
       const answers = [];
-      for (const token of [one, two, "x".repeat(22), "' OR 1=1 --", undefined]) answers.push((await t.ask("GET", "session", undefined, token)).status);
+      for (const token of [one, two, "x".repeat(22), "' OR 1=1 --", undefined]) answers.push((await t.ask("GET", "account", undefined, token)).status);
       return [[answers, [401, 200, 401, 401, 401]]];
     },
   },
@@ -232,8 +234,8 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
       const moved = await move(NEW);
       return [
         [[taken, signedOut, guessed, moved], [409, 401, 400, 200]],
-        [(await t.ask("GET", "session", undefined, token)).phone, NEW],
-        [(await t.ask("GET", "session", undefined, other)).status, 401],
+        [(await t.ask("GET", "account", undefined, token)).person?.phone, NEW],
+        [(await t.ask("GET", "account", undefined, other)).status, 401],
         [t.count("SELECT COUNT(*) FROM users"), 2],
       ];
     },

@@ -27,7 +27,7 @@ MyTextMate collects only what it needs to send each student their reminders.
 | Phone number | To text the student | While the account is in use; see Retention |
 | First name (optional) | To greet the student | Same |
 | Settings (list time, days ahead, hidden classes) | To send the list the student asked for | Same |
-| Reminders the student texts | To remind them | Deleted as each one passes, or when done |
+| Reminders the student texts or adds in the app | To remind them | Deleted as each one passes, or when done (checked off in the app: that night) |
 | Canvas assignments, if the student connects Canvas | To list upcoming deadlines | Refreshed from Canvas daily; removed when they pass |
 | Canvas login tokens | To read the student's own Canvas planner | Encrypted; deleted with the account |
 | Messages in and out | To deliver the service, support students, and find and fix the service's mistakes | Wording deleted after 30 days |
@@ -35,7 +35,8 @@ MyTextMate collects only what it needs to send each student their reminders.
 | Which phones are signed in to the app | To keep the person signed in | Until they sign out, or 90 days unused |
 | Web request logs (Canvas connection pages) | Security and troubleshooting | Cloudflare's log retention |
 
-Nothing is sold, shared for advertising, or combined with data from other sources. The full list of stored fields is
+A student can delete their whole account in the app, at once. After STOP, only the number is kept, so it's never texted
+again. Nothing is sold, shared for advertising, or combined with data from other sources. The full list of stored fields is
 the database schema (`migrations/`).
 
 ## 3. Information security policy

@@ -1,12 +1,13 @@
 import { Component, computed, inject } from "@angular/core";
 import { IonApp, IonButton, IonHeader, IonRouterLink, IonRouterOutlet, IonToolbar } from "@ionic/angular";
 import { RouterLink } from "@angular/router";
+import { Problem } from "./parts";
 import { Store } from "./store";
 import { formatDay } from "./time";
 
 @Component({
   selector: "app-root",
-  imports: [IonApp, IonButton, IonHeader, IonRouterLink, IonRouterOutlet, IonToolbar, RouterLink],
+  imports: [IonApp, IonButton, IonHeader, IonRouterLink, IonRouterOutlet, IonToolbar, Problem, RouterLink],
   template: `
     <ion-app>
       <ion-header>
@@ -18,6 +19,12 @@ import { formatDay } from "./time";
         </ion-toolbar>
       </ion-header>
       <div class="pages"><ion-router-outlet /></div>
+      @if (store.trouble(); as text) {
+        <main class="container">
+          <app-problem [text]="text" />
+          <ion-button (click)="reload()">Try again</ion-button>
+        </main>
+      }
     </ion-app>
   `,
   styles: `
@@ -28,9 +35,10 @@ import { formatDay } from "./time";
   `,
 })
 export class App {
-  private readonly account = inject(Store).account;
+  protected readonly store = inject(Store);
+  protected readonly reload = () => location.reload();
   protected readonly offer = computed(() => {
-    const subscription = this.account()?.person.subscription;
+    const subscription = this.store.account()?.person.subscription;
     switch (subscription?.status) {
       case "trial":
         return `Free until ${formatDay(subscription.trialEnds!)}. Subscribe ➩`;

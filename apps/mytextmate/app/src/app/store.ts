@@ -1,17 +1,25 @@
 // What the screens show, and saving it. Every change shows right away and saves by itself, in order.
 import { inject, Injectable, signal } from "@angular/core";
-import { type Account, Api, type Calendar, type Item, type List, type Settings } from "./api";
+import { type Account, Api, type Calendar, type Item, type List, Problem, type Settings } from "./api";
+
+const OFFLINE = "Check your connection, then try again.";
 
 @Injectable({ providedIn: "root" })
 export class Store {
   private readonly api = inject(Api);
   readonly account = signal<Account | null>(null);
   readonly list = signal<List | null>(null);
-  readonly status = signal<"" | "saving" | "saved" | "failed">("");
+  readonly status = signal<"" | "saving" | "saved" | "failed" | "refused">("");
+  readonly refused = signal(""); // why the last change can't be saved
+  readonly trouble = signal(""); // why nothing can be shown
+  readonly added = new Set<string>(); // items made since the app opened
 
   private loading?: Promise<Account | null>;
   private queue: (() => Promise<void>)[] = [];
   private running = false;
+  private unsaved: Partial<Settings> = {};
+  private stale = false; // a save changed more than the screen knows, like the items of a class shown again
+  private changes = 0;
   private fading?: ReturnType<typeof setTimeout>;
   private readonly waiting = new Map<string, { timer: ReturnType<typeof setTimeout>; job: () => Promise<void> }>();
 
@@ -25,13 +33,27 @@ export class Store {
     return this.loading ?? this.reload();
   }
 
+  // Changes made meanwhile stay as they are on the screen, and the next save asks again.
   reload(): Promise<Account | null> {
-    return (this.loading = this.api.account().then((account) => {
+    const changes = this.changes;
+    this.loading = this.api.account().then((account) => {
+      this.trouble.set("");
+      if (changes !== this.changes) {
+        this.stale = true;
+        return this.account();
+      }
+      // One with no name yet is only here.
+      account?.items.push(...(this.account()?.items.filter((item) => !item.title.trim()) ?? []));
       // By date, to-dos last.
       account?.items.sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
       this.account.set(account);
       return account;
-    }));
+    });
+    this.loading.catch((error) => {
+      this.loading = undefined;
+      if (!this.account()) this.trouble.set(wordsOf(error));
+    });
+    return this.loading;
   }
 
   forget(): void {
@@ -39,6 +61,7 @@ export class Store {
     this.list.set(null);
     this.status.set("");
     this.queue = [];
+    this.unsaved = {};
     this.loading = undefined;
   }
 
@@ -46,12 +69,29 @@ export class Store {
     const account = this.account()!;
     const settings = { ...account.person.settings, ...change };
     this.account.set({ ...account, person: { ...account.person, settings } });
-    this.save("settings", () => this.api.saveSettings(this.account()!.person.settings), typing);
+    this.unsaved = { ...this.unsaved, ...change };
+    this.save("settings", () => this.sendSettings(), typing);
+  }
+
+  // Only what changed, so a setting texted meanwhile isn't put back.
+  private async sendSettings(): Promise<void> {
+    const change = this.unsaved;
+    if (!Object.keys(change).length) return;
+    this.unsaved = {};
+    try {
+      await this.api.saveSettings(change);
+    } catch (error) {
+      if (!(error instanceof Problem)) this.unsaved = { ...change, ...this.unsaved };
+      throw error;
+    }
+    if (change.timeZone || change.hiddenCourses || change.hiddenGroups || change.hiddenTypes) this.stale = true;
   }
 
   saveItem(item: Item, typing = false): void {
     this.account.update((account) => account && { ...account, items: replace(account.items, item) });
-    this.save(item.id, () => this.api.saveItem(item), typing);
+    // One with no name yet waits for it.
+    if (item.title.trim()) this.save(item.id, () => this.api.saveItem(item), typing);
+    else this.cancel(item.id);
   }
 
   deleteItem(id: string): void {
@@ -73,7 +113,10 @@ export class Store {
   finish(id: string, done: boolean): void {
     const mark = <T extends { id: string; done: boolean }>(rows: T[]) => rows.map((row) => (row.id === id ? { ...row, done } : row));
     this.list.update((list) => list && { ...list, items: mark(list.items), todos: mark(list.todos) });
-    this.save(`finish ${id}`, () => this.api.finishItem(id, done));
+    this.save(`finish ${id}`, async () => {
+      await this.api.finishItem(id, done);
+      this.stale = true;
+    });
   }
 
   // The next list, after everything still saving has saved.
@@ -89,6 +132,7 @@ export class Store {
 
   // Typing waits for a pause, so a name saves once and not once a letter. A newer change to the same thing replaces it.
   private save(key: string, job: () => Promise<void>, typing = false): void {
+    this.changes++;
     clearTimeout(this.waiting.get(key)?.timer);
     this.status.set("saving");
     if (typing) {
@@ -98,6 +142,12 @@ export class Store {
     this.waiting.delete(key);
     this.queue.push(job);
     void this.run();
+  }
+
+  private cancel(key: string): void {
+    clearTimeout(this.waiting.get(key)?.timer);
+    this.waiting.delete(key);
+    if (!this.running && !this.waiting.size && this.status() === "saving") this.status.set("");
   }
 
   private start(key: string): void {
@@ -118,11 +168,22 @@ export class Store {
     this.running = true;
     this.status.set("saving");
     try {
+      let refused = "";
       while (this.queue.length) {
-        await this.queue[0]();
+        try {
+          await this.queue[0]();
+        } catch (error) {
+          if (!(error instanceof Problem)) throw error;
+          refused = error.message; // it never will save, so the rest go on without it
+        }
         this.queue.shift();
       }
-      this.status.set(this.waiting.size ? "saving" : "saved");
+      this.refused.set(refused);
+      this.status.set(refused ? "refused" : this.waiting.size ? "saving" : "saved");
+      if (this.stale && !this.waiting.size) {
+        this.stale = false;
+        void this.reload();
+      }
       clearTimeout(this.fading);
       this.fading = setTimeout(() => this.status.update((status) => (status === "saved" ? "" : status)), 3000);
     } catch {
@@ -132,6 +193,8 @@ export class Store {
     }
   }
 }
+
+export const wordsOf = (error: unknown) => (error instanceof Problem ? error.message : OFFLINE);
 
 function replace<T extends { id: string }>(all: T[], one: T): T[] {
   return all.some(({ id }) => id === one.id) ? all.map((each) => (each.id === one.id ? one : each)) : [one, ...all];

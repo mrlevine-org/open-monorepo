@@ -5,7 +5,7 @@ import { addIcons } from "ionicons";
 import { arrowForwardOutline, helpOutline, schoolOutline } from "ionicons/icons";
 import { Api, type School } from "./api";
 import { Loading, Problem } from "./parts";
-import { Store } from "./store";
+import { Store, wordsOf } from "./store";
 
 addIcons({ arrowForwardOutline, helpOutline, schoolOutline });
 
@@ -19,7 +19,8 @@ addIcons({ arrowForwardOutline, helpOutline, schoolOutline });
           <h1 class="heading">My School</h1>
           @if (isNew()) { <ion-button class="skip" routerLink="/account/calendars">Skip ➝</ion-button> }
         </div>
-        @if (current(); as school) { <p>Current: {{ school.name }}</p> }
+        @if (current(); as school) { <p>Current: {{ school.name }}{{ school.broken ? ". Canvas stopped connecting, so pick your school again." : "" }}</p> }
+        @if (connecting()) { <p role="status">Sign in to Canvas, then come back here.</p> }
         @if (isNew()) { <p>Pick your school to connect Canvas. You can connect your own calendars in the next step.</p> }
         @if (problem(); as text) { <app-problem [text]="text" /> }
         @if (schools(); as schools) {
@@ -61,7 +62,7 @@ export class SchoolPage {
   protected readonly search = signal("");
   protected readonly found = computed(() => {
     const words = this.search().trim().toLowerCase();
-    return (this.schools() ?? []).filter(({ name, abbreviation }) => name.toLowerCase().includes(words) || abbreviation.toLowerCase().includes(words));
+    return (this.schools() ?? []).filter(({ name }) => name.toLowerCase().includes(words) || (name.match(/\b[A-Z]/g) ?? []).join("").toLowerCase().includes(words));
   });
   protected readonly connecting = signal("");
   protected readonly problem = signal("");
@@ -76,10 +77,11 @@ export class SchoolPage {
     this.connecting.set(school.domain);
     try {
       await this.api.connectSchool(school.domain);
-      await this.store.reload();
-      await this.router.navigateByUrl(next);
-    } catch {
-      this.problem.set("Your school didn't connect. Please try again.");
+      const connected = (await this.store.reload())?.person.school;
+      if (connected?.domain === school.domain && !connected.broken) await this.router.navigateByUrl(next);
+      else this.problem.set("Your school didn't connect. Please try again.");
+    } catch (error) {
+      this.problem.set(`Your school didn't connect. ${wordsOf(error)}`);
     }
     this.connecting.set("");
   }

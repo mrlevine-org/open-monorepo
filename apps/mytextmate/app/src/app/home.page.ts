@@ -7,7 +7,7 @@ import { addOutline, calendarNumber, chatbox, checkmarkCircle, ellipseOutline, o
 import type { Choice, Item } from "./api";
 import { CANVAS_TYPES, DAYS, EVENT_TYPES, GREETINGS, LOOK_AHEAD, MAX_ITEMS, SEND_TIMES, TIME_ZONES, withCurrent } from "./options";
 import { Loading, Problem, Saved } from "./parts";
-import { Store } from "./store";
+import { Store, wordsOf } from "./store";
 import { addDays, formatDue, formatTime, nowIn } from "./time";
 
 addIcons({ addOutline, calendarNumber, chatbox, checkmarkCircle, ellipseOutline, options, trashOutline });
@@ -68,8 +68,8 @@ export class HomePage {
     this.store.list.set(null);
     try {
       await this.store.loadList();
-    } catch {
-      this.listProblem.set("Your preview didn't load. Check your connection, then try again.");
+    } catch (error) {
+      this.listProblem.set(`Your preview didn't load. ${wordsOf(error)}`);
     }
   }
 
@@ -84,10 +84,17 @@ export class HomePage {
   }
 
   protected addItem(): void {
-    const id = `new-${Date.now()}`;
+    // The ID it's saved with. Not randomUUID, which a phone on the computer's own address doesn't have.
+    const id = [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    this.store.added.add(id);
     const due = `${addDays(nowIn(this.settings()!.timeZone), 1).slice(0, 10)}T23:59`;
-    this.store.saveItem({ id, title: "", type: "", course: "", due, source: "text", hidden: false });
+    this.store.saveItem({ id, title: "", type: "", course: "", due, allDay: false, repeats: "", source: "text", hidden: false });
     setTimeout(() => this.open.set(id)); // once it's on the page
+  }
+
+  // Cleared, it's a to-do, but one that repeats keeps its date. A time of its own ends "all day".
+  protected setDue(item: Item, due: string): void {
+    if (due || !item.repeats) this.store.saveItem({ ...item, due: due || null, allDay: item.allDay && due.endsWith("T23:59") }, true);
   }
 
   protected image(item: Item): string {

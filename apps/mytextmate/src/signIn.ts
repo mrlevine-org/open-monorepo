@@ -2,7 +2,6 @@
 // that stands for the person, and sends it with every request.
 //   POST   /api/code     {phone}                  texts a code
 //   POST   /api/session  {phone, code, timeZone}  a right code gives {token, isNew}; a number that isn't here yet joins
-//   GET    /api/session                           {phone} of the person signed in
 //   DELETE /api/session                           signs this phone out
 //   POST   /api/phone    {phone, code}            moves the person signed in to a new number
 // Codes work for 10 minutes, once, for 5 tries. The limits below keep a stranger from guessing one, flooding someone's
@@ -27,11 +26,12 @@ const DAY = 24 * HOUR;
 // Mr. Levine's words, 2026-12-30.
 export const codeText = (code: string) => `Your MyTextMate code is ${code}. It works for 10 minutes. Don't share it with anyone.`;
 
+export const SIGNED_OUT = [401, "Please sign in again."] as const;
 const PROBLEMS = {
   request: [400, "Something was missing. Please try again."],
   phone: [400, "Please enter a valid phone number."],
   code: [400, "Invalid code. Please try again."],
-  signedOut: [401, "Please sign in again."],
+  signedOut: SIGNED_OUT,
   taken: [409, "That number already has its own MyTextMate. Sign out, then sign in with it."],
   many: [429, "That's a lot of codes. Please try again in an hour."],
   busy: [429, "That's a lot of tries. Please wait a minute, then try again."],
@@ -52,11 +52,6 @@ export async function signInApi(request: Request, deps: Deps): Promise<Response 
       return sendCode(await read(request), deps);
     case "POST /api/session":
       return signIn(await read(request), deps);
-    case "GET /api/session": {
-      const userId = await signedIn(request, deps);
-      const contact = userId && (await store.listContacts(deps.db, userId)).find(({ output }) => output === deps.output.name);
-      return contact ? json({ phone: contact.address.slice(-10) }) : problem("signedOut");
-    }
     case "DELETE /api/session": {
       const token = tokenOf(request);
       if (token) await store.deleteSession(deps.db, token);
@@ -148,13 +143,15 @@ async function rightCode(db: D1Database, body: Body, now: Date): Promise<string 
   return (await store.useCode(db, code.id, now)) ? address : null;
 }
 
-type Body = Record<string, unknown>;
+export type Body = Record<string, unknown>;
 
 // JSON only: another website can't send it here without the browser asking first, and the answer is no.
-async function read(request: Request): Promise<Body | null> {
-  if (!request.headers.get("Content-Type")?.startsWith("application/json") || Number(request.headers.get("Content-Length") ?? 0) > 1000) return null;
+export async function read(request: Request, max = 1000): Promise<Body | null> {
+  if (!request.headers.get("Content-Type")?.startsWith("application/json") || Number(request.headers.get("Content-Length") ?? 0) > max) return null;
   try {
-    const body: unknown = await request.json();
+    const text = await request.text();
+    if (text.length > max) return null; // one sent without its length
+    const body: unknown = JSON.parse(text);
     return body && typeof body === "object" ? (body as Body) : null;
   } catch {
     return null;
@@ -185,7 +182,7 @@ async function hash(address: string, code: string): Promise<string> {
   return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function json(body: object, status = 200): Response {
+export function json(body: object, status = 200): Response {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 

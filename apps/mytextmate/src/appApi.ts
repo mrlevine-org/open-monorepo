@@ -1,0 +1,212 @@
+// What the app shows and saves for the person signed in (#1335), by the same rules as texting and the settings page.
+//   GET    /api/account                          the person, their settings, events, classes and groups
+//   DELETE /api/account                          deletes them and everything they hold
+//   PATCH  /api/settings       {sendTime, ...}   only what changed
+//   PUT    /api/events/<id>    {title, due, ...}  one of their own, new or changed; {hidden} hides or shows a Canvas item
+//   DELETE /api/events/<id>
+//   PUT    /api/events/<id>/done  {done}         checks one off, or back on; a repeat's <id> ends in its day, "@2027-01-05"
+//   GET    /api/list                             the next daily list, in parts
+//   GET    /api/schools                          every school that can connect
+//   POST   /api/school         {domain}          {url} of the school's Canvas login
+// A problem comes back as {problem}, in words for the person.
+
+import type { Pull } from "./core/digest";
+import { classLabel, shownTitle, shownType } from "./core/format";
+import { saveHiding } from "./core/preferences";
+import { movedRemindAt } from "./core/reminders";
+import { fallsOnDay, nextOccurrence, repeatWords, withoutSkip, withSkip } from "./core/repeats";
+import { localDate } from "./core/schedule";
+import * as store from "./core/store";
+import { formatForUser, localToUtc, toLocal } from "./core/time";
+import { canvasLogin, KNOWN_SCHOOLS, schoolOf } from "./integrations/canvas/connect";
+import { appSettings, nextList, saveAppSettings } from "./settings";
+import { type Body, json, read, SIGNED_OUT, signedIn } from "./signIn";
+
+const MAX_BODY = 20_000;
+const MAX_EVENTS = 500; // of their own
+const TYPES = ["Appointment", "Assignment", "Event", "Exam", "Meeting", "Note", "Quiz"];
+const APPOINTMENTS = ["Appointment", "Meeting"]; // what they go to
+
+const PROBLEMS = {
+  request: [400, "Something was missing. Please try again."],
+  past: [400, "That time has already passed. Pick one still ahead."],
+  repeat: [400, "An event that repeats needs a date."],
+  school: [400, "That school can't connect yet."],
+  signedOut: SIGNED_OUT,
+  stopped: [403, "You texted STOP, so your texts are off. Text START to MyTextMate, then open the app again."],
+  gone: [404, "That event is already gone."],
+  full: [409, `That's ${MAX_EVENTS} events, the most we can keep. Finish or delete some first.`],
+} as const;
+const problem = (name: keyof typeof PROBLEMS) => json({ problem: PROBLEMS[name][1] }, PROBLEMS[name][0]);
+
+interface Deps {
+  db: D1Database;
+  now: Date;
+  pull: Pull;
+}
+
+export async function appApi(request: Request, { db, now, pull }: Deps): Promise<Response | null> {
+  const [, root, name, id, done, ...rest] = new URL(request.url).pathname.split("/");
+  if (root !== "api" || rest.length) return null;
+  const userId = await signedIn(request, { db, now });
+  if (!userId) return problem("signedOut");
+  const route = `${request.method} ${name}${id === undefined ? "" : "/id"}${done === undefined ? "" : `/${done}`}`;
+  // Someone who texted STOP can still leave for good.
+  if (route === "DELETE account") {
+    await store.deleteUser(db, userId);
+    return json({});
+  }
+  const user = await store.findUser(db, userId);
+  if (!user) return problem("stopped");
+  const body = ["GET", "DELETE"].includes(request.method) ? {} : await read(request, MAX_BODY);
+  if (!body) return problem("request");
+  switch (route) {
+    case "GET account":
+      return account(db, user, now);
+    case "PATCH settings": {
+      const problems = await saveAppSettings(db, user, now, body, pull);
+      return problems.length ? json({ problem: problems.join(" ") }, 400) : json({});
+    }
+    case "PUT events/id":
+      return saveEvent(db, user, now, id, body);
+    case "DELETE events/id": {
+      const event = await store.findEvent(db, user.id, id);
+      if (event?.externalId) return problem("request"); // a Canvas item is hidden instead
+      if (event) await store.deleteEvent(db, user.id, id);
+      return json({});
+    }
+    case "PUT events/id/done":
+      return typeof body.done === "boolean" ? finish(db, user, now, id, body.done) : problem("request");
+    case "GET list":
+      return list(db, user, now);
+    case "GET schools":
+      return json(Object.keys(KNOWN_SCHOOLS).map(schoolOf).sort((a, b) => a.name.localeCompare(b.name)));
+    case "POST school": {
+      const url = await canvasLogin(db, user.id, body.domain, now);
+      return url ? json({ url }) : problem("school");
+    }
+    default:
+      return null;
+  }
+}
+
+async function account(db: D1Database, user: store.User, now: Date): Promise<Response> {
+  const [contacts, connection, { courses, groups }, dated, hidden, todos] = await Promise.all([
+    store.listContacts(db, user.id),
+    store.findConnection(db, user.id, "canvas"),
+    store.listCourses(db, user.id),
+    store.listEvents(db, user.id, now),
+    store.listHiddenEvents(db, user.id, now),
+    store.listTodos(db, user.id),
+  ]);
+  const shown = (event: store.StoredEvent, isHidden = false) => ({
+    id: event.id,
+    title: shownTitle(event),
+    type: shownType(event) ?? "",
+    course: event.course ?? "",
+    due: event.dateTime && localTime(new Date(event.dateTime), user.timeZone),
+    allDay: !!event.allDay,
+    repeats: event.repeat ? repeatWords(event.repeat) : "",
+    source: event.externalId ? "canvas" : "text",
+    hidden: isHidden,
+  });
+  return json({
+    person: {
+      phone: contacts[0]?.address.slice(-10) ?? "",
+      school: connection && { ...schoolOf(connection.domain), broken: !!connection.brokenAt },
+      settings: appSettings(user),
+    },
+    items: [...dated.filter((event) => !event.done).map((event) => shown(event)), ...hidden.filter((event) => !event.done).map((event) => shown(event, true)), ...todos.map((event) => shown(event))],
+    courses: courses.map((course) => ({ value: course.id, label: classLabel(course) })),
+    groups: groups.map((group) => ({ value: group.id, label: group.name })),
+  });
+}
+
+async function saveEvent(db: D1Database, user: store.User, now: Date, id: string, body: Body): Promise<Response> {
+  const event = await store.findEvent(db, user.id, id);
+  if (event?.externalId) {
+    if (typeof body.hidden !== "boolean") return problem("request");
+    if (body.hidden !== event.hidden) await saveHiding(db, user, { classes: [], groups: [], types: [], items: [event], unknown: [] }, body.hidden);
+    return json({});
+  }
+  const { title, type, course, due, allDay } = body;
+  // The app makes a new event's ID, as random as ours.
+  if ((!event && !/^[0-9a-f-]{32,36}$/.test(id)) || typeof title !== "string" || !title.trim() || typeof type !== "string" || typeof course !== "string") return problem("request");
+  if (due !== null && (typeof due !== "string" || !isLocalTime(due))) return problem("request");
+  const was = event?.dateTime ?? null;
+  const same = due !== null && was !== null && due === localTime(new Date(was), user.timeZone);
+  const dateTime = due === null ? null : same ? new Date(was) : localToUtc(due, user.timeZone);
+  if (!dateTime && event?.repeat) return problem("repeat");
+  if (dateTime && !same && dateTime <= now) return problem("past");
+  const wholeDay = allDay === true && !!due?.endsWith("T23:59"); // no time of its own: that day's list is its reminder
+  const saved = event?.remindAt ? new Date(event.remindAt) : null;
+  let remindAt = same ? saved : null;
+  if (dateTime && !same && !wholeDay) {
+    const before: store.StoredEvent = { id, title, dateTime: was, remindAt: event?.remindedAt ? null : (event?.remindAt ?? null), done: false, repeat: event?.repeat ?? null };
+    const moved = movedRemindAt(before, dateTime, user, now);
+    remindAt = moved === undefined ? saved : moved;
+  }
+  const kept = await store.saveOwnEvent(
+    db,
+    user.id,
+    {
+      id,
+      title: title.slice(0, 200),
+      dateTime,
+      remindAt,
+      allDay: wholeDay,
+      appointment: type ? APPOINTMENTS.includes(type) : !!event?.appointment,
+      type: TYPES.includes(type) ? type : null,
+      course: course.slice(0, 60),
+    },
+    MAX_EVENTS,
+  );
+  return kept ? json({}) : problem("full");
+}
+
+// Done as by text: a one-time event leaves the list, and a repeat skips that day. Undone, it's as it was.
+async function finish(db: D1Database, user: store.User, now: Date, row: string, done: boolean): Promise<Response> {
+  const [id, day] = row.split("@");
+  const event = await store.findEvent(db, user.id, id);
+  if (!event) return problem("gone");
+  if (!event.repeat) {
+    const changed = await store.setDone(db, user.id, id, done);
+    // A Canvas one is counted when its time passes.
+    if (changed && !event.externalId && event.dateTime && Date.parse(event.dateTime) > now.getTime()) await store.countDeadlineMet(db, now, done ? 1 : -1);
+    return json({});
+  }
+  const next = new Date(event.dateTime!);
+  const nextDay = localDate(next, user.timeZone);
+  if (!day || !isLocalTime(`${day}T00:00`) || !fallsOnDay(event.repeat, day, nextDay)) return problem("request");
+  const repeat = done ? withSkip(event.repeat, day, localDate(now, user.timeZone)) : withoutSkip(event.repeat, day);
+  if (repeat === event.repeat) return json({});
+  await store.setRepeat(db, user.id, id, repeat);
+  const thatTime = localToUtc(`${day}T${localTime(next, user.timeZone).slice(11)}`, user.timeZone);
+  const moved = done && day === nextDay ? nextOccurrence(repeat, next, user.timeZone, next) : !done && thatTime < next && thatTime > now ? thatTime : null;
+  if (moved) await store.rollRepeat(db, id, moved, event.remindAt ? next.getTime() - Date.parse(event.remindAt) : null);
+  if (thatTime > now) await store.countDeadlineMet(db, now, done ? 1 : -1);
+  return json({});
+}
+
+async function list(db: D1Database, user: store.User, now: Date): Promise<Response> {
+  const next = await nextList(db, user, now);
+  if (!next) return json({ goesOut: "", quiet: false, opener: "", items: [], todos: [], more: "" });
+  const { opener, items, todos, more } = next.digest.parts!;
+  const rowId = (event: store.StoredEvent) => (event.repeat ? `${event.id}@${localDate(new Date(event.dateTime!), user.timeZone)}` : event.id);
+  return json({
+    goesOut: next.due ? "going out now" : formatForUser(next.at, user.timeZone),
+    quiet: next.unchanged,
+    opener,
+    items: items.map(({ event, when, text }) => ({ id: rowId(event), when, text, done: false })),
+    todos: todos.map(({ event, text }) => ({ id: event.id, text, done: false })),
+    more,
+  });
+}
+
+// "2027-01-05T23:59" on their clock.
+const localTime = (date: Date, timeZone: string) => toLocal(date, timeZone).toISOString().slice(0, 16);
+
+function isLocalTime(due: string): boolean {
+  const date = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(due) ? new Date(`${due}:00Z`) : null;
+  return !!date && !Number.isNaN(date.getTime()) && date.toISOString().startsWith(due) && date.getUTCFullYear() < 2100;
+}

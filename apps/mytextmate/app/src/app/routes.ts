@@ -2,13 +2,17 @@ import { inject } from "@angular/core";
 import { type CanActivateFn, Router, type Routes } from "@angular/router";
 import { Store } from "./store";
 
+// Undefined when the account didn't load: no screen opens, and app.ts says why.
+const load = () => inject(Store).load().catch(() => undefined);
 const signedIn: CanActivateFn = async () => {
   const router = inject(Router);
-  return !!(await inject(Store).load()) || router.parseUrl("/login");
+  const account = await load();
+  return account === undefined ? false : !!account || router.parseUrl("/login");
 };
 const signedOut: CanActivateFn = async () => {
   const router = inject(Router);
-  return !(await inject(Store).load()) || router.parseUrl("/home");
+  const account = await load();
+  return account === undefined ? false : !account || router.parseUrl("/home");
 };
 
 export const routes: Routes = [

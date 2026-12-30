@@ -71,7 +71,7 @@ import { pointAtNumbers, readNumbers } from "./numbers";
 import type { Interpretation, Interpreter, KnownEvent } from "./interpreter";
 import type { Output } from "./output";
 import { isAutoReply, isReaction } from "./reactions";
-import { autoRemindAt } from "./reminders";
+import { autoRemindAt, movedRemindAt } from "./reminders";
 import { sendText } from "./send";
 import * as store from "./store";
 import { digestOn, localDate, nextSendAt } from "./schedule";
@@ -719,14 +719,11 @@ async function apply(
       }
       // A repeat gets no automatic reminder: it's in every digest before it.
       const askedBefore = updated.repeat === "daily" || (updated.remindAt !== null && updated.remindAt === updated.dateTime);
-      const auto = dateTime && !remind && !askedBefore && !updated.repeat ? autoRemindAt(dateTime, user, now) : null;
       const asked = remind && eventTime ? (askedRemindAt(remind, eventTime, now, user.timeZone) ?? eventTime) : undefined;
       // A repeat's reminder can only be one the user asked for, so a moved repeat keeps it the same time before, an hour
       // early or at the time, as its next time does (reflect 2026-11-10: "this week only, tennis is tuesday" left the
       // hour-early reminder on Wednesday).
-      const gap = updated.repeat && updated.repeat !== "daily" && updated.remindAt && updated.dateTime ? Date.parse(updated.dateTime) - Date.parse(updated.remindAt) : null;
-      const kept = dateTime && gap !== null ? new Date(dateTime.getTime() - gap) : undefined;
-      const remindAt = asked ?? kept ?? (dateTime && askedBefore ? eventTime : dateTime && !updated.repeat ? auto : undefined);
+      const remindAt = asked ?? (dateTime && movedRemindAt(updated, dateTime, user, now));
       await store.updateEvent(db, user.id, action.eventId, { title: action.title, dateTime, done: action.done, remindAt, allDay: action.allDay });
       const title = action.title ?? titleOf(action.eventId);
       const willRemind = remind && eventTime && eventTime > now;
@@ -737,7 +734,7 @@ async function apply(
       if (action.done !== undefined && !action.title && !dateTime) return `${action.done ? "Done" : "Not done"}: ${title}`;
       const line = `Updated: ${eventLine({ ...updated, title, dateTime: dateTime?.toISOString() ?? updated.dateTime, done: action.done ?? updated.done, allDay: false }, user.timeZone)}`;
       if (willRemind) return `${line}. ${reminderNote(asked!, eventTime!, user.timeZone)}`;
-      const note = dateTime && !remind && !askedBefore && !updated.repeat && timingNote(title, dateTime, auto, user, now);
+      const note = dateTime && !remind && !askedBefore && !updated.repeat && timingNote(title, dateTime, remindAt ?? null, user, now);
       return note ? `${line}\n${note}` : line;
     }
     case "deleteEvent": {

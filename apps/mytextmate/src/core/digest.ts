@@ -1,5 +1,5 @@
 import { DEFAULT_MAX_ITEMS, DEFAULT_SHOW_CLASS } from "./defaults";
-import { dayText, digestText, spanText, listedIds, moreText, opener, pullFailedText, quietText } from "./format";
+import { dayText, type DigestParts, digestParts, digestText, partsText, spanText, listedIds, moreText, opener, pullFailedText, quietText } from "./format";
 import { once, sendText } from "./send";
 import type { Output } from "./output";
 import { EXAM_DAYS, examHeadsUp } from "./exams";
@@ -69,12 +69,15 @@ export async function buildDigest(
   if (!upcoming.length && !todos.length && days !== "all") {
     const later = await store.listEvents(db, user.id, until, undefined, { limit: 50 });
     const next = later.find((event) => event.repeat !== "daily" && !event.done);
-    return { body: quietText(next, days, user.timeZone, withTip, hello), listIds, quiet: next ? `next:${next.id}:${next.dateTime}` : "clear" };
+    const body = quietText(next, days, user.timeZone, withTip, hello);
+    return { body, listIds, parts: { opener: body, items: [], todos: [], more: "" }, quiet: next ? `next:${next.id}:${next.dateTime}` : "clear" };
   }
   // Nothing dated in the look-ahead but to-dos: the list still names what's next, as an empty one does (2026-11-10,
   // after a tester with one to-do wasn't told about a seminar 7 days out).
   const next = !upcoming.length && days !== "all" ? (await store.listEvents(db, user.id, until, undefined, { limit: 50 })).find((event) => event.repeat !== "daily" && !event.done) : undefined;
-  const body = digestText({ upcoming, todos, timeZone: user.timeZone, days, now, hello, next, ...daily });
+  const parts = digestParts({ upcoming, todos, timeZone: user.timeZone, days, now, hello, next, ...daily });
+  if (preview) return { body: partsText(parts), listIds, parts };
+  const body = partsText(parts);
   // A tip names only items the list shows, not ones past the cap, and no class when classes are off.
   const fits = maxItems === null ? upcoming : upcoming.slice(0, maxItems);
   const shown = {
@@ -159,6 +162,7 @@ export interface Digest {
   listIds: string[];
   tip?: Feature;
   quiet?: string;
+  parts?: DigestParts; // a preview's
 }
 
 // Dated events from now until `until`, in order, with each repeat's times until `repeatsUntil`. Habits have their own

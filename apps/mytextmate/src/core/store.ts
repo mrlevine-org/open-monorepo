@@ -54,6 +54,7 @@ export interface StoredEvent {
   externalId?: string | null; // a pulled item's ID at its input, e.g. "assignment:123"; none for a texted event
   appointment?: boolean; // something they go to (dentist, class, meeting), marked when it's saved; never a pulled item
   createdAt?: string; // when it was saved (to-dos), for the done tip's moment
+  type?: string | null; // what kind of thing it is, picked in the app, e.g. "Exam"
 }
 
 // A row holds only what the user chose: sendTime, timeZone, lookAheadDays and skipDays are null until they do, and are
@@ -169,7 +170,7 @@ export async function listEvents(
 ): Promise<StoredEvent[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, title, dateTime, done, repeat, allDay, course, externalId, appointment, CASE WHEN remindedAt IS NULL THEN remindAt END AS remindAt FROM events
+      `SELECT id, title, dateTime, done, repeat, allDay, course, externalId, appointment, type, CASE WHEN remindedAt IS NULL THEN remindAt END AS remindAt FROM events
       WHERE userId = ? AND dateTime >= ? AND dateTime < ? AND (externalId IS NULL OR dateTime < ?) AND hidden = 0 ORDER BY dateTime LIMIT ?`,
     )
     .bind(userId, from.toISOString(), (until ?? new Date("9999-01-01")).toISOString(), (pulledUntil ?? new Date("9999-01-01")).toISOString(), limit)
@@ -181,7 +182,7 @@ export async function listEvents(
 export async function listTodos(db: D1Database, userId: string): Promise<StoredEvent[]> {
   const { results } = await db
     .prepare(
-      "SELECT id, title, dateTime, done, repeat, course, createdAt, CASE WHEN remindedAt IS NULL THEN remindAt END AS remindAt FROM events WHERE userId = ? AND dateTime IS NULL AND done = 0 AND hidden = 0 ORDER BY createdAt LIMIT 50",
+      "SELECT id, title, dateTime, done, repeat, course, createdAt, type, CASE WHEN remindedAt IS NULL THEN remindAt END AS remindAt FROM events WHERE userId = ? AND dateTime IS NULL AND done = 0 AND hidden = 0 ORDER BY createdAt LIMIT 50",
     )
     .bind(userId)
     .all<Omit<StoredEvent, "done"> & { done: number }>();
@@ -211,6 +212,61 @@ export async function createEvent(
       event.appointment ? 1 : 0,
     )
     .run();
+}
+
+// One event of the user's, hidden or done too, or null. Its reminder is as saved, sent or not.
+export async function findEvent(db: D1Database, userId: string, eventId: string): Promise<(StoredEvent & { hidden: boolean; remindedAt: string | null }) | null> {
+  const row = await db
+    .prepare("SELECT id, title, dateTime, remindAt, remindedAt, done, repeat, allDay, course, externalId, appointment, type, hidden FROM events WHERE id = ? AND userId = ?")
+    .bind(eventId, userId)
+    .first<Omit<StoredEvent, "done" | "allDay" | "appointment"> & { remindedAt: string | null; done: number; allDay: number; appointment: number; hidden: number }>();
+  return row && { ...row, done: row.done === 1, allDay: row.allDay === 1, appointment: row.appointment === 1, hidden: row.hidden === 1 };
+}
+
+// Saves one of the user's own events as the app shows it, new or changed. The app makes a new one's ID, so a save sent
+// twice adds it once. A changed reminder goes out again. False when it's not theirs to change, or they have `max` already.
+export async function saveOwnEvent(
+  db: D1Database,
+  userId: string,
+  event: { id: string; title: string; dateTime: Date | null; remindAt: Date | null; allDay: boolean; appointment: boolean; type: string | null; course: string | null },
+  max: number,
+): Promise<boolean> {
+  const { meta } = await db
+    .prepare(
+      `INSERT INTO events (id, userId, title, dateTime, remindAt, input, allDay, appointment, type, course)
+        SELECT ?1, ?2, ?3, ?4, ?5, 'app', ?6, ?7, ?8, ?9
+        WHERE EXISTS (SELECT 1 FROM events WHERE id = ?1) OR (SELECT COUNT(*) FROM events WHERE userId = ?2 AND externalId IS NULL) < ?10
+      ON CONFLICT (id) DO UPDATE SET title = excluded.title, dateTime = excluded.dateTime, remindAt = excluded.remindAt,
+        remindedAt = CASE WHEN events.remindAt IS excluded.remindAt THEN events.remindedAt END,
+        allDay = excluded.allDay, appointment = excluded.appointment, type = excluded.type, course = excluded.course
+      WHERE events.userId = excluded.userId AND events.externalId IS NULL`,
+    )
+    .bind(
+      event.id,
+      userId,
+      plainLine(event.title, UNTITLED),
+      event.dateTime?.toISOString() ?? null,
+      event.remindAt?.toISOString() ?? null,
+      event.allDay ? 1 : 0,
+      event.appointment ? 1 : 0,
+      event.type,
+      plainLine(event.course, null),
+      max,
+    )
+    .run();
+  return meta.changes > 0;
+}
+
+// Checks an event off in the app, or back on. False when nothing changed. Unlike by text, the user's own event stays
+// until the night (deleteDoneEvents), so a wrong tap can be undone.
+export async function setDone(db: D1Database, userId: string, eventId: string, done: boolean): Promise<boolean> {
+  const { meta } = await db.prepare("UPDATE events SET done = ?1 WHERE id = ?2 AND userId = ?3 AND done != ?1").bind(done ? 1 : 0, eventId, userId).run();
+  return meta.changes > 0;
+}
+
+// The users' own events checked off in the app. A pulled one stays done until it passes, or the next pull brings it back.
+export async function deleteDoneEvents(db: D1Database) {
+  await db.prepare("DELETE FROM events WHERE done = 1 AND externalId IS NULL AND repeat IS NULL").run();
 }
 
 // A new remindAt schedules a fresh reminder, even if an earlier one was already sent. A null remindAt removes it.
@@ -339,14 +395,15 @@ export async function deletePastEvents(db: D1Database, now: Date) {
 }
 
 // A texted item done before its time (one-time, or a weekly or monthly repeat, not a daily habit) is a deadline met too.
-export async function countDeadlineMet(db: D1Database, now: Date) {
+// `by` is -1 when it's checked back on in the app.
+export async function countDeadlineMet(db: D1Database, now: Date, by: 1 | -1 = 1) {
   const count = (name: string) =>
     db
       .prepare(
-        `INSERT INTO tallies (name, value, updatedAt) VALUES (?2, 1, ?1)
-        ON CONFLICT (name) DO UPDATE SET value = value + 1, updatedAt = excluded.updatedAt`,
+        `INSERT INTO tallies (name, value, updatedAt) VALUES (?2, ?3, ?1)
+        ON CONFLICT (name) DO UPDATE SET value = value + excluded.value, updatedAt = excluded.updatedAt`,
       )
-      .bind(now.toISOString(), name);
+      .bind(now.toISOString(), name, by);
   await db.batch([count("deadlinesMet"), count(`deadlinesMet:${easternDate(now)}`)]);
 }
 
@@ -872,22 +929,28 @@ const USER_TABLES = ["events", "connections", "feedback", "leads", "links", "mes
 export async function deleteInactiveUsers(db: D1Database, before: Date, limit = 50): Promise<number> {
   const { results } = await db
     .prepare(
-      `SELECT id, optedOut FROM users AS u WHERE u.createdAt < ?1 AND NOT EXISTS (
+      `SELECT id FROM users AS u WHERE u.createdAt < ?1 AND NOT EXISTS (
         SELECT 1 FROM messages AS m WHERE m.userId = u.id AND m.createdAt >= ?1 AND (m.direction = 'in' OR m.status = 'sent')
       ) LIMIT ?2`,
     )
     .bind(before.toISOString(), limit)
-    .all<{ id: string; optedOut: number }>();
-  for (const user of results) {
-    await db.batch([
-      ...(user.optedOut
-        ? [db.prepare("INSERT OR IGNORE INTO optOuts (output, address) SELECT output, address FROM contacts WHERE userId = ?").bind(user.id)]
-        : []),
-      ...USER_TABLES.map((table) => db.prepare(`DELETE FROM ${table} WHERE userId = ?`).bind(user.id)),
-      db.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
-    ]);
-  }
+    .all<{ id: string }>();
+  for (const { id } of results) await deleteUser(db, id);
   return results.length;
+}
+
+// Deletes a person and everything they hold: after 2 years unused, or when they ask in the app. After STOP, only their
+// number is kept, so it's never texted again.
+export async function deleteUser(db: D1Database, userId: string) {
+  await db.batch(
+    [
+      `INSERT OR IGNORE INTO optOuts (output, address) SELECT output, address FROM contacts
+        WHERE userId = ?1 AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND optedOut = 1)`,
+      "DELETE FROM codes WHERE address IN (SELECT address FROM contacts WHERE userId = ?1)",
+      ...USER_TABLES.map((table) => `DELETE FROM ${table} WHERE userId = ?1`),
+      "DELETE FROM users WHERE id = ?1",
+    ].map((sql) => db.prepare(sql).bind(userId)),
+  );
 }
 
 // Wording older than 30 days is cleared (decided 2026-10-25). What happened stays: kind, status, errors, actions.

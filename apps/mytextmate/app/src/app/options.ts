@@ -50,7 +50,6 @@ export const DEFAULT_SETTINGS: Settings = {
   maxItems: 0,
   lookAheadDays: 7,
   showClass: true,
-  showCompleted: false,
   hiddenCourses: [],
   hiddenGroups: [],
   hiddenTypes: [],

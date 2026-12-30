@@ -1,4 +1,4 @@
-// What the app asks of MyTextMate. The screens only know this, so the made-up data (demo.ts) and the real thing (#1335)
+// What the app asks of MyTextMate. The screens only know this, so the made-up data (demo.ts) and the real thing (live.ts)
 // are interchangeable. Nouns are the glossary's: person, item, list, source.
 
 export interface Settings {
@@ -10,7 +10,6 @@ export interface Settings {
   maxItems: number; // 0 for no limit
   lookAheadDays: number;
   showClass: boolean;
-  showCompleted: boolean; // Canvas work already checked off there
   hiddenCourses: number[];
   hiddenGroups: number[];
   hiddenTypes: string[];
@@ -32,7 +31,7 @@ export interface Person {
 export interface School {
   domain: string;
   name: string;
-  abbreviation: string;
+  broken?: boolean; // Canvas stopped answering for them, so they need to connect again
 }
 
 export interface Item {
@@ -41,6 +40,8 @@ export interface Item {
   type: string;
   course: string;
   due: string | null; // "2027-01-05T23:59" in their time zone, or null for a to-do
+  allDay: boolean; // a date with no time, due at 23:59
+  repeats: string; // "every Monday", or ""
   source: "text" | "canvas" | "calendar";
   hidden: boolean;
 }
@@ -66,7 +67,8 @@ export interface Account {
 
 // The next list as it will be texted, in parts, so each item can be tapped to finish it.
 export interface List {
-  goesOut: string; // "Thu, Dec 31, 7:00 AM"
+  goesOut: string; // "Thu, Dec 31, 7:00 AM", or "" when no day has one
+  quiet: boolean; // it says the same as the last one, so it won't be sent
   opener: string;
   items: { id: string; when: string; text: string; done: boolean }[];
   todos: { id: string; text: string; done: boolean }[];
@@ -75,7 +77,7 @@ export interface List {
 
 export type Plan = "monthly" | "yearly";
 
-// Something that went wrong, in words for the person.
+// Something that won't work however often it's tried, in words for the person.
 export class Problem extends Error {}
 
 export abstract class Api {
@@ -85,8 +87,8 @@ export abstract class Api {
   abstract deleteAccount(): Promise<void>;
   abstract account(): Promise<Account | null>; // null when signed out
   abstract schools(): Promise<School[]>;
-  abstract connectSchool(domain: string): Promise<void>;
-  abstract saveSettings(settings: Settings): Promise<void>;
+  abstract connectSchool(domain: string): Promise<void>; // done once they're back from their school's Canvas login
+  abstract saveSettings(change: Partial<Settings>): Promise<void>;
   abstract saveItem(item: Item): Promise<void>;
   abstract deleteItem(id: string): Promise<void>;
   abstract finishItem(id: string, done: boolean): Promise<void>;

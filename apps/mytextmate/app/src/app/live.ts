@@ -1,17 +1,17 @@
-// MyTextMate itself (apps/mytextmate/src/signIn.ts). Signing in is real; everything after it is still made up (#1335).
+// MyTextMate itself (apps/mytextmate/src/signIn.ts and appApi.ts). Calendars (#1336) and subscriptions (#1338) aren't
+// there yet.
 import { Injectable } from "@angular/core";
-import { type Account, Problem } from "./api";
-import { DemoApi } from "./demo";
+import { type Account, Api, type Calendar, type Item, type List, type Plan, Problem, type School, type Settings } from "./api";
 
 const TOKEN = "token";
 
 @Injectable()
-export class LiveApi extends DemoApi {
-  override async sendCode(phone: string): Promise<void> {
+export class LiveApi extends Api {
+  async sendCode(phone: string): Promise<void> {
     await call("POST", "code", { phone });
   }
 
-  override async checkCode(phone: string, code: string): Promise<void> {
+  async checkCode(phone: string, code: string): Promise<void> {
     if (localStorage.getItem(TOKEN)) {
       await call("POST", "phone", { phone, code });
     } else {
@@ -19,36 +19,91 @@ export class LiveApi extends DemoApi {
       const { token } = await call<{ token: string }>("POST", "session", { phone, code, timeZone });
       localStorage.setItem(TOKEN, token);
     }
-    this.madeUp(phone);
   }
 
-  override async signOut(): Promise<void> {
+  async signOut(): Promise<void> {
     await call("DELETE", "session");
     localStorage.removeItem(TOKEN);
-    await super.signOut();
   }
 
-  override async deleteAccount(): Promise<void> {
-    throw new Problem("Deleting your account here is coming soon.");
+  async deleteAccount(): Promise<void> {
+    await call("DELETE", "account");
+    localStorage.removeItem(TOKEN);
   }
 
-  override async account(): Promise<Account | null> {
+  async account(): Promise<Account | null> {
     if (!localStorage.getItem(TOKEN)) return null;
     try {
-      const { phone } = await call<{ phone: string }>("GET", "session");
-      this.madeUp(phone);
+      const account = await call<Account>("GET", "account");
+      // Free for everyone until there's something to subscribe to.
+      return { ...account, calendars: [], person: { ...account.person, subscription: { status: "active", paidBy: null, trialEnds: null } } };
     } catch (error) {
       if (!(error instanceof SignedOut)) throw error;
       localStorage.removeItem(TOKEN);
       return null;
     }
-    return super.account();
+  }
+
+  schools(): Promise<School[]> {
+    return call("GET", "schools");
+  }
+
+  // Their school's Canvas login opens beside the app, and this waits until they're back.
+  async connectSchool(domain: string): Promise<void> {
+    const login = open("", "_blank"); // before asking anything, or browsers take it for a pop-up ad
+    if (!login) throw new Problem("Your browser blocked the Canvas sign-in. Allow pop-ups here, then try again.");
+    try {
+      login.location.href = (await call<{ url: string }>("POST", "school", { domain })).url;
+    } catch (error) {
+      login.close();
+      throw error;
+    }
+    await new Promise<void>((resolve) => {
+      const back = () => {
+        if (document.hidden) return;
+        document.removeEventListener("visibilitychange", back);
+        removeEventListener("focus", back);
+        resolve();
+      };
+      document.addEventListener("visibilitychange", back);
+      addEventListener("focus", back); // a login in its own window never hides the app
+    });
+  }
+
+  async saveSettings(change: Partial<Settings>): Promise<void> {
+    await call("PATCH", "settings", change);
+  }
+
+  async saveItem({ id, source, hidden, title, type, course, due, allDay }: Item): Promise<void> {
+    await call("PUT", `events/${id}`, source === "text" ? { title, type, course, due, allDay } : { hidden });
+  }
+
+  async deleteItem(id: string): Promise<void> {
+    await call("DELETE", `events/${id}`);
+  }
+
+  async finishItem(id: string, done: boolean): Promise<void> {
+    await call("PUT", `events/${id}/done`, { done });
+  }
+
+  async saveCalendar(_calendar: Calendar): Promise<void> {
+    throw new Problem("Calendars are coming soon.");
+  }
+
+  async deleteCalendar(_id: string): Promise<void> {}
+
+  nextList(): Promise<List> {
+    return call("GET", "list");
+  }
+
+  async subscribe(_plan: Plan): Promise<void> {
+    throw new Problem("Subscriptions are coming soon.");
   }
 }
 
 class SignedOut extends Problem {}
 
-// One request to MyTextMate. Its problems come with words for the person.
+// One request to MyTextMate. What it refuses comes back as a Problem; anything else that goes wrong is worth trying again.
 async function call<T>(method: string, path: string, body?: object): Promise<T> {
   const token = localStorage.getItem(TOKEN);
   const response = await fetch(`/api/${path}`, {
@@ -58,5 +113,6 @@ async function call<T>(method: string, path: string, body?: object): Promise<T> 
   });
   const answer = await response.json();
   if (response.ok) return answer as T;
+  if (!answer.problem) throw new Error(`${method} ${path}: ${response.status}`);
   throw new (response.status === 401 ? SignedOut : Problem)(answer.problem);
 }

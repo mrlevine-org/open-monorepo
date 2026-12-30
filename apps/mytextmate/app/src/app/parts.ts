@@ -31,6 +31,7 @@ export class Problem {
       @switch (store.status()) {
         @case ("saving") { <span class="pill">Saving…</span> }
         @case ("saved") { <span class="pill done"><ion-icon aria-hidden="true" name="checkmark-outline" /> Saved</span> }
+        @case ("refused") { <span class="pill failed">{{ store.refused() }}</span> }
         @case ("failed") { <span class="pill failed">Not saved. Check your connection.</span> }
       }
     </span>
@@ -39,7 +40,7 @@ export class Problem {
   styles: `
     :host { position: absolute; z-index: 1; bottom: 10px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 8px; pointer-events: none; }
     ion-button { pointer-events: auto; }
-    .pill { display: inline-flex; align-items: center; gap: 5px; padding: 8px 16px; border-radius: 18px; background: var(--ion-color-medium); }
+    .pill { display: inline-flex; align-items: center; gap: 5px; margin: 0 10px; padding: 8px 16px; border-radius: 18px; background: var(--ion-color-medium); }
     .done { background: var(--ion-color-success); color: var(--ion-color-success-contrast); }
     .failed { background: var(--ion-color-danger); color: var(--ion-color-danger-contrast); }
   `,
