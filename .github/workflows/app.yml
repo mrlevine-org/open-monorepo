@@ -1,0 +1,31 @@
+# Builds the MyTextMate app and walks every screen with its made-up data, in iPhone and Android styles, checking each
+# against WCAG 2.1 AA (#1342). Runs only when the app changes.
+name: app
+on:
+  pull_request:
+    paths:
+      - "apps/mytextmate/app/**"
+      - ".github/workflows/app.yml"
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/mytextmate/app
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - name: Walk every screen
+        run: |
+          npm start > "$RUNNER_TEMP/app.log" 2>&1 &
+          curl --silent --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://localhost:8100 || { cat "$RUNNER_TEMP/app.log"; exit 1; }
+          npm test
