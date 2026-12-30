@@ -90,6 +90,13 @@ for (mode of ["md", "ios"]) {
         await expect(heading, page.getByRole("heading", { name: heading }));
         await look(name.toLowerCase());
       }
+      await tab(page, "Subscription");
+      await page.getByRole("button", { name: "Subscribe", exact: true }).click();
+      await expect("a subscription", page.getByText("Your subscription is active."));
+      await look("subscribed");
+      await page.getByRole("button", { name: "Change or Cancel" }).click();
+      await expect("a canceled one", page.getByText("Your free 30 days are over."));
+      await look("ended");
       await tab(page, "Profile");
       await page.getByRole("button", { name: "Delete Account" }).click();
       await page.getByRole("alertdialog").waitFor();

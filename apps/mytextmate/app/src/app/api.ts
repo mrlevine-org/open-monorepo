@@ -18,7 +18,7 @@ export interface Settings {
 export interface Subscription {
   status: "free" | "trial" | "active" | "pastDue" | "paused" | "ended";
   paidBy: string | null; // the school that pays, or null
-  trialEnds: string | null; // "2027-01-15"
+  trialEnds: string | null; // the first day that isn't free, "2027-01-15"
 }
 
 export interface Person {
@@ -98,5 +98,7 @@ export abstract class Api {
   abstract saveCalendar(calendar: Calendar): Promise<void>;
   abstract deleteCalendar(id: string): Promise<void>;
   abstract nextList(): Promise<List>;
-  abstract subscribe(plan: Plan): Promise<void>;
+  // Each gives the address of the page to pay or cancel on, or null when it's done here.
+  abstract subscribe(plan: Plan): Promise<string | null>;
+  abstract manageSubscription(): Promise<string | null>;
 }

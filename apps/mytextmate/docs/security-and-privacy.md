@@ -34,6 +34,7 @@ MyTextMate collects only what it needs to send each student their reminders.
 | Messages in and out | To deliver the service, support students, and find and fix the service's mistakes | Wording deleted after 30 days |
 | Sign-in codes for the app | To check that a phone number is the person's own | Only scrambled (SHA-256); deleted after a day |
 | Which phones are signed in to the app | To keep the person signed in | Until they sign out, or 90 days unused |
+| Whether someone subscribes, and Stripe's ID for them (once subscriptions start) | To know who has paid; the card and receipts stay with Stripe | While the account is in use |
 | Web request logs (Canvas connection pages) | Security and troubleshooting | Cloudflare's log retention |
 
 A student can delete their whole account in the app, at once. After STOP, only the number is kept, so it's never texted
@@ -104,6 +105,7 @@ afterwards. Every change is recorded in version control with its reason.
 |---|---|---|
 | Cloudflare | Hosting, database, AI model, security | SOC 2 Type II, ISO 27001; Data Processing Addendum |
 | Bandwidth | Text messaging | Its customer agreement |
+| Stripe | Payments on the web, once subscriptions start | PCI DSS Level 1; its Data Processing Agreement |
 | Instructure (Canvas) | The school's Canvas, through the school's developer key | The school's Canvas agreement and developer key terms |
 | Anthropic (Claude) | The AI assistant the founder uses to review recent conversations and find and fix the service's mistakes | Its commercial terms |
 | Google (Firebase) | The older MyTextMate system, holding some accounts' data until it's deleted | Google Cloud's terms and Data Processing Addendum |

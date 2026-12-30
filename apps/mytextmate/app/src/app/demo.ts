@@ -139,9 +139,14 @@ export class DemoApi extends Api {
     });
   }
 
-  subscribe(_plan: Plan): Promise<void> {
+  subscribe(_plan: Plan): Promise<null> {
     this.signedIn().person.subscription = { status: "active", paidBy: null, trialEnds: null };
-    return later(undefined);
+    return later(null);
+  }
+
+  manageSubscription(): Promise<null> {
+    this.signedIn().person.subscription = { status: "ended", paidBy: null, trialEnds: null };
+    return later(null);
   }
 
   private signedIn(): Account {

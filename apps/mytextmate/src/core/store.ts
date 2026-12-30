@@ -921,7 +921,7 @@ export async function recordRetry(
 // --- Cleanup, hourly ---
 
 // The tables that hold an account's data, children first (each row is tied to the account).
-const USER_TABLES = ["events", "connections", "feedback", "leads", "links", "messages", "sendLog", "sessions", "calendars", "contacts"];
+const USER_TABLES = ["events", "connections", "feedback", "leads", "links", "messages", "sendLog", "sessions", "calendars", "subscriptions", "contacts"];
 
 // Accounts with no text in and no text sent since `before` (2 years ago), and created before it, are deleted with
 // everything they hold (Security and Privacy Program, retention; security follow-up 3, 2026-11-05). An opted-out
@@ -932,7 +932,7 @@ export async function deleteInactiveUsers(db: D1Database, before: Date, limit = 
     .prepare(
       `SELECT id FROM users AS u WHERE u.createdAt < ?1 AND NOT EXISTS (
         SELECT 1 FROM messages AS m WHERE m.userId = u.id AND m.createdAt >= ?1 AND (m.direction = 'in' OR m.status = 'sent')
-      ) LIMIT ?2`,
+      ) AND NOT EXISTS (SELECT 1 FROM subscriptions AS s WHERE s.userId = u.id AND s.status != 'ended') LIMIT ?2`,
     )
     .bind(before.toISOString(), limit)
     .all<{ id: string }>();
@@ -952,6 +952,41 @@ export async function deleteUser(db: D1Database, userId: string) {
       "DELETE FROM users WHERE id = ?1",
     ].map((sql) => db.prepare(sql).bind(userId)),
   );
+}
+
+export interface SavedSubscription {
+  customerId: string | null; // Stripe's
+  subscriptionId: string | null;
+  status: "active" | "pastDue" | "paused" | "ended";
+}
+
+// What says whether someone pays (see subscriptions.ts): when they joined, their school's Canvas, and their subscription.
+export async function findSubscription(db: D1Database, userId: string): Promise<{ joined: string; domain: string | null; saved: SavedSubscription | null }> {
+  const row = await db
+    .prepare(
+      `SELECT u.createdAt AS joined, c.domain, s.customerId, s.subscriptionId, s.status FROM users AS u
+        LEFT JOIN connections AS c ON c.userId = u.id AND c.input = 'canvas'
+        LEFT JOIN subscriptions AS s ON s.userId = u.id WHERE u.id = ?`,
+    )
+    .bind(userId)
+    .first<{ joined: string; domain: string | null } & SavedSubscription>();
+  if (!row) throw new Error("No such person");
+  const { joined, domain, ...saved } = row;
+  return { joined, domain, saved: saved.status ? saved : null };
+}
+
+// False when it isn't theirs to have: the account is gone, or it has another subscription that still runs.
+export async function saveSubscription(db: D1Database, userId: string, saved: SavedSubscription, now: Date): Promise<boolean> {
+  const { meta } = await db
+    .prepare(
+      `INSERT INTO subscriptions (userId, customerId, subscriptionId, status, updatedAt)
+        SELECT id, ?2, ?3, ?4, ?5 FROM users WHERE id = ?1
+        ON CONFLICT (userId) DO UPDATE SET customerId = ?2, subscriptionId = ?3, status = ?4, updatedAt = ?5
+        WHERE subscriptions.subscriptionId = ?3 OR subscriptions.status = 'ended'`,
+    )
+    .bind(userId, saved.customerId, saved.subscriptionId, saved.status, now.toISOString())
+    .run();
+  return meta.changes > 0;
 }
 
 // Wording older than 30 days is cleared (decided 2026-10-25). What happened stays: kind, status, errors, actions.

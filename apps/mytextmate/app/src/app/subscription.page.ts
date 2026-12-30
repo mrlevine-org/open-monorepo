@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from "@angular/core";
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonContent, IonLabel, IonSegment, IonSegmentButton } from "@ionic/angular";
-import { Api, type Plan } from "./api";
+import { Api, type Plan, Problem as Refused } from "./api";
 import { Loading, Problem } from "./parts";
 import { Store } from "./store";
 import { formatDay } from "./time";
@@ -25,8 +25,11 @@ import { formatDay } from "./time";
                 <ion-card-title role="heading" aria-level="2">{{ plan() === "monthly" ? "$2/month" : "$20/year" }}</ion-card-title>
                 <ion-card-subtitle>{{ plan() === "monthly" ? "Monthly" : "Yearly" }} Subscription</ion-card-subtitle>
               </ion-card-header>
-              @if (plan() === "yearly") { <ion-card-content>Two months free, next to paying monthly.</ion-card-content> }
-              <ion-button expand="block" class="ion-margin" [disabled]="busy()" (click)="subscribe()">Subscribe</ion-button>
+              <ion-card-content>
+                @if (plan() === "yearly") { Two months free, next to paying monthly. }
+                Renews every {{ plan() === "monthly" ? "month" : "year" }} until you cancel, which you can do here any time.
+              </ion-card-content>
+              <ion-button expand="block" class="ion-margin" [disabled]="busy()" (click)="go(api.subscribe(plan()))">Subscribe</ion-button>
               <p class="terms"><a href="https://www.mytextmate.com/legal/terms" target="_blank" rel="noopener">Terms of Use</a> and <a href="https://www.mytextmate.com/legal/privacy" target="_blank" rel="noopener">Privacy Policy</a></p>
             </ion-card>
           } @else {
@@ -39,6 +42,10 @@ import { formatDay } from "./time";
                 @case ("pastDue") { Your last payment failed. Make sure your payment method is up to date to keep receiving texts. }
               }
             </p>
+            @if (problem(); as text) { <app-problem [text]="text" /> }
+            @if (subscription.status !== "free" && !subscription.paidBy) {
+              <ion-button expand="block" [disabled]="busy()" (click)="go(api.manageSubscription())">Change or Cancel</ion-button>
+            }
           }
         } @else {
           <app-loading />
@@ -49,7 +56,7 @@ import { formatDay } from "./time";
   styles: `ion-card { margin: 16px 0; } .terms { text-align: center; margin: 0 16px 16px; }`,
 })
 export class SubscriptionPage {
-  private readonly api = inject(Api);
+  protected readonly api = inject(Api);
   private readonly store = inject(Store);
   protected readonly subscription = computed(() => this.store.account()?.person.subscription);
   protected readonly plan = signal<Plan>("yearly");
@@ -57,14 +64,20 @@ export class SubscriptionPage {
   protected readonly problem = signal("");
   protected readonly formatDay = formatDay;
 
-  protected async subscribe(): Promise<void> {
+  protected async go(asked: Promise<string | null>): Promise<void> {
     this.problem.set("");
     this.busy.set(true);
     try {
-      await this.api.subscribe(this.plan());
+      const page = await asked;
+      if (page) {
+        // Coming back with the Back button shows this screen as it was, so load what changed.
+        addEventListener("pageshow", () => location.reload(), { once: true });
+        location.href = page;
+        return;
+      }
       await this.store.reload();
-    } catch {
-      this.problem.set("That didn't go through, and you weren't charged. Please try again.");
+    } catch (error) {
+      this.problem.set(error instanceof Refused ? error.message : "That didn't go through, and you weren't charged. Please try again.");
     }
     this.busy.set(false);
   }
