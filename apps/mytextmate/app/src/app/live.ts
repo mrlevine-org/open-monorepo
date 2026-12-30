@@ -1,9 +1,9 @@
 // MyTextMate itself (apps/mytextmate/src/signIn.ts and appApi.ts).
 import { Injectable } from "@angular/core";
 import { type Account, Api, type Calendar, type Item, type List, type Plan, Problem, type School, type Settings } from "./api";
+import { onPhone, showPage, TOKEN } from "./phone";
 
 // A phone stays signed in; a texted link is only for the tab it opened, and wins there.
-const TOKEN = "token";
 const tokenNow = () => sessionStorage.getItem(TOKEN) ?? localStorage.getItem(TOKEN);
 const forget = () => {
   sessionStorage.removeItem(TOKEN);
@@ -60,6 +60,7 @@ export class LiveApi extends Api {
 
   // Their school's Canvas login opens beside the app, and this waits until they're back.
   async connectSchool(domain: string): Promise<void> {
+    if (onPhone) return showPage((await call<{ url: string }>("POST", "school", { domain })).url);
     const login = open("", "_blank"); // before asking anything, or browsers take it for a pop-up ad
     if (!login) throw new Problem("Your browser blocked the Canvas sign-in. Allow pop-ups here, then try again.");
     try {
@@ -122,7 +123,7 @@ class SignedOut extends Problem {}
 // One request to MyTextMate. What it refuses comes back as a Problem; anything else that goes wrong is worth trying again.
 async function call<T>(method: string, path: string, body?: object): Promise<T> {
   const token = tokenNow();
-  const response = await fetch(`/api/${path}`, {
+  const response = await fetch(`${onPhone ? "https://app.mytextmate.com" : ""}/api/${path}`, {
     method,
     headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
     ...(body && { body: JSON.stringify(body) }),
