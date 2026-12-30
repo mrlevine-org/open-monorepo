@@ -1,4 +1,6 @@
+import type { Unpaid } from "../../core/connect";
 import { DEFAULT_TIME_ZONE } from "../../core/defaults";
+import { findUser, GUEST } from "../../core/store";
 import { toLocal } from "../../core/time";
 
 // One follow-up text for a Canvas login that didn't finish (decided 2026-11-04, after 17 of 39 students picked our partner school and
@@ -20,11 +22,12 @@ const WINDOW = { from: "09:00", until: "21:00" };
 // Only links still due are read, oldest first, so the 50 a minute are never used up by ones already followed up,
 // connected or answered (2026-11-20: 114 in the window after our partner school's announcement, the same first 50 read every minute,
 // 8 sent by 9 AM).
-export async function queueCanvasNudges(db: D1Database, now: Date): Promise<void> {
+// Someone still setting up, or who hasn't subscribed, gets none, as with every text (#1368).
+export async function queueCanvasNudges(db: D1Database, now: Date, unpaid?: Unpaid | null): Promise<void> {
   const { results } = await db
     .prepare(
       `SELECT l.userId, l.createdAt, COALESCE(u.timeZone, ?1) AS timeZone FROM links AS l JOIN users AS u ON u.id = l.userId
-      WHERE l.purpose = 'canvas' AND l.domain IS NOT NULL AND l.usedAt IS NULL AND l.createdAt <= ?2 AND l.createdAt > ?3 AND u.optedOut = 0
+      WHERE l.purpose = 'canvas' AND l.domain IS NOT NULL AND l.usedAt IS NULL AND l.createdAt <= ?2 AND l.createdAt > ?3 AND u.optedOut = 0 AND u.source IS NOT '${GUEST}'
         AND NOT EXISTS (SELECT 1 FROM leads AS d WHERE d.userId = l.userId AND d.domain = l.domain)
         AND NOT EXISTS (SELECT 1 FROM connections AS c WHERE c.userId = l.userId AND c.input = 'canvas' AND c.brokenAt IS NULL)
         AND NOT EXISTS (SELECT 1 FROM links AS n WHERE n.userId = l.userId AND n.purpose = 'canvas' AND n.createdAt > l.createdAt)
@@ -38,6 +41,8 @@ export async function queueCanvasNudges(db: D1Database, now: Date): Promise<void
   for (const link of results) {
     const clock = toLocal(now, link.timeZone).toISOString().slice(11, 16);
     if (clock < WINDOW.from || clock >= WINDOW.until) continue;
+    const user = unpaid && (await findUser(db, link.userId));
+    if (user && (await unpaid.is(user))) continue;
     // Checked and saved in one statement, so two runs at once can't text the same student twice.
     await db
       .prepare(

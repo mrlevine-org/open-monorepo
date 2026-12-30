@@ -493,8 +493,8 @@ export const SET_UP_TEXT = `Welcome to MyTextMate! Your list is saved. Text me a
 export function connectedUnpaidText(label: string, url: string): string {
   return `${label} is connected! Subscribe to get your deadlines every day: ${url}`;
 }
-export function subscribeNote(added: number, url: string): string {
-  return `Subscribe to get ${added === 1 ? "it" : "them"} in your daily list: ${url}`;
+export function subscribeNote(url: string): string {
+  return `Subscribe to get your daily list and reminders: ${url}`;
 }
 
 // The welcome's and HELP's "(default is 8am)", or "(yours is 7am)" for any other time.

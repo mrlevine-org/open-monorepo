@@ -73,14 +73,14 @@ export default {
     // Past events are deleted (repeats move on) after reminders run, so a reminder due right at its event's time still goes out.
     const jobs = [
       queueDueDigests({ db: env.DB, queue, now: due.now }),
-      sendDueReminders(due)
+      sendDueReminders({ ...due, unpaid: unpaidOf(env) })
         .then(() => rollPastRepeats(due.db, due.now))
         .then(() => deletePastEvents(due.db, due.now)),
       // The invite and Canvas follow-ups are queued first, so this minute's send takes them: one a minute, not one every 2
       // (2026-11-04). A failed one never holds up the retries of everyone else's texts.
       sendWinbackInvite(due.db, due.now)
         .catch((error) => console.error(`Win-back invite failed: ${error instanceof Error ? error.message : String(error)}`))
-        .then(() => queueCanvasNudges(due.db, due.now))
+        .then(() => queueCanvasNudges(due.db, due.now, unpaidOf(env)))
         .catch((error) => console.error(`Canvas follow-up failed: ${error instanceof Error ? error.message : String(error)}`))
         .then(() => queueInviteThanks(due.db, due.now))
         .catch((error) => console.error(`Invite thank-you failed: ${error instanceof Error ? error.message : String(error)}`))

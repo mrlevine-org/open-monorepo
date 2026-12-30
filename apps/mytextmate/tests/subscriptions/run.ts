@@ -3,10 +3,13 @@
 
 import { createHmac } from "node:crypto";
 import { appApi } from "../../src/appApi.ts";
+import type { Action } from "../../src/core/actions.ts";
 import type { Connect } from "../../src/core/connect.ts";
 import { sendQueuedDigest } from "../../src/core/digest.ts";
 import { handleIncoming } from "../../src/core/handleIncoming.ts";
 import type { Interpreter } from "../../src/core/interpreter.ts";
+import { sendDueReminders } from "../../src/core/reminders.ts";
+import { queueCanvasNudges } from "../../src/integrations/canvas/nudge.ts";
 import { signInApi } from "../../src/signIn.ts";
 import * as store from "../../src/core/store.ts";
 import { cancelStopped, type Selling, sellingFrom, stripeWebhook, unpaidFrom } from "../../src/subscriptions.ts";
@@ -71,10 +74,11 @@ async function texting() {
   const links: string[] = [];
   const output = { name: "Bandwidth", send: async (_to: string, body: string) => (sent.push(body), { id: `t${sent.length}` }) };
   const plain = (body: string) => body.replace(/https:\/\/app\.mytextmate\.com\/start\/[\w-]{22}(\?step=\d)?/, (_all, step = "") => (links.push(step), "LINK"));
-  const interpreter: Interpreter = { interpret: async () => ({ actions: [{ type: "createEvent", title: "Dentist", localDateTime: null }] }) };
+  const dentist: Action[] = [{ type: "createEvent", title: "Dentist", localDateTime: null }];
   const canvas: Connect = { word: "canvas", label: "Canvas", url: (token) => `https://c.example/${token}`, places: { [PAYER.keyword]: PAYER.domain } };
-  const text = async (from: string, body: string) => {
+  const text = async (from: string, body: string, actions = dentist) => {
     const before = sent.length;
+    const interpreter: Interpreter = { interpret: async () => ({ actions }) };
     await handleIncoming({ input: "Bandwidth", from, body, messageId: `m${crypto.randomUUID()}` }, { db: t.db, interpreter, output, connects: [canvas], unpaid });
     return sent.slice(before).map(plain);
   };
@@ -243,11 +247,76 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
       const steps = t.links;
       return [
         [[start, again, canvas], [[welcome], [welcome], [welcome]]],
-        [add, ["Added: To do: Dentist. Subscribe to get it in your daily list: LINK"]],
+        [add, ["Added: To do: Dentist. Subscribe to get your daily list and reminders: LINK"]],
         [first, [welcome, "Added: To do: Dentist"]],
         [[school[0].startsWith("Welcome to MyTextMate! I will automatically text you your assignments"), schoolAdd, early], [true, ["Added: To do: Dentist"], ["Added: To do: Dentist"]]],
         [steps, ["", "?step=7", "", "", ""]],
       ];
+    },
+  },
+  {
+    name: "a list, a reminder, MORE and RESUME all say to subscribe until they pay, and none says a text is coming",
+    run: async () => {
+      const t = await texting();
+      const [mine, early, note] = ["+15555550199", "+15555550123", "Subscribe to get your daily list and reminders: LINK"];
+      const dayAfter = new Date(Date.now() + 2 * DAY).toISOString().slice(0, 10);
+      const remind: Action[] = [{ type: "createEvent", title: "Dentist", localDateTime: `${dayAfter}T15:00`, remind: "early" }];
+      const habit: Action[] = [{ type: "createEvent", title: "Meds", localDateTime: `${dayAfter}T18:30`, repeat: "daily" }];
+      const read: Action[] = [{ type: "readEvents" }];
+      const added = [...(await t.text(mine, "remind me dentist", remind)), ...(await t.text(mine, "meds daily", habit))];
+      const id = String(t.sqlite.prepare("SELECT id FROM events WHERE title = 'Dentist'").get()!.id);
+      const again = await t.text(mine, "remind me about dentist", [{ type: "updateEvent", eventId: id, remind: "early" }]);
+      const kept = t.count("SELECT COUNT(*) FROM events WHERE userId = 'new' AND remindAt IS NOT NULL");
+      const asked = [await t.text(mine, "what's coming up", read), await t.text(mine, "MORE"), await t.text(mine, "RESUME")];
+      const gone = await t.text(mine, "delete dentist", [{ type: "deleteEvent", eventId: id }]);
+      const first = await t.text("+15555550005", "what's coming up", read);
+      const free = [...(await t.text(early, "remind me dentist", remind)), ...(await t.text(early, "what's coming up", read))];
+      return [
+        [[...added, ...again].map((reply) => reply.endsWith(`. ${note}`) && !/I'll text you|remind me/.test(reply)), [true, true, true]],
+        [kept, 2],
+        [asked, [[note], [note], [`Resumed. ${note}`]]],
+        [[gone.length, gone[0].startsWith("Deleted: "), gone[0].includes("Subscribe")], [1, true, false]],
+        [[first.length, first[0].startsWith("Welcome to MyTextMate! One text a day")], [1, true]],
+        [[free[0].includes("I'll text you"), free[1].includes("Dentist"), free.join().includes("Subscribe")], [true, true, false]],
+      ];
+    },
+  },
+  {
+    name: "no reminders until they pay, one missed never comes late, and a habit goes on to its next day",
+    run: async () => {
+      const t = await texting();
+      const at = "2027-02-10T18:00:00.000Z";
+      t.sqlite.exec(`INSERT INTO events (id, userId, title, dateTime, remindAt, repeat, input) SELECT 'o' || id, id, 'Dentist', '2027-02-10T19:00:00.000Z', '${at}', NULL, 'x' FROM users;
+        INSERT INTO events (id, userId, title, dateTime, remindAt, repeat, input) SELECT 'h' || id, id, 'Meds', '${at}', '${at}', 'daily', 'x' FROM users`);
+      const run = async (ms: number) => {
+        const before = t.sent.length;
+        await sendDueReminders({ db: t.db, outputs: { Bandwidth: t.output }, now: new Date(NOW + ms), unpaid: t.unpaid });
+        return t.sent.length - before;
+      };
+      const unpaid = await run(0);
+      const next = String(t.sqlite.prepare("SELECT remindAt FROM events WHERE id = 'hnew'").get()!.remindAt);
+      await t.tell("sub_1", "new", "active");
+      return [
+        [[unpaid, next], [2, "2027-02-11T18:00:00.000Z"]],
+        [await run(5 * 60_000), 0],
+        [await run(DAY), 3],
+      ];
+    },
+  },
+  {
+    name: "someone who left Canvas's login gets no follow-up while setting up or until they pay",
+    run: async () => {
+      const t = await texting();
+      const noon = new Date("2027-02-10T17:00:00Z");
+      t.sqlite.exec("INSERT INTO users (id, createdAt, source) VALUES ('guest', '2027-02-10T12:00:00.000Z', 'guest')");
+      for (const userId of ["early", "new", "guest"]) {
+        const token = userId.padEnd(22, "c");
+        await store.createLink(t.db, token, { userId, purpose: "canvas", expiresAt: new Date(NOW + DAY) });
+        await store.setLinkDomain(t.db, token, "other.instructure.com", null);
+      }
+      t.sqlite.exec("UPDATE links SET createdAt = '2027-02-10T15:00:00.000Z'");
+      await queueCanvasNudges(t.db, noon, t.unpaid);
+      return [[t.sqlite.prepare("SELECT userId FROM messages WHERE kind = 'nudge'").all().map(({ userId }) => userId), ["early"]]];
     },
   },
   {
