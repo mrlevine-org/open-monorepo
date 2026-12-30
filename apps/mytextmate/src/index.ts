@@ -5,7 +5,7 @@ import type { IncomingMessage } from "./core/input";
 import { sendQueued } from "./core/send";
 import { rollPastRepeats, sendDueReminders } from "./core/reminders";
 import { markPraise } from "./praise";
-import { clearOldWording, deleteDoneEvents, deleteInactiveUsers, deleteOldLinks, deleteOldSendLocks, deleteOldSignIns, deletePastEvents, listPendingTexts, recordDelivery } from "./core/store";
+import { clearOldWording, deleteDoneEvents, deleteInactiveUsers, deleteOldGuests, deleteOldLinks, deleteOldSendLocks, deleteOldSignIns, deletePastEvents, listPendingTexts, recordDelivery } from "./core/store";
 import { toLocal } from "./core/time";
 import { bandwidthConfig } from "./integrations/bandwidth/client";
 import { canvasConnect, canvasPage } from "./integrations/canvas/connect";
@@ -112,6 +112,7 @@ export default {
       jobs.push(clearOldWording(due.db, new Date(due.now.getTime() - 30 * DAY)));
       jobs.push(deleteOldSendLocks(due.db, new Date(due.now.getTime() - 7 * DAY).toISOString().slice(0, 10)));
       jobs.push(deleteOldLinks(due.db, new Date(due.now.getTime() - 30 * DAY)));
+      jobs.push(deleteOldGuests(due.db, new Date(due.now.getTime() - DAY)));
       jobs.push(deleteOldSignIns(due.db, due.now, new Date(due.now.getTime() - SESSION_MS)));
       // Once a day, at 8:00 UTC (3 or 4 AM Eastern, before any list): what was checked off in the app and accounts unused
       // for 2 years are deleted.

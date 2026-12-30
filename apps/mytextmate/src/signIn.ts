@@ -2,8 +2,10 @@
 // that stands for the person, and sends it with every request.
 //   POST   /api/code     {phone}                  texts a code
 //   POST   /api/session  {phone, code, timeZone}  a right code gives {token, isNew}; a number that isn't here yet joins
+//   POST   /api/guest    {timeZone}               starts setup with no number yet: gives {token}
 //   DELETE /api/session                           signs this phone out
-//   POST   /api/phone    {phone, code}            moves the person signed in to a new number
+//   POST   /api/phone    {phone, code}            moves the person signed in to a new number; for a guest it's their
+//                                                 first, and gives {token} when that number has its own account already
 // Codes work for 10 minutes, once, for 5 tries. The limits below keep a stranger from guessing one, flooding someone's
 // phone, or running up our texting bill.
 
@@ -18,6 +20,7 @@ const TRIES = 5;
 const PER_HOUR = 3; // codes to one number
 const PER_DAY = 6;
 const ALL_PER_HOUR = 500; // codes to every number together
+const GUESTS_PER_HOUR = 500;
 export const SESSION_MS = 90 * 86_400_000; // unused (Mr. Levine, 2026-12-30)
 
 const HOUR = 60 * 60_000;
@@ -36,6 +39,7 @@ const PROBLEMS = {
   linkOnly: LINK_ONLY,
   taken: [409, "That number already has its own MyTextMate. Sign out, then sign in with it."],
   many: [429, "That's a lot of codes. Please try again in an hour."],
+  full: [429, "A lot of people are signing up right now. Please try again in an hour."],
   busy: [429, "That's a lot of tries. Please wait a minute, then try again."],
   notSent: [502, "The code didn't send. Please try again."],
 } as const;
@@ -54,6 +58,8 @@ export async function signInApi(request: Request, deps: Deps): Promise<Response 
       return sendCode(await read(request), deps);
     case "POST /api/session":
       return signIn(await read(request), deps);
+    case "POST /api/guest":
+      return addGuest(await read(request), deps);
     case "DELETE /api/session": {
       const token = tokenOf(request);
       if (token) await store.deleteSession(deps.db, token);
@@ -111,11 +117,38 @@ async function signIn(body: Body | null, { db, output, now, allow }: Deps): Prom
   if (!(await allow())) return problem("busy");
   const address = await rightCode(db, body, now);
   if (!address) return problem("code");
-  const { user, isNew } = await store.findOrCreateUser(db, output.name, address);
-  if (isNew) await join(db, user, zoneOf(body.timeZone), output.name, now);
+  return json(await enter(db, output.name, address, zoneOf(body.timeZone), now));
+}
+
+// Signs a number in to its account, which joins first when it isn't here yet.
+async function enter(db: D1Database, channel: string, address: string, timeZone: string | null, now: Date): Promise<{ token: string; isNew: boolean }> {
+  const { user, isNew } = await store.findOrCreateUser(db, channel, address);
+  if (isNew) await join(db, user, timeZone, channel, now);
   const token = newToken();
   await store.addSession(db, token, user.id, now);
-  return json({ token, isNew });
+  return { token, isNew };
+}
+
+// Someone setting up, who sees their own list before giving their number (ADR 0006).
+async function addGuest(body: Body | null, { db, now, allow }: Deps): Promise<Response> {
+  if (!body) return problem("request");
+  if (!(await allow())) return problem("busy");
+  const userId = await store.addGuest(db, zoneOf(body.timeZone), now, { since: new Date(now.getTime() - HOUR), max: GUESTS_PER_HOUR });
+  if (!userId) return problem("full");
+  const token = newToken();
+  await store.addSession(db, token, userId, now);
+  return json({ token });
+}
+
+// A guest's first number. What they set up is theirs, unless that number has its own account: then they get that one.
+async function nameGuest(userId: string, address: string, { db, output, now }: Deps): Promise<Response> {
+  if (await store.nameGuest(db, userId, output.name, address)) {
+    await join(db, (await store.findUser(db, userId))!, null, output.name, now);
+    return json({});
+  }
+  const { token } = await enter(db, output.name, address, null, now);
+  await store.deleteUser(db, userId);
+  return json({ token });
 }
 
 // Someone new gets the welcome everyone does, with STOP and HELP in it, sent by the every-minute job. With nothing to
@@ -140,6 +173,7 @@ async function changePhone(request: Request, deps: Deps): Promise<Response> {
   if (!(await allow())) return problem("busy");
   const address = await rightCode(db, body, now);
   if (!address) return problem("code");
+  if (await store.isGuest(db, userId)) return nameGuest(userId, address, deps);
   if (!(await store.changeAddress(db, userId, output.name, address))) return problem("taken");
   await store.deleteOtherSessions(db, userId, tokenOf(request)!);
   return json({});

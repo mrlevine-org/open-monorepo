@@ -217,6 +217,70 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
     },
   },
   {
+    name: "someone sets up with no number, isn't texted, and keeps what they put in once they give it",
+    run: async () => {
+      const t = setUp();
+      const { token } = await t.ask("POST", "guest", { timeZone: "America/Chicago" });
+      const phone = (await t.ask("GET", "account", undefined, token)).person?.phone;
+      await t.ask("PUT", `events/${"e".repeat(32)}`, { title: "Dentist", type: "", course: "", due: "2026-12-30T15:00", allDay: false }, token);
+      await t.ask("PATCH", "settings", { sendTime: "20:00" }, token);
+      t.sqlite.exec(`UPDATE users SET nextSendAt = '${new Date(START).toISOString()}'; UPDATE events SET remindAt = '${new Date(START).toISOString()}'`);
+      const late = new Date(START + DAY);
+      const due = async () => [(await store.claimDueDigests(t.db, late, late)).length, (await store.listDueReminders(t.db, late)).length];
+      const asGuest = await due();
+      t.sqlite.exec("UPDATE users SET nextSendAt = NULL");
+      asGuest.push((await store.listUnscheduledUsers(t.db)).length);
+      await t.ask("POST", "code", { phone: PHONE });
+      const joined = await t.ask("POST", "phone", { phone: PHONE, code: t.lastCode() }, token);
+      const user = t.sqlite.prepare("SELECT source, timeZone, sendTime FROM users").get();
+      return [
+        [[phone, asGuest], ["", [0, 0, 0]]],
+        [[joined.status, joined.token], [200, undefined]],
+        [{ ...user }, { source: "app", timeZone: "America/Chicago", sendTime: "20:00" }],
+        [(await t.ask("GET", "account", undefined, token)).person?.phone, PHONE],
+        [[t.count("SELECT COUNT(*) FROM events"), t.count("SELECT COUNT(*) FROM messages WHERE kind = 'welcome'"), t.texts.length], [1, 1, 1]],
+        [[(await store.listUnscheduledUsers(t.db)).length, (await due())[1]], [1, 1]],
+      ];
+    },
+  },
+  {
+    name: "setting up with a number that has an account opens that one, and the setup is gone",
+    run: async () => {
+      const t = setUp();
+      t.sqlite.exec(`INSERT INTO users (id) VALUES ('sam'); INSERT INTO contacts (userId, output, address) VALUES ('sam', 'Bandwidth', '${ADDRESS}')`);
+      const { token } = await t.ask("POST", "guest", {});
+      await t.ask("POST", "code", { phone: PHONE });
+      const wrong = await t.ask("POST", "phone", { phone: PHONE, code: t.wrong() }, token);
+      const joined = await t.ask("POST", "phone", { phone: PHONE, code: t.lastCode() }, token);
+      return [
+        [[wrong.status, wrong.token], [400, undefined]],
+        [(await t.ask("GET", "account", undefined, joined.token)).person?.phone, PHONE],
+        [(await t.ask("GET", "account", undefined, token)).status, 401],
+        [[t.count("SELECT COUNT(*) FROM users"), t.count("SELECT COUNT(*) FROM messages")], [1, 0]],
+      ];
+    },
+  },
+  {
+    name: "a setup left behind is deleted after a day with what's in it, and 500 an hour is the most",
+    run: async () => {
+      const t = setUp();
+      const { token } = await t.ask("POST", "guest", {});
+      await t.ask("PUT", `events/${"e".repeat(32)}`, { title: "Dentist", type: "", course: "", due: null, allDay: false }, token);
+      await t.signIn();
+      await store.deleteOldGuests(t.db, new Date(START - 1));
+      const kept = t.count("SELECT COUNT(*) FROM users");
+      await store.deleteOldGuests(t.db, new Date(START + 1));
+      const left = [t.count("SELECT COUNT(*) FROM users"), t.count("SELECT COUNT(*) FROM events"), t.count("SELECT COUNT(*) FROM sessions")];
+      for (let i = 0; i < 500; i++) await store.addGuest(t.db, null, new Date(START), { since: new Date(START - DAY), max: 500 });
+      const full = (await t.ask("POST", "guest", {})).status;
+      t.at.allow = false;
+      return [
+        [[kept, left], [2, [1, 0, 1]]],
+        [[full, (await t.ask("POST", "guest", {})).status], [429, 429]],
+      ];
+    },
+  },
+  {
     name: "a new number needs its own code, signs out other phones, and can't be someone else's",
     run: async () => {
       const t = setUp();
