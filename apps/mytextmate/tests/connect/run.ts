@@ -16,6 +16,7 @@ import { reportDue } from "../../src/parkData.ts";
 import { FEATURES, INVITE_TIP } from "../../src/core/tips.ts";
 import { localDate } from "../../src/core/schedule.ts";
 import { localToUtc, toLocal } from "../../src/core/time.ts";
+import { sendDueReminders } from "../../src/core/reminders.ts";
 import * as store from "../../src/core/store.ts";
 import type { StoredEvent } from "../../src/core/store.ts";
 import { digestText, EMPTY_LIST_TEXT, howToText, openerChangeText, quietText } from "../../src/core/format.ts";
@@ -1958,8 +1959,8 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
-    // #527: PAUSE stops the daily list until RESUME, which starts at the next list time, never a missed one right away.
-    name: "PAUSE stops the daily list; RESUME starts it at the next list time",
+    // #527, #1385: PAUSE stops the daily list and reminders until RESUME, which starts at the next list time, never a missed one right away.
+    name: "PAUSE stops the daily list and reminders; RESUME starts them, the list at its next time",
     async run() {
       const fake = fakeD1();
       await textActions(fake, "dentist fri", [{ type: "createEvent", title: "Dentist" }]);
@@ -1969,14 +1970,29 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
       const dueWhilePaused = (await store.claimDueDigests(fake.db, new Date(), new Date(0))).length;
       fake.sqlite.exec("UPDATE users SET nextSendAt = NULL");
       const unscheduledWhilePaused = (await store.listUnscheduledUsers(fake.db)).length;
+      const added = await textActions(fake, "remind me gym", [{ type: "createEvent", title: "Gym", localDateTime: "2099-01-05T15:00", remind: "early" }]);
+      const sent: string[] = [];
+      const remind = async () => {
+        fake.sqlite.exec(`UPDATE events SET remindAt = '${new Date().toISOString()}' WHERE title = 'Gym' AND remindedAt IS NULL`);
+        await sendDueReminders({ db: fake.db, outputs: { Test: { name: "Test", send: async (_address, body) => (sent.push(body), { id: "test" }) } }, now: new Date(Date.now() + 1000) });
+        return sent.length;
+      };
+      const remindedWhilePaused = await remind();
       const resumed = await textActions(fake, "resume", [{ type: "createEvent", title: "Resume" }]);
       const after = user();
+      const missedComesLate = await remind();
+      fake.sqlite.exec("UPDATE events SET remindedAt = NULL");
+      const remindedAfter = await remind();
+      await textActions(fake, "pause", []);
+      await textActions(fake, "start", []);
+      const startedAgain = user().pausedAt;
       const dueNow = (await store.claimDueDigests(fake.db, new Date(), new Date(0))).length;
       const dueIn2Days = (await store.claimDueDigests(fake.db, new Date(Date.now() + 2 * 86_400_000), new Date(0))).length;
-      const ok = paused === "Paused. Text RESUME to get your list again." && dueWhilePaused === 0 && unscheduledWhilePaused === 0 &&
-        /^Resumed\. Your list comes again (today|tomorrow) at \d{1,2}:\d\d [AP]M\.$/.test(resumed) && after.pausedAt === null &&
+      const ok = paused === "Paused. No lists or reminders until you text RESUME." && added.endsWith("Gym. You're paused. Text RESUME to get your list and reminders.") &&
+        remindedWhilePaused === 0 && missedComesLate === 0 && remindedAfter === 1 && startedAgain === null && dueWhilePaused === 0 && unscheduledWhilePaused === 0 &&
+        /^Resumed\. Your reminders are back on, and your list comes again (today|tomorrow) at \d{1,2}:\d\d [AP]M\.$/.test(resumed) && after.pausedAt === null &&
         after.nextSendAt! > new Date().toISOString() && dueNow === 0 && dueIn2Days === 1;
-      return ok ? undefined : JSON.stringify({ paused, dueWhilePaused, unscheduledWhilePaused, resumed, after, dueNow, dueIn2Days });
+      return ok ? undefined : JSON.stringify({ paused, added, remindedWhilePaused, missedComesLate, remindedAfter, startedAgain, dueWhilePaused, unscheduledWhilePaused, resumed, after, dueNow, dueIn2Days });
     },
   },
   {

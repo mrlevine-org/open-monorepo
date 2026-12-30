@@ -28,6 +28,7 @@ export interface User {
   showClass: boolean | null; // a pulled item's class on the daily list, null for the default
   listIds: string[]; // the last list's events, item 1 first (see migrations/0032_list_ids.sql)
   tipsHeld: boolean; // no tips until a /reflect turns them on (see migrations/0033_tips_held.sql)
+  pausedAt: string | null; // set by PAUSE, cleared by RESUME: no lists or reminders in between
   lastTipAt: string | null; // when their last tip went out, for the one-a-week cap (see migrations/0035_tips_by_moment.sql)
 }
 
@@ -73,7 +74,7 @@ interface UserRow extends Omit<User, "sendTime" | "timeZone" | "lookAheadDays" |
 }
 
 const USER_COLUMNS =
-  "users.id, users.sendTime, users.timeZone, users.lookAheadDays, users.skipDays, users.muted, users.nextSendAt, users.featuresUsed, users.tipsShown, users.quietKey, users.greeting, users.name, users.maxItems, users.showClass, users.listIds, users.tipsHeld, users.lastTipAt";
+  "users.id, users.sendTime, users.timeZone, users.lookAheadDays, users.skipDays, users.muted, users.nextSendAt, users.featuresUsed, users.tipsShown, users.quietKey, users.greeting, users.name, users.maxItems, users.showClass, users.listIds, users.tipsHeld, users.pausedAt, users.lastTipAt";
 
 function toUser(row: UserRow): User {
   return {

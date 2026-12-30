@@ -616,12 +616,13 @@ export function reminderNote(remindAt: Date, dateTime: Date, timeZone: string): 
   return `I'll text you at ${at}.`;
 }
 
-// PAUSE and RESUME's replies (Mr. Levine, 2026-12-12 and 2026-12-16, #527).
-export const PAUSED_TEXT = "Paused. Text RESUME to get your list again.";
+// PAUSE and RESUME's replies (Mr. Levine, 2026-12-30, #1385), and the end of the reply when someone paused adds something.
+export const PAUSED_TEXT = "Paused. No lists or reminders until you text RESUME.";
+export const PAUSED_NOTE = "You're paused. Text RESUME to get your list and reminders.";
 export function resumedText(next: Date | null, timeZone: string, now: Date): string {
-  if (!next) return "Resumed.";
+  if (!next) return "Resumed. Your reminders are back on.";
   const day = localDate(next, timeZone);
   const when =
     day === localDate(now, timeZone) ? "today" : day === localDate(new Date(now.getTime() + 86_400_000), timeZone) ? "tomorrow" : `on ${formatDayForUser(next, timeZone, false)}`;
-  return `Resumed. Your list comes again ${when} at ${timeOf({ dateTime: next.toISOString() }, timeZone)}.`;
+  return `Resumed. Your reminders are back on, and your list comes again ${when} at ${timeOf({ dateTime: next.toISOString() }, timeZone)}.`;
 }
