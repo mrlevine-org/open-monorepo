@@ -95,6 +95,20 @@ export async function cancelFor(db: D1Database, userId: string, selling: Selling
   await cancel(selling, saved.subscriptionId);
 }
 
+// STOP cancels too, so nobody pays for texts they turned off (Mr. Levine, 2026-12-30). Run every minute, so when Stripe
+// doesn't answer it's tried again.
+export async function cancelStopped(db: D1Database, selling: Selling | null, now: Date): Promise<void> {
+  if (!selling) return;
+  for (const { userId, ...saved } of await store.stoppedPayers(db)) {
+    try {
+      await cancel(selling, saved.subscriptionId!);
+      await store.saveSubscription(db, userId, { ...saved, status: "ended" }, now);
+    } catch (error) {
+      console.error(`A subscription wasn't canceled after STOP: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+}
+
 const cancel = (selling: Selling, id: string) =>
   stripe(selling, "DELETE", `subscriptions/${encodeURIComponent(id)}`).catch((error: unknown) => {
     if (!(error instanceof StripeRefused && error.status === 404)) throw error; // 404: already canceled

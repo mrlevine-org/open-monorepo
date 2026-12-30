@@ -989,6 +989,17 @@ export async function saveSubscription(db: D1Database, userId: string, saved: Sa
   return meta.changes > 0;
 }
 
+// Everyone who still pays after texting STOP.
+export async function stoppedPayers(db: D1Database): Promise<({ userId: string } & SavedSubscription)[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT s.userId, s.customerId, s.subscriptionId, s.status FROM subscriptions AS s JOIN users AS u ON u.id = s.userId
+        WHERE u.optedOut = 1 AND s.status <> 'ended' AND s.subscriptionId IS NOT NULL`,
+    )
+    .all<{ userId: string } & SavedSubscription>();
+  return results;
+}
+
 // Wording older than 30 days is cleared (decided 2026-10-25). What happened stays: kind, status, errors, actions.
 export async function clearOldWording(db: D1Database, before: Date) {
   await db

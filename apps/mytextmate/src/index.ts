@@ -25,7 +25,7 @@ import { SESSION_MS, signInApi } from "./signIn";
 import { appApi } from "./appApi";
 import { partner } from "./partner";
 import { newSettingsLink, settingsPage, settingsUrl } from "./settings";
-import { sellingFrom, stripeWebhook } from "./subscriptions";
+import { cancelStopped, sellingFrom, stripeWebhook } from "./subscriptions";
 import { invitePage, inviteTexts, joinWord } from "./invite";
 import { sendWinbackInvite } from "./winback";
 import { type ScoopSecrets, scoopAppSignUps } from "./scoop";
@@ -91,6 +91,9 @@ export default {
       // Texts in not handled yet (the AI was slow or down) are tried again, and the person told once (see pending.ts).
       sweepPendingTexts({ ...due, retry: (ids) => env.TEXTS.sendBatch(ids.map((retry) => ({ body: { retry } }))).then(() => undefined) }).catch((error) =>
         console.error(`Pending texts failed: ${error instanceof Error ? error.message : String(error)}`),
+      ),
+      cancelStopped(due.db, sellingFrom((env as { SUBSCRIPTIONS?: string }).SUBSCRIPTIONS), due.now).catch((error) =>
+        console.error(`Subscriptions of people who texted STOP not read: ${error instanceof Error ? error.message : String(error)}`),
       ),
       // Paying schools' weekly usage reports, Fridays from 6 AM Eastern, and any asked for by hand.
       sendDueReports(due.db, env.EMAIL, parseSignature(env.REPORT_SIGNATURE), due.now).catch((error) =>
