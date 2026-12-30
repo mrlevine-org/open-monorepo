@@ -23,6 +23,7 @@ import { formatForUser, localToUtc, toLocal } from "./core/time";
 import { addCalendar, BadLink } from "./integrations/calendar/pull";
 import { canvasLogin, KNOWN_SCHOOLS, schoolOf } from "./integrations/canvas/connect";
 import { appSettings, nextList, saveAppSettings } from "./settings";
+import { cancelFor, checkoutPage, managePage, type Selling, subscriptionOf } from "./subscriptions";
 import { type Body, json, LINK_ONLY, read, SIGNED_OUT, signedIn } from "./signIn";
 
 const MAX_BODY = 20_000;
@@ -45,6 +46,9 @@ const PROBLEMS = {
   signedOut: SIGNED_OUT,
   linkOnly: LINK_ONLY,
   stopped: [403, "You texted STOP, so your texts are off. Text START to MyTextMate, then open the app again."],
+  paying: [502, "We couldn't cancel your subscription just now, so nothing was deleted. Please try again in a minute."],
+  payments: [502, "That page didn't open, and you weren't charged. Please try again."],
+  noPay: [409, "There's nothing for you to pay."],
   gone: [404, "That event is already gone."],
   full: [409, `That's ${MAX_EVENTS} events, the most we can keep. Finish or delete some first.`],
 } as const;
@@ -55,6 +59,8 @@ interface Deps {
   now: Date;
   pull: Pull; // Canvas's
   connectionsKey: string;
+  selling: Selling | null; // null while everyone is free
+  payer: { name: string; domain: string } | null; // the school that pays for its students
   allow: () => Promise<boolean>; // false when this internet address has asked too much this minute
 }
 
@@ -69,6 +75,12 @@ export async function appApi(request: Request, deps: Deps): Promise<Response | n
   // Someone who texted STOP can still leave for good.
   if (route === "DELETE account") {
     if (person.byLink) return problem("linkOnly");
+    try {
+      await cancelFor(db, userId, deps.selling);
+    } catch (error) {
+      console.error(`Not deleted: ${error instanceof Error ? error.message : "error"}`);
+      return problem("paying");
+    }
     await store.deleteUser(db, userId);
     return json({});
   }
@@ -78,7 +90,7 @@ export async function appApi(request: Request, deps: Deps): Promise<Response | n
   if (!body) return problem("request");
   switch (route) {
     case "GET account":
-      return account(db, user, now);
+      return account(user, deps);
     case "PATCH settings": {
       const problems = await saveAppSettings(db, user, now, body, pull);
       return problems.length ? json({ problem: problems.join(" ") }, 400) : json({});
@@ -100,6 +112,11 @@ export async function appApi(request: Request, deps: Deps): Promise<Response | n
       return json({});
     case "GET list":
       return list(db, user, now);
+    case "POST subscription":
+      return body.plan === "monthly" || body.plan === "yearly" ? payments(deps, (selling) => checkoutPage(db, user, selling, deps.payer, body.plan as "monthly" | "yearly", now)) : problem("request");
+    // It shows their card's last digits and receipts, so a forwarded text can't open it.
+    case "POST manage":
+      return person.byLink ? problem("linkOnly") : payments(deps, (selling) => managePage(db, user.id, selling));
     case "GET schools":
       return json(Object.keys(KNOWN_SCHOOLS).map(schoolOf).sort((a, b) => a.name.localeCompare(b.name)));
     case "POST school": {
@@ -111,8 +128,22 @@ export async function appApi(request: Request, deps: Deps): Promise<Response | n
   }
 }
 
-async function account(db: D1Database, user: store.User, now: Date): Promise<Response> {
-  const [contacts, connection, { courses, groups }, calendars, dated, hidden, todos] = await Promise.all([
+// The address of a page on Stripe, for the app to open.
+async function payments({ selling, allow }: Deps, page: (selling: Selling) => Promise<string | null>): Promise<Response> {
+  if (!selling) return problem("noPay");
+  if (!(await allow())) return problem("busy");
+  try {
+    const url = await page(selling);
+    return url ? json({ url }) : problem("noPay");
+  } catch (error) {
+    console.error(`No payment page: ${error instanceof Error ? error.message : "error"}`);
+    return problem("payments");
+  }
+}
+
+async function account(user: store.User, { db, now, selling, payer }: Deps): Promise<Response> {
+  const [subscription, contacts, connection, { courses, groups }, calendars, dated, hidden, todos] = await Promise.all([
+    subscriptionOf(db, user, selling, payer, now),
     store.listContacts(db, user.id),
     store.findConnection(db, user.id, "canvas"),
     store.listCourses(db, user.id),
@@ -137,6 +168,7 @@ async function account(db: D1Database, user: store.User, now: Date): Promise<Res
       phone: contacts[0]?.address.slice(-10) ?? "",
       school: connection && { ...schoolOf(connection.domain), broken: !!connection.brokenAt },
       settings: appSettings(user),
+      subscription,
     },
     items: [...dated.filter((event) => !event.done).map((event) => shown(event)), ...hidden.filter((event) => !event.done).map((event) => shown(event, true)), ...todos.map((event) => shown(event))],
     calendars: calendars.map(({ id, name, site, brokenAt }) => ({ id, name, url: "", site, broken: !!brokenAt })),

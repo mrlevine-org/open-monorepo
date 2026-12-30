@@ -1,4 +1,4 @@
-// MyTextMate itself (apps/mytextmate/src/signIn.ts and appApi.ts). Subscriptions aren't there yet (#1338).
+// MyTextMate itself (apps/mytextmate/src/signIn.ts and appApi.ts).
 import { Injectable } from "@angular/core";
 import { type Account, Api, type Calendar, type Item, type List, type Plan, Problem, type School, type Settings } from "./api";
 
@@ -43,9 +43,7 @@ export class LiveApi extends Api {
   async account(): Promise<Account | null> {
     if (!tokenNow()) return null;
     try {
-      const account = await call<Account>("GET", "account");
-      // Free for everyone until there's something to subscribe to.
-      return { ...account, person: { ...account.person, subscription: { status: "free", paidBy: null, trialEnds: null } } };
+      return await call<Account>("GET", "account");
     } catch (error) {
       if (!(error instanceof SignedOut)) throw error;
       // A link that ran out leaves the phone's own sign-in, if it has one.
@@ -110,8 +108,12 @@ export class LiveApi extends Api {
     return call("GET", "list");
   }
 
-  async subscribe(_plan: Plan): Promise<void> {
-    throw new Problem("Subscriptions are coming soon.");
+  async subscribe(plan: Plan): Promise<string> {
+    return (await call<{ url: string }>("POST", "subscription", { plan })).url;
+  }
+
+  async manageSubscription(): Promise<string> {
+    return (await call<{ url: string }>("POST", "manage", {})).url;
   }
 }
 

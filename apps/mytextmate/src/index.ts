@@ -22,7 +22,9 @@ import { ICON_256, ICON_32 } from "./icons";
 import { parseSignature, sendDueReports } from "./schoolReport";
 import { SESSION_MS, signInApi } from "./signIn";
 import { appApi } from "./appApi";
+import { partner } from "./partner";
 import { newSettingsLink, settingsPage, settingsUrl } from "./settings";
+import { sellingFrom, stripeWebhook } from "./subscriptions";
 import { invitePage, inviteTexts, joinWord } from "./invite";
 import { sendWinbackInvite } from "./winback";
 import { type ScoopSecrets, scoopAppSignUps } from "./scoop";
@@ -312,11 +314,14 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       access: { teamDomain: env.ACCESS_TEAM_DOMAIN, aud: env.ACCESS_AUD, local: env.ALLOW_TEST_SEND === "true" },
     });
     if (park) return park;
+    const selling = sellingFrom((env as { SUBSCRIPTIONS?: string }).SUBSCRIPTIONS);
+    const fromStripe = await stripeWebhook(request, env.DB, selling, new Date());
+    if (fromStripe) return fromStripe;
     // The app's sign-in (see signIn.ts).
     const allow = async () => (await env.SIGN_IN_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "none" })).success;
     const signIn = await signInApi(request, { db: env.DB, output: outputsOf(env).Bandwidth, now: new Date(), allow });
     if (signIn) return signIn;
-    const app = await appApi(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0], connectionsKey: env.CONNECTIONS_KEY, allow });
+    const app = await appApi(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0], connectionsKey: env.CONNECTIONS_KEY, selling, payer: partner(), allow });
     if (app) return app;
     // The Canvas link's preview card (see canvas/connect.ts), from the website's files.
     if (url.pathname === "/site/img/og-canvas.png") return env.ASSETS.fetch(request);
