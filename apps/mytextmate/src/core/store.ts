@@ -961,18 +961,18 @@ export interface SavedSubscription {
 }
 
 // What says whether someone pays (see subscriptions.ts): when they joined, their school's Canvas, and their subscription.
-export async function findSubscription(db: D1Database, userId: string): Promise<{ joined: string; domain: string | null; saved: SavedSubscription | null }> {
+export async function findSubscription(db: D1Database, userId: string): Promise<{ joined: string; source: string | null; domain: string | null; saved: SavedSubscription | null }> {
   const row = await db
     .prepare(
-      `SELECT u.createdAt AS joined, c.domain, s.customerId, s.subscriptionId, s.status FROM users AS u
+      `SELECT u.createdAt AS joined, u.source, c.domain, s.customerId, s.subscriptionId, s.status FROM users AS u
         LEFT JOIN connections AS c ON c.userId = u.id AND c.input = 'canvas'
         LEFT JOIN subscriptions AS s ON s.userId = u.id WHERE u.id = ?`,
     )
     .bind(userId)
-    .first<{ joined: string; domain: string | null } & SavedSubscription>();
+    .first<{ joined: string; source: string | null; domain: string | null } & SavedSubscription>();
   if (!row) throw new Error("No such person");
-  const { joined, domain, ...saved } = row;
-  return { joined, domain, saved: saved.status ? saved : null };
+  const { joined, source, domain, ...saved } = row;
+  return { joined, source, domain, saved: saved.status ? saved : null };
 }
 
 // False when it isn't theirs to have: the account is gone, or it has another subscription that still runs.

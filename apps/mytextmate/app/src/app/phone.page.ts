@@ -26,8 +26,9 @@ export class PhonePage {
 
   protected async done(account: Account): Promise<void> {
     if (!this.signingIn) return void (await this.router.navigateByUrl("/account/profile"));
-    // Someone new picks a school first, then calendars.
+    // Someone new sets up first. While everyone is free, that's a school, then calendars.
     const isNew = !account.person.school && !account.calendars.length && !account.items.length;
-    await this.router.navigateByUrl(isNew ? "/account/school" : "/home", { replaceUrl: true });
+    const setUp = account.person.subscription.status === "none" ? "/start" : "/account/school";
+    await this.router.navigateByUrl(isNew ? setUp : "/home", { replaceUrl: true });
   }
 }

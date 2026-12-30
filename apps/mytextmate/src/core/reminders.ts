@@ -1,3 +1,4 @@
+import type { Unpaid } from "./connect";
 import { reminderText } from "./format";
 import { nextOccurrence } from "./repeats";
 import { sendText, skipText } from "./send";
@@ -33,10 +34,12 @@ export async function sendDueReminders({
   db,
   outputs,
   now,
+  unpaid,
 }: {
   db: D1Database;
   outputs: Record<string, Output>;
   now: Date;
+  unpaid?: Unpaid | null;
 }): Promise<void> {
   const groups = new Map<string, store.DueReminder[]>();
   for (const reminder of await store.listDueReminders(db, now)) {
@@ -55,7 +58,10 @@ export async function sendDueReminders({
     const kind = claimed.every((reminder) => reminder.repeat === "daily") ? "habit" : "reminder";
     const text = { userId: first.userId, kind, body, eventId: first.eventId } as const;
     const lateMinutes = Math.round((now.getTime() - new Date(first.remindAt).getTime()) / 60_000);
-    if (lateMinutes * 60_000 > MAX_LATE_MS) {
+    const user = unpaid && (await store.findUser(db, first.userId));
+    if (user && (await unpaid.is(user))) {
+      // None until they subscribe (#1368). It's still claimed, so it never comes late once they do.
+    } else if (lateMinutes * 60_000 > MAX_LATE_MS) {
       await skipText(db, text, `skipped: ${lateMinutes} minutes late`);
     } else {
       const contact = (await store.listContacts(db, first.userId)).find((contact) => outputs[contact.output]);

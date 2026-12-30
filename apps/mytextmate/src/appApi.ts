@@ -23,7 +23,7 @@ import { formatForUser, localToUtc, toLocal } from "./core/time";
 import { addCalendar, BadLink } from "./integrations/calendar/pull";
 import { canvasLogin, KNOWN_SCHOOLS, schoolOf } from "./integrations/canvas/connect";
 import { appSettings, nextList, saveAppSettings } from "./settings";
-import { cancelFor, checkoutPage, managePage, type Selling, subscriptionOf } from "./subscriptions";
+import { cancelFor, checkoutPage, managePage, type Payer, type Selling, subscriptionOf } from "./subscriptions";
 import { type Body, json, LINK_ONLY, read, SIGNED_OUT, signedIn } from "./signIn";
 
 const MAX_BODY = 20_000;
@@ -60,7 +60,7 @@ interface Deps {
   pull: Pull; // Canvas's
   connectionsKey: string;
   selling: Selling | null; // null while everyone is free
-  payer: { name: string; domain: string } | null; // the school that pays for its students
+  payer: Payer;
   allow: () => Promise<boolean>; // false when this internet address has asked too much this minute
 }
 

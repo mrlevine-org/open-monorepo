@@ -9,8 +9,8 @@
 // Codes work for 10 minutes, once, for 5 tries. The limits below keep a stranger from guessing one, flooding someone's
 // phone, or running up our texting bill.
 
-import { LINK_MS, newToken, SETTINGS_WORD, TOKEN_PATTERN } from "./core/connect";
-import { connectWelcomeText } from "./core/format";
+import { LINK_MS, newToken, SETTINGS_WORD, setupLink, TOKEN_PATTERN, type Unpaid } from "./core/connect";
+import { connectWelcomeText, SET_UP_TEXT, setupWelcomeText } from "./core/format";
 import type { Output } from "./core/output";
 import * as store from "./core/store";
 import { canvasConnect } from "./integrations/canvas/connect";
@@ -49,6 +49,7 @@ interface Deps {
   output: Output;
   now: Date;
   allow: () => Promise<boolean>; // false when this internet address has asked too much this minute
+  unpaid?: Unpaid | null;
 }
 
 export async function signInApi(request: Request, deps: Deps): Promise<Response | null> {
@@ -112,19 +113,21 @@ async function sendCode(body: Body | null, { db, output, now, allow }: Deps): Pr
   return json({});
 }
 
-async function signIn(body: Body | null, { db, output, now, allow }: Deps): Promise<Response> {
+async function signIn(body: Body | null, deps: Deps): Promise<Response> {
+  const { db, now, allow } = deps;
   if (!body) return problem("request");
   if (!(await allow())) return problem("busy");
   const address = await rightCode(db, body, now);
   if (!address) return problem("code");
-  return json(await enter(db, output.name, address, zoneOf(body.timeZone), now));
+  return json(await enter(address, zoneOf(body.timeZone), deps));
 }
 
 // Signs a number in to its account, which joins first when it isn't here yet.
-async function enter(db: D1Database, channel: string, address: string, timeZone: string | null, now: Date, guestId?: string): Promise<{ token: string; isNew: boolean }> {
-  const { user, isNew } = await store.findOrCreateUser(db, channel, address);
+async function enter(address: string, timeZone: string | null, deps: Deps, guestId?: string): Promise<{ token: string; isNew: boolean }> {
+  const { db, output, now } = deps;
+  const { user, isNew } = await store.findOrCreateUser(db, output.name, address);
   if (guestId) await store.keepSetup(db, guestId, user.id); // before the welcome, which goes by what's on their list
-  if (isNew) await join(db, user, timeZone, channel, now);
+  if (isNew) await join(user, timeZone, !!guestId, deps);
   const token = newToken();
   await store.addSession(db, token, user.id, now);
   return { token, isNew };
@@ -142,25 +145,32 @@ async function addGuest(body: Body | null, { db, now, allow }: Deps): Promise<Re
 }
 
 // A guest's first number. What they set up is theirs. When that number has its own account, it moves there.
-async function nameGuest(userId: string, address: string, { db, output, now }: Deps): Promise<Response> {
+async function nameGuest(userId: string, address: string, deps: Deps): Promise<Response> {
+  const { db, output } = deps;
   if (await store.nameGuest(db, userId, output.name, address)) {
-    await join(db, (await store.findUser(db, userId))!, null, output.name, now);
+    await join((await store.findUser(db, userId))!, null, true, deps);
     return json({});
   }
-  const { token } = await enter(db, output.name, address, null, now, userId);
+  const { token } = await enter(address, null, deps, userId);
   await store.deleteUser(db, userId);
   return json({ token });
 }
 
-// Someone new gets the welcome everyone does, with STOP and HELP in it, sent by the every-minute job. With nothing to
-// list yet, their mornings stay quiet until there is.
-async function join(db: D1Database, user: store.User, timeZone: string | null, channel: string, now: Date): Promise<void> {
+// Someone new gets a welcome with STOP and HELP in it, sent by the every-minute job: the one for who has just set up,
+// the one that links to setup, or the Canvas one while everyone is free. With nothing to list yet, their mornings stay
+// quiet until there is.
+async function join(user: store.User, timeZone: string | null, isSetUp: boolean, { db, output, now, unpaid }: Deps): Promise<void> {
   await store.setSource(db, user.id, "app");
   if (timeZone) await store.updateUser(db, user.id, { timeZone });
   if (await store.hasNothingToList(db, user.id)) await store.setQuietKey(db, user.id, "clear");
-  const token = newToken();
-  await store.createLink(db, token, { userId: user.id, purpose: canvasConnect.word, expiresAt: new Date(now.getTime() + LINK_MS) });
-  await store.queueWelcome(db, user.id, channel, connectWelcomeText(user.sendTime, false, canvasConnect.label, canvasConnect.url(token)), now);
+  const welcome = async () => {
+    if (isSetUp) return SET_UP_TEXT;
+    if (unpaid && (await unpaid.is(user))) return setupWelcomeText(await setupLink(db, unpaid, user.id, now));
+    const token = newToken();
+    await store.createLink(db, token, { userId: user.id, purpose: canvasConnect.word, expiresAt: new Date(now.getTime() + LINK_MS) });
+    return connectWelcomeText(user.sendTime, false, canvasConnect.label, canvasConnect.url(token));
+  };
+  await store.queueWelcome(db, user.id, output.name, await welcome(), now);
 }
 
 async function changePhone(request: Request, deps: Deps): Promise<Response> {

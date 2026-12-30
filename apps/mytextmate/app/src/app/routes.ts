@@ -11,12 +11,12 @@ const signedIn: CanActivateFn = async () => {
   if (account === undefined) return false;
   return !!account?.person.phone || router.parseUrl(account ? "/start?step=2" : "/login");
 };
-// Setup is for someone new, and its last step for once they've given their number.
+// Setup is for someone new, with or without their number yet, and its last step for once they've paid.
 const settingUp: CanActivateFn = async (route) => {
   const router = inject(Router);
   const account = await load();
   if (account === undefined) return false;
-  return !account?.person.phone || route.queryParams["step"] === "7" || router.parseUrl("/home");
+  return !account?.person.phone || account.person.subscription.status === "none" || route.queryParams["step"] === "7" || router.parseUrl("/home");
 };
 const signedOut: CanActivateFn = async () => {
   const router = inject(Router);
@@ -29,10 +29,17 @@ const openLink: CanActivateFn = (route) => {
   inject(Api).openLink(route.params["token"]);
   return inject(Router).parseUrl("/home?tab=preferences");
 };
+// The link to setup in a text, for someone whose number is already known: "?step=7" goes straight to the price.
+const openSetup: CanActivateFn = (route) => {
+  inject(Store).forget();
+  inject(Api).openLink(route.params["token"]);
+  return inject(Router).createUrlTree(["/start"], { queryParams: route.queryParams });
+};
 
 export const routes: Routes = [
   { path: "open/:token", canActivate: [openLink], children: [] },
   { path: "login", title: "Log In | MyTextMate", canActivate: [signedOut], loadComponent: () => import("./phone.page").then((m) => m.PhonePage) },
+  { path: "start/:token", canActivate: [openSetup], children: [] },
   { path: "start", title: "Get Started | MyTextMate", canActivate: [settingUp], loadComponent: () => import("./start.page").then((m) => m.StartPage) },
   {
     path: "",

@@ -31,6 +31,8 @@ import {
   alreadySetText,
   welcomeText,
   connectWelcomeText,
+  setupWelcomeText,
+  subscribeNote,
   MORE_WORD,
   askedText,
   classLabel,
@@ -58,12 +60,15 @@ import {
   LINK_MS,
   newToken,
   placeCodeOf,
+  PRICE_STEP,
   RECENT_MS,
   REPEAT_MS,
   SETTINGS_WORD,
   settingsText,
+  setupLink,
   statusText,
   tokenHash,
+  type Unpaid,
 } from "./connect";
 import type { IncomingMessage } from "./input";
 import { isStopTypo, keywordOf, pauseWordOf, STOP_TYPO_TEXT } from "./keywords";
@@ -119,6 +124,7 @@ export async function handleIncoming(
     settingsUrl,
     invite,
     joinWord,
+    unpaid,
     retry,
   }: {
     db: D1Database;
@@ -129,6 +135,7 @@ export async function handleIncoming(
     settingsUrl?: (token: string) => string;
     invite?: (userId: string) => Promise<[string, string]>;
     joinWord?: (code: string) => Promise<{ word: string; place?: string } | undefined>;
+    unpaid?: Unpaid | null;
     retry?: { textId: string; at: Date; isNew: boolean };
   },
 ): Promise<void> {
@@ -178,10 +185,13 @@ export async function handleIncoming(
       invited = true;
     }
   }
-  // Every first reply is the Canvas welcome with the person's own link, whatever they texted first (Mr. Levine,
+  const owes = !!unpaid && (await unpaid.is(user));
+  // Someone who'd pay gets the welcome that links to setup, unless their school does. Everyone else's
+  // first reply is the Canvas welcome with the person's own link, whatever they texted first (Mr. Levine,
   // 2026-11-19: "this should be the welcome for everyone"); an invite code from a working-Canvas inviter picks their school.
   // Without a Canvas input (some tests), the welcome that asks for CANVAS.
   const welcome = async () => {
+    if (owes && !unpaid.isFree(join?.place)) return setupWelcomeText(await setupLink(db, unpaid, user.id, now));
     const canvas = connects.find((each) => each.word === "canvas");
     if (!canvas) return welcomeText(user.sendTime, invited);
     const token = newToken();
@@ -194,6 +204,8 @@ export async function handleIncoming(
   const sendWelcome = async () => {
     await sendText(db, { output, address: message.from }, { userId: user.id, kind: "reply", body: await welcome() });
   };
+  // How they'd get what they just asked for, ending at the price (#1368).
+  const subscribe = async () => subscribeNote(await setupLink(db, unpaid!, user.id, now, PRICE_STEP));
   const said = join?.word ?? message.body;
 
   // STOP, START and HELP skip the AI: carriers require a fixed answer.
@@ -213,7 +225,7 @@ export async function handleIncoming(
         (connection) => !!connection && !connection.brokenAt,
       );
     const reply =
-      keyword === "start" && isNew
+      keyword === "start" && (isNew || owes)
         ? await welcome()
         : keywordText(keyword, user.sendTime, canvasWorks);
     await saveAndReply({ db, output, message, userId: user.id, textId }, { actions: keyword }, reply);
@@ -231,7 +243,7 @@ export async function handleIncoming(
       const next = nextSendAt(user, now);
       await store.setPaused(db, user.id, null);
       await store.setNextSendAt(db, user.id, next);
-      reply = resumedText(next, user.timeZone, now);
+      reply = owes ? `Resumed. ${await subscribe()}` : resumedText(next, user.timeZone, now);
     }
     if (isNew) await sendWelcome();
     await saveAndReply({ db, output, message, userId: user.id, textId }, { actions: pauseWord }, reply);
@@ -288,6 +300,10 @@ export async function handleIncoming(
   const asWordMore = (body: string) => body.trim().toLowerCase().replace(/[.!?]+$/, "") === MORE_WORD;
   if (asWordMore(said)) {
     if (isNew) await sendWelcome();
+    if (owes) {
+      await saveAndReply({ db, output, message, userId: user.id, textId }, { actions: MORE_WORD }, isNew ? undefined : await subscribe());
+      return;
+    }
     const more = await moreDigest(db, user, now);
     await store.setListIds(db, user.id, more.listIds);
     const known = [...user.featuresUsed, ...user.tipsShown];
@@ -315,6 +331,10 @@ export async function handleIncoming(
   if (asked) {
     const { connect } = asked;
     const place = asked.place ?? (isNew ? join?.place : undefined); // an invite code picks the inviter's school
+    if (isNew && owes && !unpaid.isFree(place)) {
+      await saveAndReply({ db, output, message, userId: user.id, textId }, { actions: `connect:${connect.word}` }, await welcome());
+      return;
+    }
     // Already connected and working: a link would only send them through it again, unless they ask twice within the
     // hour, to switch to a different account.
     const connection = isNew ? null : await store.findConnection(db, user.id, connect.word);
@@ -480,7 +500,8 @@ export async function handleIncoming(
   // One failed action shouldn't stop the others, so each gets its own try.
   for (const action of interpretation.actions) {
     try {
-      lines.push(await apply(action, { db, user, events, input: message.input, now, connectWords: connects.map((each) => each.word), after }));
+      if (owes && action.type === "readEvents" && !action.hidden) continue; // no list until they subscribe, only how to
+      lines.push(await apply(action, { db, user, events, input: message.input, now, connectWords: connects.map((each) => each.word), after, owes }));
     } catch (error) {
       errors.push(`${action.type}: ${describe(error)}`);
       lines.push(`Sorry, something went wrong with one request (${action.type}). Try that part again.`);
@@ -498,6 +519,11 @@ export async function handleIncoming(
   // Dates that passed in the last 2 months were left off, and the reply says so (reflect 2026-11-15).
   const passed = interpretation.passed ?? [];
   if (passed.length) lines.push(passedText(passed, user.timeZone));
+  // What they add or change is saved, and the reply says how to get it (#1368). A first text's welcome has the price.
+  if (owes && !isNew && !errors.length && interpretation.actions.some(needsPaying)) {
+    const last = lines.pop();
+    lines.push(`${last ? `${last}${/[.!?]$/.test(last) ? "" : "."} ` : ""}${await subscribe()}`);
+  }
 
   // A question about connecting ("did it connect") gets the connection's status, not silence (decided 2026-11-04).
   if (!lines.length && !errors.length && !isNew) {
@@ -576,7 +602,13 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-// Does one action and returns its line of the reply.
+// What only does something once they subscribe: anything a list or a reminder would show.
+function needsPaying(action: Action): boolean {
+  if (action.type === "updateEvent") return !("done" in action && action.done !== undefined);
+  return action.type === "createEvent" || action.type === "updateUser" || (action.type === "readEvents" && !action.hidden);
+}
+
+// Does one action and returns its line of the reply. Someone who `owes` isn't told when a text will come, since none will.
 async function apply(
   action: Action,
   {
@@ -587,7 +619,8 @@ async function apply(
     now,
     connectWords,
     after,
-  }: { db: D1Database; user: store.User; events: store.StoredEvent[]; input: string; now: Date; connectWords: string[]; after: { pull: boolean } },
+    owes,
+  }: { db: D1Database; user: store.User; events: store.StoredEvent[]; input: string; now: Date; connectWords: string[]; after: { pull: boolean }; owes: boolean },
 ): Promise<string> {
   const titleOf = (eventId: string) => events.find((event) => event.id === eventId)?.title ?? "event";
 
@@ -606,6 +639,7 @@ async function apply(
       await store.createEvent(db, user.id, { title: action.title, dateTime, remindAt: asked ?? auto, repeat: action.repeat ?? null, input, allDay, appointment: action.appointment });
       if (action.repeat && dateTime) {
         const line = `Added: ${repeatLine(action.title, action.repeat, dateTime, user.timeZone, allDay)}`;
+        if (owes) return line;
         if (action.repeat === "daily") return `${line}. I'll text you then.`;
         const first = `First one: ${(allDay ? formatDayForUser : formatForUser)(dateTime, user.timeZone, laterYear(dateTime, now, user.timeZone))}.`;
         // An all-day repeat's reminder is that day's digest, as for a one-time all-day event.
@@ -620,6 +654,7 @@ async function apply(
       }
       const added = `Added: ${eventLine({ id: "", title: action.title, dateTime: dateTime?.toISOString() ?? null, remindAt: null, done: false, repeat: null, allDay }, user.timeZone, now)}`;
       if (action.unsupportedRepeat) return `${added}. ${UNSUPPORTED_REPEAT_NOTE}`;
+      if (owes) return added;
       if (allDay && action.remind && !named && dateTime) return `${added}. ${allDayRemindNote(user.sendTime, localDate(dateTime, user.timeZone) === localDate(now, user.timeZone))}`;
       if (asked && dateTime) return `${added}. ${reminderNote(asked, dateTime, user.timeZone)}`;
       if (action.remind) return `${added} (that time has passed, so no reminder)`;
@@ -705,6 +740,7 @@ async function apply(
         const namedAt = typeof action.remind === "object" && eventTime ? askedRemindAt(action.remind, eventTime, now, user.timeZone) : null;
         await store.updateEvent(db, user.id, action.eventId, { title: action.title, dateTime, done: action.done, remindAt: namedAt ?? (dateTime ? null : undefined), allDay: action.allDay });
         const line = eventLine({ ...updated, title: action.title ?? updated.title, dateTime: dateTime?.toISOString() ?? updated.dateTime, allDay: true }, user.timeZone);
+        if (owes && action.done === undefined) return `Updated: ${line}`;
         if (namedAt) return `${line}. I'll text you at ${formatTime(toLocal(namedAt, user.timeZone).toISOString().slice(11, 16))}.`;
         if (action.remind && eventTime) return `${line}. ${allDayRemindNote(user.sendTime, localDate(eventTime, user.timeZone) === localDate(now, user.timeZone))}`;
         if (action.done !== undefined && !action.title && !dateTime) return `${action.done ? "Done" : "Not done"}: ${line}`;
@@ -729,10 +765,12 @@ async function apply(
       const willRemind = remind && eventTime && eventTime > now;
       if (remind && !action.title && !dateTime && action.done === undefined) {
         if (!willRemind) return `${title} has already passed, so no reminder.`;
+        if (owes) return `Updated: ${eventLine(updated, user.timeZone)}`;
         return `${reminderNote(asked!, eventTime!, user.timeZone).replace(/.$/, ":")} ${eventLine(updated, user.timeZone)}`;
       }
       if (action.done !== undefined && !action.title && !dateTime) return `${action.done ? "Done" : "Not done"}: ${title}`;
       const line = `Updated: ${eventLine({ ...updated, title, dateTime: dateTime?.toISOString() ?? updated.dateTime, done: action.done ?? updated.done, allDay: false }, user.timeZone)}`;
+      if (owes) return line;
       if (willRemind) return `${line}. ${reminderNote(asked!, eventTime!, user.timeZone)}`;
       const note = dateTime && !remind && !askedBefore && !updated.repeat && timingNote(title, dateTime, remindAt ?? null, user, now);
       return note ? `${line}\n${note}` : line;

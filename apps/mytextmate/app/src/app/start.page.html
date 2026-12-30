@@ -119,7 +119,7 @@
             <p class="small">Coming later, when it's close enough:</p>
             <ul class="small">@for (item of later(); track item.id) { <li>{{ item.title }}, {{ formatDue(item.due, item.allDay) }}</li> }</ul>
           }
-          <ion-button expand="block" class="next" (click)="go(6)">Text me this every day</ion-button>
+          <ion-button expand="block" class="next" (click)="go(account()?.person?.phone ? LAST : 6)">Text me this every day</ion-button>
           <div class="center"><ion-button fill="clear" (click)="go(2)">Add more first</ion-button></div>
         } @else {
           <app-loading />

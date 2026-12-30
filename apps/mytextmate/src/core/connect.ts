@@ -2,6 +2,7 @@
 // (decided 2026-10-28). An input integration provides the word and the link, so the core never knows the company.
 
 import { oneEditApart } from "./keywords";
+import { createLink, type User } from "./store";
 
 export interface Connect {
   word: string; // the whole text that asks for the link, in any case, e.g. "canvas"
@@ -35,6 +36,22 @@ export function asksForSettings(body: string): boolean {
 
 export function settingsText(url: string): string {
   return `See your settings and how your next list will look. The link works for 20 hours: ${url}`;
+}
+
+// Someone new who hasn't subscribed, once subscriptions are on (ADR 0006, #1368): they get no daily list, and their
+// texts link to setup, or straight to the price at its last step.
+export interface Unpaid {
+  is(user: User): Promise<boolean>;
+  isFree(domain: string | undefined): boolean; // a school that pays for its students
+  url(token: string, step?: number): string;
+}
+export const PRICE_STEP = 7;
+
+// Setup opens with the same kind of link as the settings.
+export async function setupLink(db: D1Database, unpaid: Unpaid, userId: string, now: Date, step?: number): Promise<string> {
+  const token = newToken();
+  await createLink(db, token, { userId, purpose: SETTINGS_WORD, expiresAt: new Date(now.getTime() + LINK_MS) });
+  return unpaid.url(token, step);
 }
 
 // Referrals (referral slice 1, 2026-11-10): texting "invite" gets a text to forward with the user's own link, without
