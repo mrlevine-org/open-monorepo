@@ -1,3 +1,5 @@
 # Built from packages/legal by scripts/legal-pages.mjs
 public/legal/privacy.html
 public/legal/terms.html
+# Built from app/ by scripts/app-pages.mjs
+public/app/

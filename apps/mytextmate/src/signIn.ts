@@ -7,7 +7,7 @@
 // Codes work for 10 minutes, once, for 5 tries. The limits below keep a stranger from guessing one, flooding someone's
 // phone, or running up our texting bill.
 
-import { LINK_MS, newToken, TOKEN_PATTERN } from "./core/connect";
+import { LINK_MS, newToken, SETTINGS_WORD, TOKEN_PATTERN } from "./core/connect";
 import { connectWelcomeText } from "./core/format";
 import type { Output } from "./core/output";
 import * as store from "./core/store";
@@ -27,11 +27,13 @@ const DAY = 24 * HOUR;
 export const codeText = (code: string) => `Your MyTextMate code is ${code}. It works for 10 minutes. Don't share it with anyone.`;
 
 export const SIGNED_OUT = [401, "Please sign in again."] as const;
+export const LINK_ONLY = [403, "You're here from a texted link. For this, sign out, then sign in with your number."] as const;
 const PROBLEMS = {
   request: [400, "Something was missing. Please try again."],
   phone: [400, "Please enter a valid phone number."],
   code: [400, "Invalid code. Please try again."],
   signedOut: SIGNED_OUT,
+  linkOnly: LINK_ONLY,
   taken: [409, "That number already has its own MyTextMate. Sign out, then sign in with it."],
   many: [429, "That's a lot of codes. Please try again in an hour."],
   busy: [429, "That's a lot of tries. Please wait a minute, then try again."],
@@ -64,10 +66,17 @@ export async function signInApi(request: Request, deps: Deps): Promise<Response 
   }
 }
 
-// The person a request's token stands for, or null.
-export async function signedIn(request: Request, { db, now }: Pick<Deps, "db" | "now">): Promise<string | null> {
+// The person a request's token stands for, or null: a session, or the settings link texted to them, while it works
+// (#1337). Whoever holds a link may only be holding a forwarded text, so it can't move or delete the account.
+export async function signedIn(request: Request, { db, now }: Pick<Deps, "db" | "now">): Promise<{ userId: string; byLink: boolean } | null> {
   const token = tokenOf(request);
-  return token && store.useSession(db, token, now, new Date(now.getTime() - SESSION_MS));
+  if (!token) return null;
+  const userId = await store.useSession(db, token, now, new Date(now.getTime() - SESSION_MS));
+  if (userId) return { userId, byLink: false };
+  const link = await store.findLink(db, token, SETTINGS_WORD);
+  if (!link || Date.parse(link.expiresAt) <= now.getTime()) return null;
+  if (!link.usedAt) await store.useLink(db, token, now); // so /reflect can count who opened one
+  return { userId: link.userId, byLink: true };
 }
 
 async function sendCode(body: Body | null, { db, output, now, allow }: Deps): Promise<Response> {
@@ -122,8 +131,10 @@ async function join(db: D1Database, user: store.User, timeZone: string | null, c
 
 async function changePhone(request: Request, deps: Deps): Promise<Response> {
   const { db, output, now, allow } = deps;
-  const userId = await signedIn(request, deps);
-  if (!userId) return problem("signedOut");
+  const person = await signedIn(request, deps);
+  if (!person) return problem("signedOut");
+  if (person.byLink) return problem("linkOnly");
+  const { userId } = person;
   const body = await read(request);
   if (!body) return problem("request");
   if (!(await allow())) return problem("busy");

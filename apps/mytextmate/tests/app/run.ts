@@ -3,6 +3,7 @@
 
 import { appApi } from "../../src/appApi.ts";
 import * as store from "../../src/core/store.ts";
+import { signInApi } from "../../src/signIn.ts";
 import { fakeD1 } from "../digest/fakeD1.ts";
 
 const NOW = Date.parse("2026-12-30T18:00:00Z"); // Wednesday, 1:00 PM in New York
@@ -315,6 +316,28 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
       return [
         [[stopped.status, stopped.problem!.includes("Text START")], [403, true]],
         [t.sqlite.prepare("SELECT address FROM optOuts").all().map((each: any) => each.address), ["+15555550123"]],
+      ];
+    },
+  },
+  {
+    name: "a texted settings link opens their account while it works, and can't move or delete it",
+    run: async () => {
+      const t = await setUp();
+      const [link, canvas] = ["l".repeat(22), "c".repeat(22)];
+      for (const [token, purpose] of [[link, "settings"], [canvas, "canvas"]]) await store.createLink(t.db, token, { userId: "sam", purpose, expiresAt: new Date(NOW + 20 * 3_600_000) });
+      const opened = await t.ask("GET", "account", undefined, link);
+      const used = t.count("SELECT COUNT(*) FROM links WHERE usedAt IS NOT NULL");
+      const saved = await t.ask("PATCH", "settings", { name: "Sammy" }, link);
+      const refused = await t.ask("DELETE", "account", undefined, link);
+      const request = new Request("https://app.mytextmate.com/api/phone", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${link}` }, body: JSON.stringify({ phone: "5555550188", code: "123456" }) });
+      const moved = (await signInApi(request, { db: t.db, now: new Date(NOW), allow: async () => true, output: { name: "Bandwidth", send: async () => ({ id: "x" }) } }))!;
+      const other = (await t.ask("GET", "account", undefined, canvas)).status;
+      t.at.ms = 21 * 3_600_000;
+      return [
+        [[opened.person.phone, used, saved.status], ["5555550123", 1, 200]],
+        [[refused.status, moved.status, refused.problem], [403, 403, "You're here from a texted link. For this, sign out, then sign in with your number."]],
+        [t.count("SELECT COUNT(*) FROM users"), 2],
+        [[other, (await t.ask("GET", "account", undefined, link)).status], [401, 401]],
       ];
     },
   },

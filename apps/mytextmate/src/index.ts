@@ -292,6 +292,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       template: async () => (await env.ASSETS.fetch(new Request(new URL("/legal/ai", url)))).text(),
     });
     if (invite) return sitePage(invite);
+    // The app's files sit beside the website's, but it opens only at its own address.
+    if (/^\/app(\/|$)/.test(url.pathname)) return Response.redirect("https://app.mytextmate.com/home", 302);
     return sitePage(await withRanges(request, await env.ASSETS.fetch(request)));
   }
 
@@ -318,6 +320,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (app) return app;
     // The Canvas link's preview card (see canvas/connect.ts), from the website's files.
     if (url.pathname === "/site/img/og-canvas.png") return env.ASSETS.fetch(request);
+    const appPage = await openApp(request, env);
+    if (appPage) return appPage;
     const settings = await settingsPage(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0] });
     if (settings) return settings;
     const page = await canvasPage(request, {
@@ -340,6 +344,20 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
   return new Response("MyTextMate is running.\n");
 }
+
+// The app's screens in a browser (#1337), built from app/ into public/app by scripts/app-pages.mjs. One page draws every
+// screen; /open/<token> is the settings link in a text.
+async function openApp(request: Request, env: Env): Promise<Response | null> {
+  const { pathname, origin } = new URL(request.url);
+  const screen = /^\/(home|login|account|open)(\/|$)/.test(pathname);
+  if (!["GET", "HEAD"].includes(request.method) || (!screen && !/^\/[\w/-]+(\.[\w-]+)*\.(js|css|webp|png|woff2?)$/.test(pathname))) return null;
+  const file = await env.ASSETS.fetch(new Request(new URL(screen ? "/app/" : `/app${pathname}`, origin), { method: request.method, headers: request.headers }));
+  if (file.status !== 200 && file.status !== 304) return null;
+  const page = sitePage(file);
+  page.headers.set("X-Robots-Tag", "noindex");
+  return page;
+}
+
 // Standard security headers on every response (from the first monthly scan, 2026-11-05). A page that sets its own
 // Content-Security-Policy or Referrer-Policy (the Canvas pages) keeps it; everything else may load nothing and be framed
 // by no one.

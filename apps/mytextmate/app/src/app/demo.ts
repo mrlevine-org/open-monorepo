@@ -39,6 +39,10 @@ export class DemoApi extends Api {
     else this.me = phone.endsWith("0") ? newPerson(phone) : student(phone);
   }
 
+  openLink(_token: string): void {
+    this.madeUp("5555550123");
+  }
+
   signOut(): Promise<void> {
     this.me = null;
     this.finished.clear();
