@@ -39,6 +39,11 @@ export class DemoApi extends Api {
     else this.me = phone.endsWith("0") ? newPerson(phone) : student(phone);
   }
 
+  begin(): Promise<void> {
+    this.me = newPerson("");
+    return later(undefined);
+  }
+
   openLink(_token: string): void {
     this.madeUp("5555550123");
   }
@@ -64,6 +69,8 @@ export class DemoApi extends Api {
   connectSchool(domain: string): Promise<void> {
     const me = this.signedIn();
     me.person.school = SCHOOLS.find((school) => school.domain === domain) ?? null;
+    // One school pays for its students, to try that end of setup.
+    if (domain === "sample.example.edu") me.person.subscription = { status: "active", paidBy: me.person.school!.name };
     me.items = [...me.items.filter((item) => item.source !== "canvas"), ...canvasItems(nowIn(me.person.settings.timeZone))];
     me.courses = COURSES;
     me.groups = GROUPS;

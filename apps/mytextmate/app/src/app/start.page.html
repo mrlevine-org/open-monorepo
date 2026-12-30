@@ -1,0 +1,149 @@
+<ion-content>
+  <main class="container">
+    <div class="top">
+      @if (step() > 1 && step() < LAST) {
+        <ion-button fill="clear" (click)="go(step() - 1)"><ion-icon slot="start" aria-hidden="true" name="arrow-back-outline" />Back</ion-button>
+      }
+      <p class="count">Step {{ step() }} of {{ LAST }}</p>
+    </div>
+    <ion-progress-bar aria-hidden="true" [value]="step() / LAST" />
+
+    @switch (step()) {
+      @case (1) {
+        <h1 #heading class="heading" tabindex="-1">What slips your mind?</h1>
+        <p>MyTextMate texts you one list a day, so you don't have to hold it all in your head. Pick what you'd like off your mind:</p>
+        <div class="kinds" role="group" aria-label="What slips your mind">
+          @for (kind of KINDS; track kind.name) {
+            <button type="button" role="checkbox" class="kind" [attr.aria-checked]="picked().includes(kind.name)" (click)="pick(kind.name)">
+              <ion-icon aria-hidden="true" [name]="kind.icon" />{{ kind.name }}
+            </button>
+          }
+        </div>
+        @if (problem(); as text) { <app-problem [text]="text" /> }
+        <ion-button expand="block" class="next" [disabled]="busy()" (click)="begin()">Next</ion-button>
+        <p class="small">$2 a month or $20 a year. Cancel any time. Free if your school pays for it.</p>
+        <p class="small">Already have MyTextMate? <a routerLink="/login">Log in</a></p>
+      }
+
+      @case (2) {
+        <h1 #heading class="heading" tabindex="-1">Let's fill your list</h1>
+        <ul class="done" aria-live="polite" aria-label="On your list">
+          @if (account()?.person?.school; as school) { <li><ion-icon aria-hidden="true" name="checkmark-circle" /><span>{{ school.name }}: {{ canvasItems() }} things from Canvas</span></li> }
+          @for (calendar of account()?.calendars; track calendar.id) { <li><ion-icon aria-hidden="true" name="checkmark-circle" /><span>Calendar: {{ calendar.name }}</span></li> }
+          @for (item of own(); track item.id) { <li><ion-icon aria-hidden="true" name="checkmark-circle" /><span>{{ item.title }}@if (item.due) {, {{ formatDue(item.due, item.allDay) }}}</span></li> }
+        </ul>
+
+        @switch (adding()) {
+          @case ("canvas") {
+            <h2>Pick your school</h2>
+            @if (connecting()) { <p role="status">Sign in to Canvas, then come back here.</p> }
+            @if (schools()) {
+              <ion-searchbar aria-label="Search schools" placeholder="Search name or abbreviation" (ionInput)="search.set($event.detail.value ?? '')" />
+              @for (school of found(); track school.domain) {
+                <ion-item button detail="false" [disabled]="!!connecting()" (click)="connect(school)">
+                  @if (connecting() === school.domain) { <ion-spinner slot="start" name="crescent" aria-label="Connecting" /> } @else { <ion-icon slot="start" aria-hidden="true" name="school-outline" /> }
+                  <ion-label>{{ school.name }}</ion-label>
+                </ion-item>
+              } @empty { <p role="status">No school matches that search.</p> }
+              <p>School not here? <a href="#" (click)="$event.preventDefault(); show('calendar')">Use your Canvas calendar link</a>. It works at any school.</p>
+            } @else if (!problem()) { <app-loading /> }
+            @if (problem(); as text) { <app-problem [text]="text" /> }
+            <ion-button fill="clear" (click)="show('thing')">Not now</ion-button>
+          }
+          @case ("calendar") {
+            <h2>Connect a calendar</h2>
+            <p>Google, Apple, Outlook and Canvas calendars each have a link you can copy. In Canvas: Calendar, then Calendar Feed.</p>
+            <form (submit)="$event.preventDefault(); addCalendar()">
+              <ion-item><ion-input type="url" label="Its link:" labelPlacement="stacked" placeholder="https://example.com/calendar.ics" [value]="link()" (ionInput)="link.set($event.detail.value ?? '')" /></ion-item>
+              @if (problem(); as text) { <app-problem [text]="text" /> }
+              <ion-button type="submit" class="add" [disabled]="busy()">@if (busy()) { <ion-spinner name="crescent" aria-label="Connecting" /> } @else { Connect }</ion-button>
+              <ion-button fill="clear" class="add" (click)="show('thing')">Not now</ion-button>
+            </form>
+          }
+          @default {
+            <div class="connect">
+              @if (picked().includes("Schoolwork") && !account()?.person?.school) { <ion-button (click)="show('canvas')"><img slot="start" src="images/canvas.webp" alt="" width="24" height="24">Connect Canvas</ion-button> }
+              <ion-button [fill]="picked().includes('Schoolwork') ? 'outline' : 'solid'" (click)="show('calendar')"><img slot="start" src="images/calendar.webp" alt="" width="24" height="24">Connect a calendar</ion-button>
+            </div>
+            <form class="thing" (submit)="$event.preventDefault(); add()">
+              <h2>{{ own().length ? "" : "Or type one in. " }}{{ kind().ask }}</h2>
+              <ion-item><ion-input label="What:" labelPlacement="stacked" [placeholder]="kind().example" maxlength="200" [value]="title()" (ionInput)="title.set($event.detail.value ?? '')" /></ion-item>
+              <div class="when">
+                <ion-item><ion-input type="date" label="Date (if it has one):" labelPlacement="stacked" [value]="date()" (ionInput)="date.set($event.detail.value ?? '')" /></ion-item>
+                <ion-item><ion-input type="time" label="Time (if it has one):" labelPlacement="stacked" [value]="time()" (ionInput)="time.set($event.detail.value ?? '')" /></ion-item>
+              </div>
+              @if (problem(); as text) { <app-problem [text]="text" /> }
+              <ion-button type="submit" class="add" fill="outline">Add it</ion-button>
+            </form>
+            <ion-button expand="block" class="next" (click)="listDone()">Next</ion-button>
+          }
+        }
+      }
+
+      @case (3) {
+        <h1 #heading class="heading" tabindex="-1">When should your list come?</h1>
+        <p>Pick a time you'll really look at your phone.</p>
+        <ion-radio-group aria-label="Time" [value]="settings()!.sendTime" (ionChange)="store.saveSettings({ sendTime: $event.detail.value })">
+          @for (time of TIMES; track time.value) { <ion-item><ion-radio [value]="time.value" justify="start" labelPlacement="end">{{ time.label }}</ion-radio></ion-item> }
+        </ion-radio-group>
+        <ion-item><ion-select label="Another time:" interface="alert" placeholder="Pick one" [value]="settings()!.sendTime" (ionChange)="store.saveSettings({ sendTime: $event.detail.value })">
+          @for (time of OTHER_TIMES; track time.value) { <ion-select-option [value]="time.value">{{ time.label }}</ion-select-option> }
+        </ion-select></ion-item>
+        <ion-button expand="block" class="next" (click)="go(4)">Next</ion-button>
+      }
+
+      @case (4) {
+        <h1 #heading class="heading" tabindex="-1">How far ahead should it look?</h1>
+        <p>You can change any of this later by texting us.</p>
+        <ion-radio-group aria-label="How far ahead" [value]="settings()!.lookAheadDays" (ionChange)="store.saveSettings({ lookAheadDays: $event.detail.value })">
+          @for (ahead of AHEAD; track ahead.value) { <ion-item><ion-radio [value]="ahead.value" justify="start" labelPlacement="end">{{ ahead.label }}</ion-radio></ion-item> }
+        </ion-radio-group>
+        <ion-button expand="block" class="next" (click)="go(5)">Show me my list</ion-button>
+      }
+
+      @case (5) {
+        <h1 #heading class="heading" tabindex="-1">Here's your list</h1>
+        @if (problem(); as text) {
+          <app-problem [text]="text" />
+          <ion-button (click)="loadList()">Try again</ion-button>
+        } @else if (store.list(); as list) {
+          <p>This is the text you'd get {{ list.goesOut }}, and a new one every day after:</p>
+          <div class="text">
+            <p class="opener">{{ list.opener }}</p>
+            @for (row of list.items; track row.id) { <p>{{ row.when }}<br>{{ row.text }}</p> }
+            @if (list.todos.length) { <p>To do:</p> }
+            @for (row of list.todos; track row.id) { <p>{{ row.text }}</p> }
+            @if (list.more) { <p>{{ list.more }}</p> }
+          </div>
+          @if (later().length) {
+            <p class="small">Coming later, when it's close enough:</p>
+            <ul class="small">@for (item of later(); track item.id) { <li>{{ item.title }}, {{ formatDue(item.due, item.allDay) }}</li> }</ul>
+          }
+          <ion-button expand="block" class="next" (click)="go(6)">Text me this every day</ion-button>
+          <div class="center"><ion-button fill="clear" (click)="go(2)">Add more first</ion-button></div>
+        } @else {
+          <app-loading />
+        }
+      }
+
+      @case (6) {
+        <h1 #heading class="heading" tabindex="-1">Where should we text it?</h1>
+        <app-phone-form (checked)="signedIn($event)" />
+      }
+
+      @case (7) {
+        @if (subscription()?.status === "none") {
+          <h1 #heading class="heading" tabindex="-1">Your list is ready</h1>
+          <p>Subscribe, and the first one comes at {{ formatTime(settings()!.sendTime) }}.</p>
+          <app-plans />
+          <div class="center"><ion-button fill="clear" routerLink="/home">Not now</ion-button></div>
+        } @else {
+          <h1 #heading class="heading" tabindex="-1">You're all set!</h1>
+          @if (subscription()?.paidBy; as school) { <p>{{ school }} pays for MyTextMate, so it's free for you.</p> }
+          <p>Your first list comes at {{ formatTime(settings()!.sendTime) }}. Text us anything else you don't want to forget, any time.</p>
+          <ion-button expand="block" class="next" routerLink="/home">See my list</ion-button>
+        }
+      }
+    }
+  </main>
+</ion-content>

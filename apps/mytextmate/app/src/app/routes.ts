@@ -8,12 +8,20 @@ const load = () => inject(Store).load().catch(() => undefined);
 const signedIn: CanActivateFn = async () => {
   const router = inject(Router);
   const account = await load();
-  return account === undefined ? false : !!account || router.parseUrl("/login");
+  if (account === undefined) return false;
+  return !!account?.person.phone || router.parseUrl(account ? "/start?step=2" : "/login");
+};
+// Setup is for someone new, and its last step for once they've given their number.
+const settingUp: CanActivateFn = async (route) => {
+  const router = inject(Router);
+  const account = await load();
+  if (account === undefined) return false;
+  return !account?.person.phone || route.queryParams["step"] === "7" || router.parseUrl("/home");
 };
 const signedOut: CanActivateFn = async () => {
   const router = inject(Router);
   const account = await load();
-  return account === undefined ? false : !account || router.parseUrl("/home");
+  return account === undefined ? false : !account?.person.phone || router.parseUrl("/home");
 };
 
 const openLink: CanActivateFn = (route) => {
@@ -25,6 +33,7 @@ const openLink: CanActivateFn = (route) => {
 export const routes: Routes = [
   { path: "open/:token", canActivate: [openLink], children: [] },
   { path: "login", title: "Log In | MyTextMate", canActivate: [signedOut], loadComponent: () => import("./phone.page").then((m) => m.PhonePage) },
+  { path: "start", title: "Get Started | MyTextMate", canActivate: [settingUp], loadComponent: () => import("./start.page").then((m) => m.StartPage) },
   {
     path: "",
     canActivate: [signedIn],

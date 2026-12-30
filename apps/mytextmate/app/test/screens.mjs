@@ -115,6 +115,64 @@ for (mode of ["md", "ios"]) {
       await tab(page, "Home");
       await expect("their Canvas work", page.getByText("Essay 2 draft"));
     }),
+    walk("setup", phone, async (page, look, expect) => {
+      const next = (name = "Next") => page.getByRole("button", { name, exact: true }).click();
+      const at = (heading) => page.getByRole("heading", { name: heading }).waitFor();
+      await page.goto(`${address}/start?ionic:mode=${mode}`);
+      await at("What slips your mind?");
+      await next();
+      await expect("a nudge to pick", page.getByText("Pick at least one."));
+      for (const kind of ["Schoolwork", "Appointments"]) await page.getByRole("checkbox", { name: kind }).click();
+      await look("start-1");
+      await next();
+      await at("Let's fill your list");
+      await next();
+      await expect("a nudge to add something", page.getByText("Add one thing first"));
+      await look("start-2");
+      const day = (days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+      for (const [title, date] of [["History essay", day(3)], ["Dentist", day(20)]]) {
+        await page.getByLabel("What:").fill(title);
+        await page.getByLabel("Date (if it has one):").fill(date);
+        await page.getByRole("button", { name: "Add it" }).click();
+        await expect(title, page.getByRole("listitem").filter({ hasText: title }));
+      }
+      await page.getByRole("button", { name: "Connect Canvas" }).click();
+      await page.getByText("Example University").waitFor();
+      await look("start-2-canvas");
+      await page.getByText("Example University").click();
+      await expect("their Canvas", page.getByText("4 things from Canvas"));
+      await page.getByRole("button", { name: "Connect a calendar" }).click();
+      await look("start-2-calendar");
+      await page.getByRole("button", { name: "Not now" }).click();
+      await look("start-2-filled");
+      await next();
+      await at("When should your list come?");
+      await look("start-3");
+      await page.getByRole("radio", { name: /8:00 PM/ }).click();
+      await next();
+      await at("How far ahead should it look?");
+      await look("start-4");
+      await next("Show me my list");
+      await at("Here's your list");
+      await expect("their essay in the text", page.getByText("History essay"));
+      await expect("their Canvas work in the text", page.getByText("Essay 2 draft"));
+      await expect("what comes later", page.getByText("Coming later"));
+      await look("start-5");
+      await next("Text me this every day");
+      await at("Where should we text it?");
+      await look("start-6");
+      await page.getByLabel("Phone number").pressSequentially("5555550177");
+      await page.getByRole("button", { name: "Verify" }).click();
+      await page.locator("ion-input-otp input").first().click();
+      await page.keyboard.type("123456");
+      await at("Your list is ready");
+      await look("start-7");
+      await page.getByRole("button", { name: "Subscribe", exact: true }).click();
+      await at("You're all set!");
+      await look("start-done");
+      await page.getByText("See my list").click();
+      await expect("their events", page.getByText("Dentist"));
+    }),
     walk("wide", { width: 1280, height: 800 }, async (page, look, expect) => {
       await signIn(page, "5555550123");
       await expect("their events", page.getByText("Dentist"));

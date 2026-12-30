@@ -1,6 +1,8 @@
 import { Component, computed, inject } from "@angular/core";
+import { toSignal } from "@angular/core/rxjs-interop";
 import { IonApp, IonButton, IonHeader, IonRouterLink, IonRouterOutlet, IonToolbar } from "@ionic/angular";
-import { RouterLink } from "@angular/router";
+import { NavigationEnd, Router, RouterLink } from "@angular/router";
+import { filter, map } from "rxjs";
 import { Problem } from "./parts";
 import { Store } from "./store";
 
@@ -36,7 +38,9 @@ import { Store } from "./store";
 export class App {
   protected readonly store = inject(Store);
   protected readonly reload = () => location.reload();
+  private readonly at = toSignal(inject(Router).events.pipe(filter((event) => event instanceof NavigationEnd), map((event) => event.urlAfterRedirects)));
   protected readonly offer = computed(() => {
+    if (this.at()?.startsWith("/start")) return ""; // setup ends with it
     const subscription = this.store.account()?.person.subscription;
     switch (subscription?.status) {
       case "none":

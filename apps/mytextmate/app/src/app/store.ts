@@ -204,7 +204,7 @@ export class Store {
 }
 
 // "webcal://school.edu/me.ics" too, and not "https://sch" on the way there.
-const isLink = (url: string) => /^(https?|webcals?):\/\/[^/\s]+\.[^/\s]+\/\S+$/i.test(url.trim());
+export const isLink = (url: string) => /^(https?|webcals?):\/\/[^/\s]+\.[^/\s]+\/\S+$/i.test(url.trim());
 
 // An ID as random as MyTextMate's own. Not randomUUID, which a phone on the computer's own address doesn't have.
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
