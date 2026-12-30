@@ -99,11 +99,12 @@ ion-card-title, ion-card-subtitle { --color: var(--ion-text-color); }
 ion-card a { color: var(--ion-text-color); }
 ion-segment-button { --color: var(--ion-text-color); --color-checked: var(--ion-color-primary); min-width: 0; }
 ion-segment-button.ios { --indicator-color: var(--ion-color-primary); --color-checked: var(--ion-background-color); }
-ion-tab-button { --color: var(--ion-text-color); --color-selected: var(--ion-color-primary); }
+ion-tab-button { --color: var(--ion-text-color); --color-selected: var(--ion-color-primary); --padding-start: 2px; --padding-end: 2px; min-width: 0; }
 ion-button, ion-segment-button, ion-tab-button { text-transform: none; letter-spacing: normal; }
 ion-label { white-space: normal !important; }
 ion-item { --detail-icon-opacity: 1; --border-width: 0 0 1px; --inner-border-width: 0; }
 ion-input, ion-select, ion-searchbar { --highlight-color-focused: var(--ion-color-primary); --highlight-color-valid: var(--ion-color-primary); --placeholder-opacity: 0.85; }
+ion-select::part(text) { white-space: normal; padding-block: 8px; }
 ion-toggle { width: 100%; }
 ion-toggle::part(label) { white-space: normal; margin-block: 12px; }
 ion-input-otp { --border-color: var(--ion-color-light); --highlight-color-focused: var(--ion-color-primary); }
@@ -111,6 +112,7 @@ ion-accordion-group { display: flex; flex-direction: column; gap: 16px; }
 ion-accordion { border-radius: 4px; background: var(--ion-color-medium); }
 .select-alert .alert-head { display: none; }
 ion-input { color-scheme: dark; }
+ion-input input:focus-visible { outline: 2px solid var(--ion-color-primary) !important; outline-offset: -2px; border-radius: 4px; }
 ion-input .input-bottom { border-top: 0; padding-bottom: 8px; }
 ion-input .helper-text { color: var(--ion-text-color) !important; }
 
