@@ -71,6 +71,13 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check Apple's key
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          KEY: ${{ secrets.APPLE_KEY }}
+          KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+        run: node ../../../.github/apple-key.mjs
       - run: npm run phone -- ios $((BUILD + 100))
       - name: Build it and open it on a pretend iPhone
         if: github.event_name == 'pull_request'
