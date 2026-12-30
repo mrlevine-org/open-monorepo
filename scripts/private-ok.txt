@@ -2,3 +2,10 @@
 # MyTextMate's number, and its public help line.
 8446255299
 9546034733
+# The MyTextMate app's logos and icons (#1333): no faces, no names.
+photo 7f83c71e261849d8
+photo 3872ffa0ec2daab4
+photo 3d158d1d1fbc0639
+photo 6ed63f06770760dc
+photo 21bf1f95d2798d44
+photo fb39e7827d567f82
