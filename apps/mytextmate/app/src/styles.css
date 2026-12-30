@@ -112,6 +112,8 @@ ion-accordion-group { display: flex; flex-direction: column; gap: 16px; }
 ion-accordion { border-radius: 4px; background: var(--ion-color-medium); }
 .select-alert .alert-head { display: none; }
 ion-input { color-scheme: dark; }
+/* An iPhone zooms in on a box whose letters are under 16px, and the app stays zoomed. */
+ion-input input, ion-input-otp input, ion-searchbar input { font-size: max(16px, 1rem) !important; }
 ion-input input:focus-visible { outline: 2px solid var(--ion-color-primary) !important; outline-offset: -2px; border-radius: 4px; }
 ion-input .input-bottom { border-top: 0; padding-bottom: 8px; }
 ion-input .helper-text { color: var(--ion-text-color) !important; }

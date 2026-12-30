@@ -27,6 +27,14 @@ async function walk(who, viewport, steps) {
     for (const { id, nodes } of violations) for (const node of nodes) failures.push(`${name} ${screen}: ${id} at ${node.target.flat().join(" ")}: ${node.any[0]?.message ?? node.all[0]?.message ?? node.none[0]?.message}`);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     if (wide > 0) failures.push(`${name} ${screen}: ${wide}px wider than the screen`);
+    // An iPhone zooms in on a box whose letters are under 16px, at any text size, so this looks at a small one.
+    const small = await page.evaluate(() => {
+      document.documentElement.style.fontSize = "14px";
+      const sizes = [...document.querySelectorAll("input:not([type=checkbox], [type=radio], [type=hidden]), textarea")].map((box) => parseFloat(getComputedStyle(box).fontSize));
+      document.documentElement.style.fontSize = "";
+      return sizes.filter((size) => size < 16);
+    });
+    if (small.length) failures.push(`${name} ${screen}: an iPhone zooms in on boxes with ${small.join(", ")}px letters`);
   };
   const expect = async (what, locator) => locator.waitFor().catch(() => failures.push(`${name}: missing ${what}`));
   try {
