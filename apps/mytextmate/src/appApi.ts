@@ -23,7 +23,7 @@ import { formatForUser, localToUtc, toLocal } from "./core/time";
 import { addCalendar, BadLink } from "./integrations/calendar/pull";
 import { canvasLogin, KNOWN_SCHOOLS, schoolOf } from "./integrations/canvas/connect";
 import { appSettings, nextList, saveAppSettings } from "./settings";
-import { type Body, json, read, SIGNED_OUT, signedIn } from "./signIn";
+import { type Body, json, LINK_ONLY, read, SIGNED_OUT, signedIn } from "./signIn";
 
 const MAX_BODY = 20_000;
 const MAX_EVENTS = 500; // of their own
@@ -43,6 +43,7 @@ const PROBLEMS = {
   calendars: [409, `That's ${MAX_CALENDARS} calendars, the most you can have. Delete one first.`],
   busy: [429, "That's a lot of tries. Please wait a minute, then try again."],
   signedOut: SIGNED_OUT,
+  linkOnly: LINK_ONLY,
   stopped: [403, "You texted STOP, so your texts are off. Text START to MyTextMate, then open the app again."],
   gone: [404, "That event is already gone."],
   full: [409, `That's ${MAX_EVENTS} events, the most we can keep. Finish or delete some first.`],
@@ -61,11 +62,13 @@ export async function appApi(request: Request, deps: Deps): Promise<Response | n
   const { db, now, pull } = deps;
   const [, root, name, id, done, ...rest] = new URL(request.url).pathname.split("/");
   if (root !== "api" || rest.length) return null;
-  const userId = await signedIn(request, { db, now });
-  if (!userId) return problem("signedOut");
+  const person = await signedIn(request, { db, now });
+  if (!person) return problem("signedOut");
+  const { userId } = person;
   const route = `${request.method} ${name}${id === undefined ? "" : "/id"}${done === undefined ? "" : `/${done}`}`;
   // Someone who texted STOP can still leave for good.
   if (route === "DELETE account") {
+    if (person.byLink) return problem("linkOnly");
     await store.deleteUser(db, userId);
     return json({});
   }

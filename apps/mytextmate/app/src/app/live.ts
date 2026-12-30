@@ -2,7 +2,13 @@
 import { Injectable } from "@angular/core";
 import { type Account, Api, type Calendar, type Item, type List, type Plan, Problem, type School, type Settings } from "./api";
 
+// A phone stays signed in; a texted link is only for the tab it opened, and wins there.
 const TOKEN = "token";
+const tokenNow = () => sessionStorage.getItem(TOKEN) ?? localStorage.getItem(TOKEN);
+const forget = () => {
+  sessionStorage.removeItem(TOKEN);
+  localStorage.removeItem(TOKEN);
+};
 
 @Injectable()
 export class LiveApi extends Api {
@@ -11,7 +17,7 @@ export class LiveApi extends Api {
   }
 
   async checkCode(phone: string, code: string): Promise<void> {
-    if (localStorage.getItem(TOKEN)) {
+    if (tokenNow()) {
       await call("POST", "phone", { phone, code });
     } else {
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -20,26 +26,33 @@ export class LiveApi extends Api {
     }
   }
 
+  openLink(token: string): void {
+    sessionStorage.setItem(TOKEN, token);
+  }
+
   async signOut(): Promise<void> {
     await call("DELETE", "session");
-    localStorage.removeItem(TOKEN);
+    forget();
   }
 
   async deleteAccount(): Promise<void> {
     await call("DELETE", "account");
-    localStorage.removeItem(TOKEN);
+    forget();
   }
 
   async account(): Promise<Account | null> {
-    if (!localStorage.getItem(TOKEN)) return null;
+    if (!tokenNow()) return null;
     try {
       const account = await call<Account>("GET", "account");
       // Free for everyone until there's something to subscribe to.
-      return { ...account, person: { ...account.person, subscription: { status: "active", paidBy: null, trialEnds: null } } };
+      return { ...account, person: { ...account.person, subscription: { status: "free", paidBy: null, trialEnds: null } } };
     } catch (error) {
       if (!(error instanceof SignedOut)) throw error;
-      localStorage.removeItem(TOKEN);
-      return null;
+      // A link that ran out leaves the phone's own sign-in, if it has one.
+      const fromLink = sessionStorage.getItem(TOKEN) !== null;
+      if (fromLink) sessionStorage.removeItem(TOKEN);
+      else localStorage.removeItem(TOKEN);
+      return fromLink ? this.account() : null;
     }
   }
 
@@ -106,7 +119,7 @@ class SignedOut extends Problem {}
 
 // One request to MyTextMate. What it refuses comes back as a Problem; anything else that goes wrong is worth trying again.
 async function call<T>(method: string, path: string, body?: object): Promise<T> {
-  const token = localStorage.getItem(TOKEN);
+  const token = tokenNow();
   const response = await fetch(`/api/${path}`, {
     method,
     headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },

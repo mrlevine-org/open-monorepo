@@ -1,5 +1,6 @@
 import { inject } from "@angular/core";
 import { type CanActivateFn, Router, type Routes } from "@angular/router";
+import { Api } from "./api";
 import { Store } from "./store";
 
 // Undefined when the account didn't load: no screen opens, and app.ts says why.
@@ -15,7 +16,14 @@ const signedOut: CanActivateFn = async () => {
   return account === undefined ? false : !account || router.parseUrl("/home");
 };
 
+const openLink: CanActivateFn = (route) => {
+  inject(Store).forget();
+  inject(Api).openLink(route.params["token"]);
+  return inject(Router).parseUrl("/home?tab=preferences");
+};
+
 export const routes: Routes = [
+  { path: "open/:token", canActivate: [openLink], children: [] },
   { path: "login", title: "Log In | MyTextMate", canActivate: [signedOut], loadComponent: () => import("./phone.page").then((m) => m.PhonePage) },
   {
     path: "",

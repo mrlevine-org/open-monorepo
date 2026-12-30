@@ -21,8 +21,10 @@
           "configurations": {
             "production": {
               "outputHashing": "all",
+              "optimization": { "scripts": true, "styles": { "minify": true, "inlineCritical": false }, "fonts": false },
               "budgets": [{ "type": "initial", "maximumWarning": "1.2mb", "maximumError": "2mb" }]
             },
+            "web": { "outputPath": { "base": "../public/app", "browser": "" } },
             "development": { "optimization": false, "sourceMap": true },
             "live": { "fileReplacements": [{ "replace": "src/app/source.ts", "with": "src/app/source.live.ts" }] }
           },

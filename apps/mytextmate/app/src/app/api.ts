@@ -16,7 +16,7 @@ export interface Settings {
 }
 
 export interface Subscription {
-  status: "trial" | "active" | "pastDue" | "paused" | "ended";
+  status: "free" | "trial" | "active" | "pastDue" | "paused" | "ended";
   paidBy: string | null; // the school that pays, or null
   trialEnds: string | null; // "2027-01-15"
 }
@@ -85,6 +85,7 @@ export class Problem extends Error {}
 export abstract class Api {
   abstract sendCode(phone: string): Promise<void>;
   abstract checkCode(phone: string, code: string): Promise<void>; // signs in, or moves the person signed in to this number
+  abstract openLink(token: string): void; // signs in with the settings link in a text, for as long as it works
   abstract signOut(): Promise<void>;
   abstract deleteAccount(): Promise<void>;
   abstract account(): Promise<Account | null>; // null when signed out

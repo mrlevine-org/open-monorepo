@@ -33,6 +33,7 @@ import { formatDay } from "./time";
             <h1 class="heading">My Subscription</h1>
             <p>
               @switch (subscription.status) {
+                @case ("free") { MyTextMate is free for you. }
                 @case ("active") { Your subscription is active. @if (subscription.paidBy) { Paid for by {{ subscription.paidBy }}. } }
                 @case ("paused") { Your subscription is paused. }
                 @case ("pastDue") { Your last payment failed. Make sure your payment method is up to date to keep receiving texts. }

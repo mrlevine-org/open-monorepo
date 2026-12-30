@@ -31,7 +31,7 @@ No secrets, phone numbers or users' texts here: this repo will be open source.
 - **Texts out**: the Worker sends through Bandwidth directly, from the same toll-free number legacy uses.
 - **Web** (since 2026-11-12): `app.mytextmate.com` is MyTextMate's web home, a Worker route (`routes` in
   `wrangler.jsonc`) on `app`'s old Firebase A record, proxied, so Firebase is never reached: the Canvas pages and
-  Canvas's return address, the settings pages and the park. Any other `app` address (legacy's web app) gets the
+  Canvas's return address, the settings pages, the park and the phone app's screens in a browser (#1337). Any other `app` address (legacy's web app) gets the
   text-only page. `beta.mytextmate.com`, the web home from 2026-10-28 until then, is a custom domain of the Worker
   and answers the same, so links texted before still work; a Canvas login started on `beta` returns to `beta`. The
   zone's catch-all Redirect Rule skips `connect`, `beta`, `next`, `www` and `app`, since Redirect Rules run before
