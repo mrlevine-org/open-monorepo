@@ -3,15 +3,20 @@
 
 import { createHmac } from "node:crypto";
 import { appApi } from "../../src/appApi.ts";
+import type { Connect } from "../../src/core/connect.ts";
+import { sendQueuedDigest } from "../../src/core/digest.ts";
+import { handleIncoming } from "../../src/core/handleIncoming.ts";
+import type { Interpreter } from "../../src/core/interpreter.ts";
+import { signInApi } from "../../src/signIn.ts";
 import * as store from "../../src/core/store.ts";
-import { cancelStopped, type Selling, sellingFrom, stripeWebhook } from "../../src/subscriptions.ts";
+import { cancelStopped, type Selling, sellingFrom, stripeWebhook, unpaidFrom } from "../../src/subscriptions.ts";
 import { fakeD1 } from "../digest/fakeD1.ts";
 
 const NOW = Date.parse("2027-02-10T18:00:00Z");
 const DAY = 86_400_000;
 const SECRET = "made-up-secret";
 const SELLING: Selling = { start: "2027-02-01", key: "made-up-key", webhookSecret: SECRET, monthly: "price_m", yearly: "price_y" };
-const PAYER = { name: "Test State", domain: "test.instructure.com" };
+const PAYER = { name: "Test State", keyword: "tsu", domain: "test.instructure.com" };
 const FREE = { status: "free", paidBy: null };
 
 type Asked = { method: string; path: string; body: Record<string, string>; once: string | null };
@@ -55,7 +60,25 @@ async function setUp(selling: Selling | null = SELLING) {
     return (await stripeWebhook(request, db, selling, new Date(NOW + at.ms)))!.status;
   };
   const count = (sql: string) => Number(Object.values(sqlite.prepare(sql).get()!)[0]);
-  return { db, at, asked, down, ask, status, tell, count };
+  return { db, sqlite, at, asked, down, ask, status, tell, count };
+}
+
+// The same people, texting on the real clock, with the AI always hearing a to-do, "dentist".
+async function texting() {
+  const t = await setUp();
+  const unpaid = unpaidFrom(t.db, { ...SELLING, start: "2026-12-02" }, PAYER)!; // after early joined, before today
+  const sent: string[] = [];
+  const links: string[] = [];
+  const output = { name: "Bandwidth", send: async (_to: string, body: string) => (sent.push(body), { id: `t${sent.length}` }) };
+  const plain = (body: string) => body.replace(/https:\/\/app\.mytextmate\.com\/start\/[\w-]{22}(\?step=\d)?/, (_all, step = "") => (links.push(step), "LINK"));
+  const interpreter: Interpreter = { interpret: async () => ({ actions: [{ type: "createEvent", title: "Dentist", localDateTime: null }] }) };
+  const canvas: Connect = { word: "canvas", label: "Canvas", url: (token) => `https://c.example/${token}`, places: { [PAYER.keyword]: PAYER.domain } };
+  const text = async (from: string, body: string) => {
+    const before = sent.length;
+    await handleIncoming({ input: "Bandwidth", from, body, messageId: `m${crypto.randomUUID()}` }, { db: t.db, interpreter, output, connects: [canvas], unpaid });
+    return sent.slice(before).map(plain);
+  };
+  return { ...t, unpaid, sent, links, output, plain, text };
 }
 
 const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
@@ -201,6 +224,69 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
         [[nobody, down, still, up, await sweep()], [[], ["DELETE subscriptions/sub_1"], 2, ["DELETE subscriptions/sub_1"], []]],
         [(await t.ask("new", "POST", "subscription", { plan: "monthly" })).code, 403],
         [(await t.status("early")).status, "active"],
+      ];
+    },
+  },
+  {
+    name: "someone new who texts gets the approved words with a link to setup, and what they add is saved",
+    run: async () => {
+      const t = await texting();
+      const welcome = "Welcome to MyTextMate! One text a day with what's coming up, so nothing slips your mind. See your own list in about a minute: LINK\n\n$2 a month, or free if your school pays. Msg & data rates may apply. Reply HELP for help, STOP to opt out.";
+      const start = await t.text("+15555550001", "START");
+      const add = await t.text("+15555550001", "dentist");
+      const again = await t.text("+15555550001", "START");
+      const first = await t.text("+15555550002", "dentist");
+      const canvas = await t.text("+15555550003", "canvas");
+      const school = await t.text("+15555550004", "tsu");
+      const schoolAdd = await t.text("+15555550004", "dentist");
+      const early = await t.text("+15555550123", "dentist");
+      const steps = t.links;
+      return [
+        [[start, again, canvas], [[welcome], [welcome], [welcome]]],
+        [add, ["Added: To do: Dentist. Subscribe to get it in your daily list: LINK"]],
+        [first, [welcome, "Added: To do: Dentist"]],
+        [[school[0].startsWith("Welcome to MyTextMate! I will automatically text you your assignments"), schoolAdd, early], [true, ["Added: To do: Dentist"], ["Added: To do: Dentist"]]],
+        [steps, ["", "?step=7", "", "", ""]],
+      ];
+    },
+  },
+  {
+    name: "no daily list until they pay, then the next one comes on time",
+    run: async () => {
+      const t = await texting();
+      const due = "2027-02-10T13:00:00.000Z";
+      t.sqlite.exec(`UPDATE users SET nextSendAt = '${due}'; INSERT INTO events (id, userId, title, dateTime, input) SELECT 'e' || id, id, 'Dentist', '2027-02-11T20:00:00Z', 'x' FROM users`);
+      const list = async (userId: string, dueAt = due) => {
+        const before = t.sent.length;
+        await sendQueuedDigest({ db: t.db, outputs: { Bandwidth: t.output }, digest: { userId, dueAt }, now: new Date(NOW), unpaid: t.unpaid });
+        return [t.sent.length - before, (await store.findUser(t.db, userId))!.nextSendAt];
+      };
+      const [mine, others] = [await list("new"), [await list("early"), await list("paid")]];
+      await t.tell("sub_1", "new", "active");
+      return [
+        [mine, [0, "2027-02-11T13:00:00.000Z"]],
+        [others.map(([sent]) => sent), [1, 1]],
+        [(await list("new", "2027-02-11T13:00:00.000Z"))[0], 1],
+      ];
+    },
+  },
+  {
+    name: "someone new who signs in to the app gets the setup link, and one who has set up gets a short welcome",
+    run: async () => {
+      const t = await texting();
+      const joined = async (phone: string, guest: boolean) => {
+        const call = async (path: string, body: object, token?: string) => {
+          const headers = { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) };
+          return (await (await signInApi(new Request(`https://app.mytextmate.com/api/${path}`, { method: "POST", headers, body: JSON.stringify(body) }), { db: t.db, output: t.output, now: new Date(NOW), allow: async () => true, unpaid: t.unpaid }))!.json()) as { token?: string };
+        };
+        const token = guest ? (await call("guest", {})).token : undefined;
+        await call("code", { phone });
+        await call(guest ? "phone" : "session", { phone, code: t.sent.at(-1)!.match(/\d{6}/)![0] }, token);
+        return t.plain(String(t.sqlite.prepare("SELECT body FROM messages WHERE kind = 'welcome' ORDER BY rowid DESC").get()!.body));
+      };
+      return [
+        [(await joined("5555550166", false)).startsWith("Welcome to MyTextMate! One text a day with what's coming up"), true],
+        [await joined("5555550167", true), 'Welcome to MyTextMate! Your list is saved. Text me anything else you don\'t want to forget, like "dentist tues 3pm". Msg & data rates may apply. Reply HELP for help, STOP to opt out.'],
       ];
     },
   },

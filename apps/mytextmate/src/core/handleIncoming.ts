@@ -31,6 +31,8 @@ import {
   alreadySetText,
   welcomeText,
   connectWelcomeText,
+  setupWelcomeText,
+  subscribeNote,
   MORE_WORD,
   askedText,
   classLabel,
@@ -58,12 +60,15 @@ import {
   LINK_MS,
   newToken,
   placeCodeOf,
+  PRICE_STEP,
   RECENT_MS,
   REPEAT_MS,
   SETTINGS_WORD,
   settingsText,
+  setupLink,
   statusText,
   tokenHash,
+  type Unpaid,
 } from "./connect";
 import type { IncomingMessage } from "./input";
 import { isStopTypo, keywordOf, pauseWordOf, STOP_TYPO_TEXT } from "./keywords";
@@ -119,6 +124,7 @@ export async function handleIncoming(
     settingsUrl,
     invite,
     joinWord,
+    unpaid,
     retry,
   }: {
     db: D1Database;
@@ -129,6 +135,7 @@ export async function handleIncoming(
     settingsUrl?: (token: string) => string;
     invite?: (userId: string) => Promise<[string, string]>;
     joinWord?: (code: string) => Promise<{ word: string; place?: string } | undefined>;
+    unpaid?: Unpaid | null;
     retry?: { textId: string; at: Date; isNew: boolean };
   },
 ): Promise<void> {
@@ -178,10 +185,13 @@ export async function handleIncoming(
       invited = true;
     }
   }
-  // Every first reply is the Canvas welcome with the person's own link, whatever they texted first (Mr. Levine,
+  const owes = !!unpaid && (await unpaid.is(user));
+  // Someone who'd pay gets the welcome that links to setup, unless their school does. Everyone else's
+  // first reply is the Canvas welcome with the person's own link, whatever they texted first (Mr. Levine,
   // 2026-11-19: "this should be the welcome for everyone"); an invite code from a working-Canvas inviter picks their school.
   // Without a Canvas input (some tests), the welcome that asks for CANVAS.
   const welcome = async () => {
+    if (owes && !unpaid.isFree(join?.place)) return setupWelcomeText(await setupLink(db, unpaid, user.id, now));
     const canvas = connects.find((each) => each.word === "canvas");
     if (!canvas) return welcomeText(user.sendTime, invited);
     const token = newToken();
@@ -213,7 +223,7 @@ export async function handleIncoming(
         (connection) => !!connection && !connection.brokenAt,
       );
     const reply =
-      keyword === "start" && isNew
+      keyword === "start" && (isNew || owes)
         ? await welcome()
         : keywordText(keyword, user.sendTime, canvasWorks);
     await saveAndReply({ db, output, message, userId: user.id, textId }, { actions: keyword }, reply);
@@ -315,6 +325,10 @@ export async function handleIncoming(
   if (asked) {
     const { connect } = asked;
     const place = asked.place ?? (isNew ? join?.place : undefined); // an invite code picks the inviter's school
+    if (isNew && owes && !unpaid.isFree(place)) {
+      await saveAndReply({ db, output, message, userId: user.id, textId }, { actions: `connect:${connect.word}` }, await welcome());
+      return;
+    }
     // Already connected and working: a link would only send them through it again, unless they ask twice within the
     // hour, to switch to a different account.
     const connection = isNew ? null : await store.findConnection(db, user.id, connect.word);
@@ -535,7 +549,10 @@ export async function handleIncoming(
   // A first text gets the welcome first, as its own text. A plain "hi" gets just the welcome, not "Sorry, I didn't get that".
   const answered = lines.length || errors.length;
   if (isNew && answered) await sendWelcome();
-  const reply = !isNew || answered ? answer : await welcome();
+  let reply = !isNew || answered ? answer : await welcome();
+  // What they add is saved, and the reply says how to get it (#1368). A first text just got the welcome, with the price.
+  const added = interpretation.actions.filter((action) => action.type === "createEvent").length;
+  if (owes && !isNew && added && !errors.length) reply = `${reply}${/[.!?]$/.test(reply) ? "" : "."} ${subscribeNote(added, await setupLink(db, unpaid, user.id, now, PRICE_STEP))}`;
   await saveAndReply(
     { db, output, message, userId: user.id, textId },
     {

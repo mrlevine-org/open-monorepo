@@ -1,6 +1,7 @@
 import { DEFAULT_MAX_ITEMS, DEFAULT_SHOW_CLASS } from "./defaults";
 import { dayText, type DigestParts, digestParts, digestText, partsText, spanText, listedIds, moreText, opener, pullFailedText, quietText } from "./format";
 import { once, sendText } from "./send";
+import type { Unpaid } from "./connect";
 import type { Output } from "./output";
 import { EXAM_DAYS, examHeadsUp } from "./exams";
 import { nextOccurrence } from "./repeats";
@@ -237,6 +238,7 @@ export async function sendQueuedDigest({
   digest,
   now,
   pulls = [],
+  unpaid,
   lastTry = true,
 }: {
   db: D1Database;
@@ -244,12 +246,15 @@ export async function sendQueuedDigest({
   digest: DueDigest;
   now: Date;
   pulls?: Pull[];
+  unpaid?: Unpaid | null;
   lastTry?: boolean;
 }): Promise<"retry" | void> {
   const user = await store.findUser(db, digest.userId);
   if (!user) return; // opted out, or gone, since it was queued
   // Already sent and rescheduled (this message came twice), so don't touch the new time.
   if (user.nextSendAt !== digest.dueAt) return;
+  // No daily list until they subscribe (#1368). Its time still moves on, so the first one after that comes on time.
+  if (unpaid && (await unpaid.is(user))) return store.setNextSendAt(db, user.id, nextSendAt(user, now));
   // A failed pull never costs the digest: it's tried again a few times, then the digest goes out with the events
   // already saved and a note, so no one trusts a list that may be missing something (decided 2026-10-30).
   const failed: string[] = [];

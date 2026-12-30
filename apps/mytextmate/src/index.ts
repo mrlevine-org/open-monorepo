@@ -25,7 +25,7 @@ import { SESSION_MS, signInApi } from "./signIn";
 import { appApi } from "./appApi";
 import { partner } from "./partner";
 import { newSettingsLink, settingsPage, settingsUrl } from "./settings";
-import { cancelStopped, sellingFrom, stripeWebhook } from "./subscriptions";
+import { cancelStopped, sellingFrom, stripeWebhook, unpaidFrom } from "./subscriptions";
 import { invitePage, inviteTexts, joinWord } from "./invite";
 import { sendWinbackInvite } from "./winback";
 import { type ScoopSecrets, scoopAppSignUps } from "./scoop";
@@ -146,10 +146,11 @@ export default {
       return;
     }
     const outputs = outputsOf(env);
+    const unpaid = unpaidOf(env);
     for (const message of batch.messages as Message<DueDigest>[]) {
       try {
         const lastTry = message.attempts > DIGEST_RETRIES;
-        const result = await sendQueuedDigest({ db: env.DB, outputs, digest: message.body, now: new Date(), pulls: pullsOf(env), lastTry });
+        const result = await sendQueuedDigest({ db: env.DB, outputs, digest: message.body, now: new Date(), pulls: pullsOf(env), unpaid, lastTry });
         if (result === "retry") message.retry({ delaySeconds: PULL_RETRY_SECONDS });
         else message.ack();
       } catch (error) {
@@ -177,6 +178,7 @@ async function handleText(message: IncomingMessage, env: Env, retry?: { textId: 
       settingsUrl,
       invite: (userId) => inviteTexts(env.DB, userId),
       joinWord: (code) => joinWord(env.DB, code),
+      unpaid: unpaidOf(env),
       retry,
     });
   } catch (error) {
@@ -189,6 +191,11 @@ async function retryText(textId: string, env: Env): Promise<void> {
   const [text] = await listPendingTexts(env.DB, textId);
   if (!text || text.applying) return;
   await handleText({ input: text.input, from: text.address, body: text.body }, env, { textId, at: text.createdAt, isNew: text.isNew });
+}
+
+// Who hasn't paid, once subscriptions are on. Null while everyone is free.
+function unpaidOf(env: Env) {
+  return unpaidFrom(env.DB, sellingFrom((env as { SUBSCRIPTIONS?: string }).SUBSCRIPTIONS), partner());
 }
 
 // Inputs that bring a user's events up to date before each digest.
@@ -326,7 +333,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (links) return links;
     // The app's sign-in (see signIn.ts).
     const allow = async () => (await env.SIGN_IN_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "none" })).success;
-    const signIn = await signInApi(request, { db: env.DB, output: outputsOf(env).Bandwidth, now: new Date(), allow });
+    const signIn = await signInApi(request, { db: env.DB, output: outputsOf(env).Bandwidth, now: new Date(), allow, unpaid: unpaidOf(env) });
     if (signIn) return signIn;
     const app = await appApi(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0], connectionsKey: env.CONNECTIONS_KEY, selling, payer: partner(), allow });
     if (app) return app;
@@ -344,6 +351,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       outputs: outputsOf(env),
       pull: pullsOf(env)[0],
       settingsLink: (userId) => newSettingsLink(env.DB, userId),
+      unpaid: unpaidOf(env),
     });
     if (page) return page;
     // A plain visit to the home page is most likely a student whose Canvas login didn't come back (2026-11-03), so say

@@ -4,6 +4,7 @@
 // here can charge anyone. Paying happens on Stripe's own pages, so no card number ever reaches us, and Stripe tells us
 // what changed at /webhooks/stripe. Buying in the phone apps goes through the stores (#1339).
 
+import type { Unpaid } from "./core/connect";
 import * as store from "./core/store";
 
 const PAGE = "https://app.mytextmate.com/account/subscription";
@@ -40,19 +41,32 @@ export function sellingFrom(saved: string | undefined): Selling | null {
 
 const live = (saved: store.SavedSubscription | null) => !!saved && saved.status !== "ended";
 
-// Whether they're paid up. `payer` is the school that pays for its students.
-export async function subscriptionOf(db: D1Database, user: store.User, selling: Selling | null, payer: { name: string; domain: string } | null): Promise<Subscription> {
+// The school that pays for its students (see partner.ts): they start with its keyword, or connect its Canvas.
+export type Payer = { name: string; keyword: string; domain: string } | null;
+
+// Whether they're paid up.
+export async function subscriptionOf(db: D1Database, user: store.User, selling: Selling | null, payer: Payer): Promise<Subscription> {
   const is = (status: Subscription["status"], paidBy: string | null = null): Subscription => ({ status, paidBy });
   if (!selling) return is("free");
-  const { joined, domain, saved } = await store.findSubscription(db, user.id);
+  const { joined, source, domain, saved } = await store.findSubscription(db, user.id);
   if (saved && saved.status !== "ended") return is(saved.status);
   if (Date.parse(joined) < Date.parse(selling.start)) return is("free");
-  if (payer && domain === payer.domain) return is("active", payer.name);
+  if (payer && (domain === payer.domain || source === payer.keyword)) return is("active", payer.name);
   return is("none");
 }
 
+// For the texts: someone new who hasn't paid, and where setup is for them. Null while subscriptions are off (#1368).
+export function unpaidFrom(db: D1Database, selling: Selling | null, payer: Payer): Unpaid | null {
+  if (!selling) return null;
+  return {
+    is: async (user) => (await subscriptionOf(db, user, selling, payer)).status === "none",
+    isFree: (domain) => !!payer && domain === payer.domain,
+    url: (token, step) => `https://app.mytextmate.com/start/${token}${step ? `?step=${step}` : ""}`,
+  };
+}
+
 // The page on Stripe where they subscribe, or null when there's nothing for them to pay.
-export async function checkoutPage(db: D1Database, user: store.User, selling: Selling, payer: Parameters<typeof subscriptionOf>[3], plan: "monthly" | "yearly", now: Date): Promise<string | null> {
+export async function checkoutPage(db: D1Database, user: store.User, selling: Selling, payer: Payer, plan: "monthly" | "yearly", now: Date): Promise<string | null> {
   const { status } = await subscriptionOf(db, user, selling, payer);
   if (status !== "none") return null;
   const { saved } = await store.findSubscription(db, user.id);

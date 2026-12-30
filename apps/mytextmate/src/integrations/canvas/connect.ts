@@ -1,10 +1,10 @@
-import { type Connect, LINK_MS, newToken, TOKEN_PATTERN } from "../../core/connect";
+import { type Connect, LINK_MS, newToken, PRICE_STEP, setupLink, TOKEN_PATTERN, type Unpaid } from "../../core/connect";
 import { encrypt } from "../../core/crypto";
 import type { Pull } from "../../core/digest";
 import type { Output } from "../../core/output";
 import { textUser } from "../../core/send";
 import * as store from "../../core/store";
-import { connectedText } from "../../core/format";
+import { connectedText, connectedUnpaidText } from "../../core/format";
 import { ICON_LINKS } from "../../icons";
 import { partner } from "../../partner";
 
@@ -50,6 +50,7 @@ export interface CanvasPageContext {
   pull: Pull;
   // A fresh link to the student's settings page, offered once Canvas connects (settings page slice 4, 2026-11-10).
   settingsLink?: (userId: string) => Promise<string>;
+  unpaid?: Unpaid | null;
 }
 
 export const canvasConnect: Connect = {
@@ -119,7 +120,7 @@ export async function canvasLogin(db: D1Database, userId: string, domain: unknow
 // Swaps Canvas's one-time code for the student's tokens, saves them encrypted, and texts them that it worked.
 // The link is used first, so a page loaded twice can't connect twice; if Canvas then refuses, they text for a new one.
 async function connect(
-  { db, now, clientSecret, connectionsKey, outputs, pull, settingsLink }: CanvasPageContext,
+  { db, now, clientSecret, connectionsKey, outputs, pull, settingsLink, unpaid }: CanvasPageContext,
   { token, userId, domain, code, back }: { token: string; userId: string; domain: string; code: string; back: string },
 ): Promise<Response> {
   if (!(await store.useLink(db, token, now))) return page(USED);
@@ -141,7 +142,7 @@ async function connect(
   });
   const user = await store.findUser(db, userId);
   const guest = await store.isGuest(db, userId); // setting up, with no number to text yet
-  if (user && !guest) await textUser(db, outputs, { userId, kind: "notice", body: connectedText(user.sendTime, user.skipDays), actions: "connected" }); // connecting counts as active (src/core/active.ts)
+  if (user && !guest) await textUser(db, outputs, { userId, kind: "notice", body: unpaid && (await unpaid.is(user)) ? connectedUnpaidText(canvasConnect.label, await setupLink(db, unpaid, userId, now, PRICE_STEP)) : connectedText(user.sendTime, user.skipDays), actions: "connected" }); // connecting counts as active (src/core/active.ts)
   if (domain === partner()?.domain) await saveSchoolProfile(db, userId, domain, tokens.access_token);
   // The first pull right away, so "what's coming up" shows assignments before the next digest. Canvas once refused the
   // first request with a 403 less than a second after the login was made, and the same login worked minutes later

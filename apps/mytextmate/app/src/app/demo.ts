@@ -36,7 +36,10 @@ export class DemoApi extends Api {
   // The same made-up person with another number, or a new one.
   private madeUp(phone: string): void {
     if (this.me) this.me.person.phone = phone;
-    else this.me = phone.endsWith("0") ? newPerson(phone) : student(phone);
+    else {
+      this.me = phone.endsWith("0") ? newPerson(phone) : student(phone);
+      if (phone.endsWith("0")) this.me.person.subscription.status = "free"; // from before subscriptions
+    }
   }
 
   begin(): Promise<void> {

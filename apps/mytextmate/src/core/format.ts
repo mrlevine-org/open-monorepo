@@ -483,6 +483,20 @@ export function connectWelcomeText(sendTime: string, invited: boolean, label: st
   return `Welcome to MyTextMate!${note} I will automatically text you your assignments every day at a time of your choosing ${time} ${how}\n\nYou can also text this number to add events or other reminders. Reply HELP to learn how MyTextMate can lighten your mental load. Msg & data rates may apply. Reply STOP to opt out.`;
 }
 
+// The welcome for someone new who'd pay, with the link to setup, and what follows "Added: ..." until they do (Mr. Levine,
+// 2026-12-30, #1368, word for word).
+export function setupWelcomeText(url: string): string {
+  return `Welcome to MyTextMate! One text a day with what's coming up, so nothing slips your mind. See your own list in about a minute: ${url}\n\n$2 a month, or free if your school pays. ${OPT_IN}`;
+}
+// The welcome for someone who has already set up, in the app or a browser: they've seen their list and the price.
+export const SET_UP_TEXT = `Welcome to MyTextMate! Your list is saved. Text me anything else you don't want to forget, like "dentist tues 3pm". ${OPT_IN}`;
+export function connectedUnpaidText(label: string, url: string): string {
+  return `${label} is connected! Subscribe to get your deadlines every day: ${url}`;
+}
+export function subscribeNote(added: number, url: string): string {
+  return `Subscribe to get ${added === 1 ? "it" : "them"} in your daily list: ${url}`;
+}
+
 // The welcome's and HELP's "(default is 8am)", or "(yours is 7am)" for any other time.
 function timeOfChoosing(sendTime: string): string {
   const [h, m] = sendTime.split(":").map(Number);
