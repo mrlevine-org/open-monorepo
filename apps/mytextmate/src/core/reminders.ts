@@ -58,9 +58,9 @@ export async function sendDueReminders({
     const kind = claimed.every((reminder) => reminder.repeat === "daily") ? "habit" : "reminder";
     const text = { userId: first.userId, kind, body, eventId: first.eventId } as const;
     const lateMinutes = Math.round((now.getTime() - new Date(first.remindAt).getTime()) / 60_000);
-    const user = unpaid && (await store.findUser(db, first.userId));
-    if (user && (await unpaid.is(user))) {
-      // None until they subscribe (#1368). It's still claimed, so it never comes late once they do.
+    const user = await store.findUser(db, first.userId);
+    if (user && (user.pausedAt || (unpaid && (await unpaid.is(user))))) {
+      // None while paused (#1385) or until they subscribe (#1368). It's still claimed, so it never comes late after.
     } else if (lateMinutes * 60_000 > MAX_LATE_MS) {
       await skipText(db, text, `skipped: ${lateMinutes} minutes late`);
     } else {

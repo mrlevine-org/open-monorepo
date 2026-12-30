@@ -38,6 +38,7 @@ import {
   classLabel,
   whichTodoText,
   NO_TODOS_TEXT,
+  PAUSED_NOTE,
   PAUSED_TEXT,
   resumedText,
 } from "./format";
@@ -186,6 +187,7 @@ export async function handleIncoming(
     }
   }
   const owes = !!unpaid && (await unpaid.is(user));
+  const silent = owes || !!user.pausedAt; // no list or reminder is coming, so no reply says one is
   // Someone who'd pay gets the welcome that links to setup, unless their school does. Everyone else's
   // first reply is the Canvas welcome with the person's own link, whatever they texted first (Mr. Levine,
   // 2026-11-19: "this should be the welcome for everyone"); an invite code from a working-Canvas inviter picks their school.
@@ -214,6 +216,7 @@ export async function handleIncoming(
     if (keyword === "stop") await store.setOptedOut(db, user.id, true);
     if (keyword === "start") {
       await store.setOptedOut(db, user.id, false);
+      await store.setPaused(db, user.id, null); // its reply says their list is back on
       await store.setNextSendAt(db, user.id, nextSendAt(user, now)); // so a digest missed while opted out isn't sent right away
     }
     // The website's sign-up button texts START, so it also brings back anyone who texted STOP (Mr. Levine, 2026-11-05):
@@ -232,8 +235,8 @@ export async function handleIncoming(
     return;
   }
 
-  // PAUSE stops the daily list until RESUME, without the AI; reminders they asked for still come (Mr. Levine, 2026-12-12
-  // and 2026-12-16, #527, after 2 people asked to pause and kept getting lists). RESUME starts at the next list time, so
+  // PAUSE stops the daily list and reminders until RESUME, without the AI (Mr. Levine, 2026-12-30, #1385; lists alone
+  // from 2026-12-16, #527, after 2 people asked to pause and kept getting them). RESUME starts at the next list time, so
   // a list missed while paused isn't sent right away.
   const pauseWord = pauseWordOf(said);
   if (pauseWord) {
@@ -501,7 +504,7 @@ export async function handleIncoming(
   for (const action of interpretation.actions) {
     try {
       if (owes && action.type === "readEvents" && !action.hidden) continue; // no list until they subscribe, only how to
-      lines.push(await apply(action, { db, user, events, input: message.input, now, connectWords: connects.map((each) => each.word), after, owes }));
+      lines.push(await apply(action, { db, user, events, input: message.input, now, connectWords: connects.map((each) => each.word), after, silent }));
     } catch (error) {
       errors.push(`${action.type}: ${describe(error)}`);
       lines.push(`Sorry, something went wrong with one request (${action.type}). Try that part again.`);
@@ -519,10 +522,10 @@ export async function handleIncoming(
   // Dates that passed in the last 2 months were left off, and the reply says so (reflect 2026-11-15).
   const passed = interpretation.passed ?? [];
   if (passed.length) lines.push(passedText(passed, user.timeZone));
-  // What they add or change is saved, and the reply says how to get it (#1368). A first text's welcome has the price.
-  if (owes && !isNew && !errors.length && interpretation.actions.some(needsPaying)) {
+  // What they add or change is saved, and the reply says how to get it (#1368, #1385). A first text's welcome has the price.
+  if (silent && !isNew && !errors.length && interpretation.actions.some((action) => changesTexts(action) || (owes && action.type === "readEvents" && !action.hidden))) {
     const last = lines.pop();
-    lines.push(`${last ? `${last}${/[.!?]$/.test(last) ? "" : "."} ` : ""}${await subscribe()}`);
+    lines.push(`${last ? `${last}${/[.!?]$/.test(last) ? "" : "."} ` : ""}${owes ? await subscribe() : PAUSED_NOTE}`);
   }
 
   // A question about connecting ("did it connect") gets the connection's status, not silence (decided 2026-11-04).
@@ -602,13 +605,13 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-// What only does something once they subscribe: anything a list or a reminder would show.
-function needsPaying(action: Action): boolean {
+// Whether it changes what a coming list or reminder says, or when.
+function changesTexts(action: Action): boolean {
   if (action.type === "updateEvent") return !("done" in action && action.done !== undefined);
-  return action.type === "createEvent" || action.type === "updateUser" || (action.type === "readEvents" && !action.hidden);
+  return action.type === "createEvent" || action.type === "updateUser";
 }
 
-// Does one action and returns its line of the reply. Someone who `owes` isn't told when a text will come, since none will.
+// Does one action and returns its line of the reply. Someone `silent` isn't told when a text will come, since none will.
 async function apply(
   action: Action,
   {
@@ -619,8 +622,8 @@ async function apply(
     now,
     connectWords,
     after,
-    owes,
-  }: { db: D1Database; user: store.User; events: store.StoredEvent[]; input: string; now: Date; connectWords: string[]; after: { pull: boolean }; owes: boolean },
+    silent,
+  }: { db: D1Database; user: store.User; events: store.StoredEvent[]; input: string; now: Date; connectWords: string[]; after: { pull: boolean }; silent: boolean },
 ): Promise<string> {
   const titleOf = (eventId: string) => events.find((event) => event.id === eventId)?.title ?? "event";
 
@@ -639,7 +642,7 @@ async function apply(
       await store.createEvent(db, user.id, { title: action.title, dateTime, remindAt: asked ?? auto, repeat: action.repeat ?? null, input, allDay, appointment: action.appointment });
       if (action.repeat && dateTime) {
         const line = `Added: ${repeatLine(action.title, action.repeat, dateTime, user.timeZone, allDay)}`;
-        if (owes) return line;
+        if (silent) return line;
         if (action.repeat === "daily") return `${line}. I'll text you then.`;
         const first = `First one: ${(allDay ? formatDayForUser : formatForUser)(dateTime, user.timeZone, laterYear(dateTime, now, user.timeZone))}.`;
         // An all-day repeat's reminder is that day's digest, as for a one-time all-day event.
@@ -654,7 +657,7 @@ async function apply(
       }
       const added = `Added: ${eventLine({ id: "", title: action.title, dateTime: dateTime?.toISOString() ?? null, remindAt: null, done: false, repeat: null, allDay }, user.timeZone, now)}`;
       if (action.unsupportedRepeat) return `${added}. ${UNSUPPORTED_REPEAT_NOTE}`;
-      if (owes) return added;
+      if (silent) return added;
       if (allDay && action.remind && !named && dateTime) return `${added}. ${allDayRemindNote(user.sendTime, localDate(dateTime, user.timeZone) === localDate(now, user.timeZone))}`;
       if (asked && dateTime) return `${added}. ${reminderNote(asked, dateTime, user.timeZone)}`;
       if (action.remind) return `${added} (that time has passed, so no reminder)`;
@@ -740,7 +743,7 @@ async function apply(
         const namedAt = typeof action.remind === "object" && eventTime ? askedRemindAt(action.remind, eventTime, now, user.timeZone) : null;
         await store.updateEvent(db, user.id, action.eventId, { title: action.title, dateTime, done: action.done, remindAt: namedAt ?? (dateTime ? null : undefined), allDay: action.allDay });
         const line = eventLine({ ...updated, title: action.title ?? updated.title, dateTime: dateTime?.toISOString() ?? updated.dateTime, allDay: true }, user.timeZone);
-        if (owes && action.done === undefined) return `Updated: ${line}`;
+        if (silent && action.done === undefined) return `Updated: ${line}`;
         if (namedAt) return `${line}. I'll text you at ${formatTime(toLocal(namedAt, user.timeZone).toISOString().slice(11, 16))}.`;
         if (action.remind && eventTime) return `${line}. ${allDayRemindNote(user.sendTime, localDate(eventTime, user.timeZone) === localDate(now, user.timeZone))}`;
         if (action.done !== undefined && !action.title && !dateTime) return `${action.done ? "Done" : "Not done"}: ${line}`;
@@ -765,12 +768,12 @@ async function apply(
       const willRemind = remind && eventTime && eventTime > now;
       if (remind && !action.title && !dateTime && action.done === undefined) {
         if (!willRemind) return `${title} has already passed, so no reminder.`;
-        if (owes) return `Updated: ${eventLine(updated, user.timeZone)}`;
+        if (silent) return `Updated: ${eventLine(updated, user.timeZone)}`;
         return `${reminderNote(asked!, eventTime!, user.timeZone).replace(/.$/, ":")} ${eventLine(updated, user.timeZone)}`;
       }
       if (action.done !== undefined && !action.title && !dateTime) return `${action.done ? "Done" : "Not done"}: ${title}`;
       const line = `Updated: ${eventLine({ ...updated, title, dateTime: dateTime?.toISOString() ?? updated.dateTime, done: action.done ?? updated.done, allDay: false }, user.timeZone)}`;
-      if (owes) return line;
+      if (silent) return line;
       if (willRemind) return `${line}. ${reminderNote(asked!, eventTime!, user.timeZone)}`;
       const note = dateTime && !remind && !askedBefore && !updated.repeat && timingNote(title, dateTime, remindAt ?? null, user, now);
       return note ? `${line}\n${note}` : line;
