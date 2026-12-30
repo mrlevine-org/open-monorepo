@@ -121,8 +121,9 @@ async function signIn(body: Body | null, { db, output, now, allow }: Deps): Prom
 }
 
 // Signs a number in to its account, which joins first when it isn't here yet.
-async function enter(db: D1Database, channel: string, address: string, timeZone: string | null, now: Date): Promise<{ token: string; isNew: boolean }> {
+async function enter(db: D1Database, channel: string, address: string, timeZone: string | null, now: Date, guestId?: string): Promise<{ token: string; isNew: boolean }> {
   const { user, isNew } = await store.findOrCreateUser(db, channel, address);
+  if (guestId) await store.keepSetup(db, guestId, user.id); // before the welcome, which goes by what's on their list
   if (isNew) await join(db, user, timeZone, channel, now);
   const token = newToken();
   await store.addSession(db, token, user.id, now);
@@ -140,13 +141,13 @@ async function addGuest(body: Body | null, { db, now, allow }: Deps): Promise<Re
   return json({ token });
 }
 
-// A guest's first number. What they set up is theirs, unless that number has its own account: then they get that one.
+// A guest's first number. What they set up is theirs. When that number has its own account, it moves there.
 async function nameGuest(userId: string, address: string, { db, output, now }: Deps): Promise<Response> {
   if (await store.nameGuest(db, userId, output.name, address)) {
     await join(db, (await store.findUser(db, userId))!, null, output.name, now);
     return json({});
   }
-  const { token } = await enter(db, output.name, address, null, now);
+  const { token } = await enter(db, output.name, address, null, now, userId);
   await store.deleteUser(db, userId);
   return json({ token });
 }

@@ -1496,6 +1496,20 @@ export async function nameGuest(db: D1Database, userId: string, output: string, 
   return added.meta.changes > 0;
 }
 
+// Moves what a guest set up into the account their number already had (#1378): what they typed, their calendars, and
+// their Canvas login when the account has no working one. The account's own settings stay.
+export async function keepSetup(db: D1Database, guestId: string, userId: string) {
+  const working = "SELECT 1 FROM connections WHERE userId = ?2 AND input = 'canvas' AND brokenAt IS NULL";
+  await db.batch(
+    [
+      `UPDATE OR IGNORE events SET userId = ?2 WHERE userId = ?1 AND (externalId IS NULL OR input <> 'canvas' OR NOT EXISTS (${working}))`,
+      "UPDATE calendars SET userId = ?2 WHERE userId = ?1",
+      "DELETE FROM connections WHERE userId = ?2 AND input = 'canvas' AND brokenAt IS NOT NULL AND EXISTS (SELECT 1 FROM connections WHERE userId = ?1 AND input = 'canvas')",
+      "UPDATE OR IGNORE connections SET userId = ?2 WHERE userId = ?1",
+    ].map((sql) => db.prepare(sql).bind(guestId, userId)),
+  );
+}
+
 export async function deleteOldGuests(db: D1Database, before: Date) {
   const old = "SELECT id FROM users WHERE source = ?1 AND createdAt < ?2";
   await db.batch([...USER_TABLES.map((table) => `DELETE FROM ${table} WHERE userId IN (${old})`), `DELETE FROM users WHERE id IN (${old})`].map((sql) => db.prepare(sql).bind(GUEST, before.toISOString())));

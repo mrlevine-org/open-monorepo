@@ -244,19 +244,38 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
     },
   },
   {
-    name: "setting up with a number that has an account opens that one, and the setup is gone",
+    name: "setting up with a number that has an account opens that one, with what they put in and one working Canvas",
     run: async () => {
-      const t = setUp();
-      t.sqlite.exec(`INSERT INTO users (id) VALUES ('sam'); INSERT INTO contacts (userId, output, address) VALUES ('sam', 'Bandwidth', '${ADDRESS}')`);
-      const { token } = await t.ask("POST", "guest", {});
-      await t.ask("POST", "code", { phone: PHONE });
-      const wrong = await t.ask("POST", "phone", { phone: PHONE, code: t.wrong() }, token);
-      const joined = await t.ask("POST", "phone", { phone: PHONE, code: t.lastCode() }, token);
+      const after = async (own: string) => {
+        const t = setUp();
+        t.sqlite.exec(`INSERT INTO users (id, sendTime) VALUES ('sam', '09:00'); INSERT INTO contacts (userId, output, address) VALUES ('sam', 'Bandwidth', '${ADDRESS}');
+          INSERT INTO events (id, userId, title, dateTime, input) VALUES ('old', 'sam', 'Old', '2027-01-05T15:00:00Z', 'Bandwidth'); ${own}`);
+        const { token } = await t.ask("POST", "guest", {});
+        const guest = t.sqlite.prepare("SELECT id FROM users WHERE source = 'guest'").get()!.id;
+        t.sqlite.exec(`INSERT INTO events (id, userId, title, dateTime, input, externalId) VALUES ('typed', '${guest}', 'Dentist', '2027-01-05T15:00:00Z', 'app', NULL),
+            ('swim', '${guest}', 'Swim', '2027-01-05T15:00:00Z', 'calendar', 'ics:k:1'), ('essay', '${guest}', 'Essay', '2027-01-05T15:00:00Z', 'canvas', 'assignment:1');
+          INSERT INTO calendars (id, userId, name, url, site) VALUES ('k', '${guest}', 'Swim team', 'secret', 'example.org');
+          INSERT INTO connections (userId, input, domain, accessToken) VALUES ('${guest}', 'canvas', 'new.example.edu', 'new');`);
+        await t.ask("POST", "code", { phone: PHONE });
+        const wrong = await t.ask("POST", "phone", { phone: PHONE, code: t.wrong() }, token);
+        const joined = await t.ask("POST", "phone", { phone: PHONE, code: t.lastCode() }, token);
+        const all = (sql: string) => t.sqlite.prepare(sql).all().map((row) => Object.values(row).join(" "));
+        return {
+          answers: [wrong.status, wrong.token, (await t.ask("GET", "account", undefined, joined.token)).person?.phone, (await t.ask("GET", "account", undefined, token)).status],
+          users: all("SELECT id, sendTime FROM users"),
+          events: all("SELECT id FROM events WHERE userId = 'sam' ORDER BY id"),
+          kept: [...all("SELECT name FROM calendars WHERE userId = 'sam'"), ...all("SELECT domain FROM connections")],
+          texts: t.count("SELECT COUNT(*) FROM messages"),
+        };
+      };
+      const canvas = (brokenAt: string) => `INSERT INTO connections (userId, input, domain, accessToken, brokenAt) VALUES ('sam', 'canvas', 'old.example.edu', 'old', ${brokenAt});`;
+      const same = { answers: [400, undefined, PHONE, 401], users: ["sam 09:00"], texts: 0 };
+      const moved = { ...same, events: ["essay", "old", "swim", "typed"], kept: ["Swim team", "new.example.edu"] };
+      const sorted = (one: object) => Object.fromEntries(Object.entries(one).sort());
       return [
-        [[wrong.status, wrong.token], [400, undefined]],
-        [(await t.ask("GET", "account", undefined, joined.token)).person?.phone, PHONE],
-        [(await t.ask("GET", "account", undefined, token)).status, 401],
-        [[t.count("SELECT COUNT(*) FROM users"), t.count("SELECT COUNT(*) FROM messages")], [1, 0]],
+        [sorted(await after("")), sorted(moved)],
+        [sorted(await after(canvas("'2026-12-01T00:00:00Z'"))), sorted(moved)],
+        [sorted(await after(canvas("NULL"))), sorted({ ...same, events: ["old", "swim", "typed"], kept: ["Swim team", "old.example.edu"] })],
       ];
     },
   },
