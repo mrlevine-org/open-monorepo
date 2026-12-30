@@ -15,8 +15,9 @@ export function addDays(local: string, days: number): string {
 }
 
 // "Tue, Jan 5, 11:59 PM"
-export function formatDue(local: string | null): string {
+export function formatDue(local: string | null, allDay = false): string {
   if (!local) return "To do";
+  if (allDay) return asDate(local).toLocaleString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
   return asDate(local).toLocaleString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 

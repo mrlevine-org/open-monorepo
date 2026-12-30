@@ -5,7 +5,7 @@ import { addIcons } from "ionicons";
 import { arrowForwardOutline, logOutOutline, trashOutline } from "ionicons/icons";
 import { Api } from "./api";
 import { Loading, Problem } from "./parts";
-import { Store } from "./store";
+import { Store, wordsOf } from "./store";
 import { formatPhone } from "./time";
 
 addIcons({ arrowForwardOutline, logOutOutline, trashOutline });
@@ -57,8 +57,8 @@ export class ProfilePage {
       await act();
       this.store.forget();
       await this.router.navigateByUrl("/login", { replaceUrl: true });
-    } catch {
-      this.problem.set("That didn't work. Check your connection, then try again.");
+    } catch (error) {
+      this.problem.set(`That didn't work. ${wordsOf(error)}`);
     }
   }
 }

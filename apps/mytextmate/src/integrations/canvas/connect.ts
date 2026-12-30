@@ -1,4 +1,4 @@
-import { type Connect, newToken, TOKEN_PATTERN } from "../../core/connect";
+import { type Connect, LINK_MS, newToken, TOKEN_PATTERN } from "../../core/connect";
 import { encrypt } from "../../core/crypto";
 import type { Pull } from "../../core/digest";
 import type { Output } from "../../core/output";
@@ -104,6 +104,16 @@ export async function canvasPage(request: Request, context: CanvasPageContext): 
     return connect(context, { token: state, userId: link.userId, domain: link.domain, code, back: returnFor(url) });
   }
   return null;
+}
+
+// A school's Canvas login for someone who picked it in the app (#1335), where the app has already asked who they are and
+// which school. Null for one without the key on.
+export async function canvasLogin(db: D1Database, userId: string, domain: unknown, now: Date): Promise<string | null> {
+  if (typeof domain !== "string" || !Object.hasOwn(KNOWN_SCHOOLS, domain)) return null;
+  const token = newToken();
+  await store.createLink(db, token, { userId, purpose: canvasConnect.word, expiresAt: new Date(now.getTime() + LINK_MS) });
+  await store.setLinkDomain(db, token, domain, KNOWN_SCHOOLS[domain]);
+  return loginUrl(domain, token, RETURN);
 }
 
 // Swaps Canvas's one-time code for the student's tokens, saves them encrypted, and texts them that it worked.
@@ -264,7 +274,7 @@ async function knownSchool(db: D1Database, userId: string): Promise<{ domain: st
   return domain ? schoolOf(domain) : null;
 }
 
-function schoolOf(domain: string): { domain: string; name: string } {
+export function schoolOf(domain: string): { domain: string; name: string } {
   return { domain, name: KNOWN_SCHOOLS[domain] ?? domain };
 }
 

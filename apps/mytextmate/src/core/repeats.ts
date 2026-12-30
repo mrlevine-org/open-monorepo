@@ -97,6 +97,13 @@ export function withSkip(repeat: string, day: string, today: string): string {
   return `${kind}:${value}${kept.length ? `|skip:${kept.join(",")}` : ""}`;
 }
 
+// The rule with that skip taken back.
+export function withoutSkip(repeat: string, day: string): string {
+  const { kind, value, skips } = parse(repeat);
+  const kept = skips.filter((each) => each !== day);
+  return `${kind}:${value}${kept.length ? `|skip:${kept.join(",")}` : ""}`;
+}
+
 // 1 -> "1st", 22 -> "22nd", 13 -> "13th"
 function ordinal(n: number): string {
   const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th";

@@ -8,7 +8,7 @@
 import { isBlocked } from "./core/blocked";
 import { LINK_MS, newToken, SETTINGS_WORD, TOKEN_PATTERN } from "./core/connect";
 import { DEFAULT_MAX_ITEMS, DEFAULT_SHOW_CLASS } from "./core/defaults";
-import { buildDigest, type Pull } from "./core/digest";
+import { buildDigest, type Digest, type Pull } from "./core/digest";
 import { classLabel, eventLine, savedGreeting } from "./core/format";
 import { HIDEABLE_TYPES, type Matched } from "./core/hiding";
 import { GREETING_WORDS, NAME_WORDS, saveHiding, saveSettings, type Settings, shortWords } from "./core/preferences";
@@ -109,21 +109,10 @@ export async function settingsPage(request: Request, { db, now, pull }: { db: D1
     // button sends the whole form, and a problem saves nothing.
     const autosave = request.headers.get("Accept") === "application/json";
     if (!autosave && Object.keys(errors).length) return page(await settingsBody(db, user, now, lists, form, shown, errors), { status: 400, title: "Fix the settings marked below" });
-    const kept = formOf(user);
-    for (const field of Object.keys(errors) as (keyof Form)[]) Object.assign(form, { [field]: kept[field] });
-    const changes = changed(form, user, canvas);
-    if (Object.keys(changes).length) await saveSettings(db, user, changes, now);
-    const hiding = lists && shown ? await saveShown(db, user, lists, shown) : null;
-    if (hiding?.pull && pull) await pull(db, user.id, now).catch((error) => console.error(`Pull after settings for ${user.id} failed: ${error instanceof Error ? error.message : String(error)}`));
-    if (Object.keys(changes).length || hiding) {
-      const features = [...settingsFeatures({ ...changes, ...(hiding && { hide: ["page"] }) }), "settings" as const].filter((feature) => !user.featuresUsed.includes(feature));
-      if (features.length) await store.addFeatures(db, user.id, "featuresUsed", features);
-      const body = JSON.stringify({ ...changes, ...(hiding && { hid: ids(hiding.hid), showed: ids(hiding.showed) }) });
-      await store.logMessage(db, { userId: user.id, direction: "in", kind: "settings", channel: "web", body, actions: "updateUser", createdAt: now });
-    }
+    const saved = await saveForm(db, user, now, { form, errors, lists, shown, channel: "web", pull });
     if (autosave) {
       const problems = Object.fromEntries(Object.entries(errors).map(([field, message]) => [field, `${LABELS[field as keyof Form]}: ${message}`]));
-      return Response.json({ saved: [...Object.keys(changes), ...(hiding ? ["hidden"] : [])], errors: problems, preview: await previewSection(db, user, now) }, { headers: { "Cache-Control": "no-store" } });
+      return Response.json({ saved, errors: problems, preview: await previewSection(db, user, now) }, { headers: { "Cache-Control": "no-store" } });
     }
     // Back to the page, so reloading it never sends the form again.
     return new Response(null,{ status: 303, headers: { Location: `${url.pathname}?saved=1`, "Cache-Control": "no-store" } });
@@ -133,6 +122,54 @@ export async function settingsPage(request: Request, { db, now, pull }: { db: D1
   const saved = url.searchParams.has("saved");
   return page(await settingsBody(db, user, now, lists, formOf(user), lists && shownOf(user, lists), {}, saved), saved ? { title: "Saved" } : {});
 }
+
+// Saves every field without a problem, and what was hidden or shown. Returns what changed.
+async function saveForm(
+  db: D1Database,
+  user: store.User,
+  now: Date,
+  { form, errors, lists, shown, channel, pull }: { form: Form; errors: Errors; lists: CanvasLists | null; shown: Shown | null; channel: "web" | "app"; pull?: Pull },
+): Promise<string[]> {
+  const kept = formOf(user);
+  for (const field of Object.keys(errors) as (keyof Form)[]) Object.assign(form, { [field]: kept[field] });
+  const changes = changed(form, user, !!lists);
+  if (Object.keys(changes).length) await saveSettings(db, user, changes, now);
+  const hiding = lists && shown ? await saveShown(db, user, lists, shown) : null;
+  if (hiding?.pull && pull) await pull(db, user.id, now).catch((error) => console.error(`Pull after settings for ${user.id} failed: ${error instanceof Error ? error.message : String(error)}`));
+  if (!Object.keys(changes).length && !hiding) return [];
+  const features = [...settingsFeatures({ ...changes, ...(hiding && { hide: ["page"] }) }), "settings" as const].filter((feature) => !user.featuresUsed.includes(feature));
+  if (features.length) await store.addFeatures(db, user.id, "featuresUsed", features);
+  const body = JSON.stringify({ ...changes, ...(hiding && { hid: ids(hiding.hid), showed: ids(hiding.showed) }) });
+  await store.logMessage(db, { userId: user.id, direction: "in", kind: "settings", channel, body, actions: "updateUser", createdAt: now });
+  return [...Object.keys(changes), ...(hiding ? ["hidden"] : [])];
+}
+
+// A person's settings as the app shows them (#1335): the page's, and what they hid from Canvas.
+export function appSettings(user: store.User) {
+  const { classes = [], groups = [], types = [] } = user.muted;
+  return { ...formOf(user), hiddenCourses: classes, hiddenGroups: groups, hiddenTypes: types };
+}
+
+// Saves what the app changed, by the page's own rules. Returns the problems, in words for the person.
+export async function saveAppSettings(db: D1Database, user: store.User, now: Date, change: Record<string, unknown>, pull: Pull): Promise<string[]> {
+  const lists = (await store.findConnection(db, user.id, "canvas")) ? await canvasLists(db, user, now) : null;
+  const { hiddenCourses, hiddenGroups, hiddenTypes, showClass, days, ...fields } = { ...appSettings(user), ...change };
+  const data = new FormData();
+  for (const [name, value] of Object.entries(fields)) data.set(name, String(value));
+  for (const day of listOf(days)) data.append("days", String(day));
+  if (showClass === true) data.set("showClass", "on");
+  const { form, errors } = readForm(data, user, !!lists);
+  const shown: Shown | null = lists && {
+    classes: lists.courses.map((course) => course.id).filter((id) => !listOf(hiddenCourses).includes(id)),
+    groups: lists.groups.map((group) => group.id).filter((id) => !listOf(hiddenGroups).includes(id)),
+    types: HIDEABLE_TYPES.map((item) => item.type).filter((type) => !listOf(hiddenTypes).includes(type)),
+    items: [],
+  };
+  await saveForm(db, user, now, { form, errors, lists, shown, channel: "app", pull });
+  return Object.values(errors);
+}
+
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
 function formOf(user: store.User): Form {
   return {
@@ -439,14 +476,21 @@ function range(from: number, to: number): number[] {
 
 // The next list as it will go out, built as of its send time from what's saved now (Canvas updates it before sending).
 // A list that's due (a new time that already passed today) is going out now, unless today's already went.
-async function previewSection(db: D1Database, user: store.User, now: Date): Promise<string> {
+// The next daily list, or null when every day is skipped. `due` is going out now; `unchanged` won't be sent, since a quiet
+// list goes out once, then not again until it would say something different (see sendDigest).
+export async function nextList(db: D1Database, user: store.User, now: Date): Promise<{ at: Date; due: boolean; unchanged: boolean; digest: Digest } | null> {
   const due = user.nextSendAt && Date.parse(user.nextSendAt) <= now.getTime() && !(await store.sentOn(db, user.id, localDate(now, user.timeZone)));
   const saved = user.nextSendAt && Date.parse(user.nextSendAt) > now.getTime() ? new Date(user.nextSendAt) : null;
   const at = due ? now : (saved ?? nextSendAt(user, now));
-  if (!at) return `<h2>Your next list</h2>\n<p>No list is coming: every day is skipped.</p>`;
+  if (!at) return null;
   const digest = await buildDigest(db, user, at, { preview: true });
-  // A quiet list goes out once, then not again until it would say something different (see sendDigest).
-  const unchanged = digest.quiet && digest.quiet === user.quietKey;
+  return { at, due: !!due, unchanged: !!digest.quiet && digest.quiet === user.quietKey, digest };
+}
+
+async function previewSection(db: D1Database, user: store.User, now: Date): Promise<string> {
+  const next = await nextList(db, user, now);
+  if (!next) return `<h2>Your next list</h2>\n<p>No list is coming: every day is skipped.</p>`;
+  const { at, due, unchanged, digest } = next;
   return `<h2>Your next list</h2>
 <p>${due ? "Going out now" : escapeHtml(formatForUser(at, user.timeZone))}${unchanged ? ". It won't be sent: it says the same as your last one, so I'll stay quiet until something comes up." : ""}</p>
 <div class="text">${escapeHtml(digest.body)}</div>`;

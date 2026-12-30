@@ -20,11 +20,11 @@
             <ion-accordion-group [value]="open()" (ionChange)="opened($event)">
               @for (item of items(); track item.id) {
                 @if (item.source === "text") {
-                  <ion-accordion [value]="item.id" [class.new-event]="item.id.startsWith('new-')">
+                  <ion-accordion [value]="item.id" [class.new-event]="store.added.has(item.id)">
                     <ion-item slot="header" class="event">
                       <img slot="start" class="source" [src]="image(item)" alt="MyTextMate">
                       <ion-label>
-                        <p class="when">{{ formatDue(item.due) }}</p>
+                        <p class="when">{{ formatDue(item.due, item.allDay) }}@if (item.repeats) {, {{ item.repeats }}}</p>
                         <p>@if (item.course && settings.showClass) {{{ item.course }}&nbsp;}@if (item.type) {{{ item.type }}:&nbsp;}{{ item.title || "(unnamed event)" }}</p>
                       </ion-label>
                     </ion-item>
@@ -47,7 +47,7 @@
                         </ion-item>
                       }
                       <ion-item>
-                        <ion-input type="datetime-local" label="Event Date:" labelPlacement="stacked" helperText="With no date, it's a to-do." [value]="item.due" (ionInput)="store.saveItem({ ...item, due: $event.detail.value || null }, true)" />
+                        <ion-input type="datetime-local" label="Event Date:" labelPlacement="stacked" [helperText]="item.repeats ? 'Moves only the next one. To change or stop the repeat, text MyTextMate.' : 'With no date, it\'s a to-do.'" [value]="item.due" (ionInput)="setDue(item, $event.detail.value ?? '')" />
                       </ion-item>
                       <ion-button class="delete" color="danger" (click)="store.deleteItem(item.id)"><ion-icon slot="start" aria-hidden="true" name="trash-outline" />Delete</ion-button>
                     </div>
@@ -56,7 +56,7 @@
                   <ion-item class="event">
                     <img slot="start" class="source" [src]="image(item)" [alt]="sourceName(item)">
                     <ion-toggle [checked]="!item.hidden" (ionChange)="store.saveItem({ ...item, hidden: !$event.detail.checked })">
-                      <span class="when">{{ formatDue(item.due) }}</span><br>
+                      <span class="when">{{ formatDue(item.due, item.allDay) }}</span><br>
                       @if (item.course && settings.showClass) {{{ item.course }}&nbsp;}@if (item.type) {{{ item.type }}:&nbsp;}{{ item.title }}
                     </ion-toggle>
                   </ion-item>
@@ -136,9 +136,6 @@
               <ion-item>
                 <ion-toggle [checked]="settings.showClass" (ionChange)="store.saveSettings({ showClass: $event.detail.checked })">Show me the course where each event was created</ion-toggle>
               </ion-item>
-              <ion-item>
-                <ion-toggle [checked]="settings.showCompleted" (ionChange)="store.saveSettings({ showCompleted: $event.detail.checked })">Show me events that I check off in my Canvas to-do list</ion-toggle>
-              </ion-item>
             }
           </div>
         }
@@ -150,9 +147,13 @@
             <ion-button (click)="loadList()">Try again</ion-button>
           } @else if (store.list(); as list) {
             @if (list.goesOut) {
-              <p>Your next text, {{ list.goesOut }}. Tap an event when you finish it.</p>
+              @if (list.quiet) {
+                <p>No text until something new comes up. Your last one already said this:</p>
+              } @else {
+                <p>Your next text, {{ list.goesOut }}.@if (list.items.length || list.todos.length) { Tap an event when you finish it.}</p>
+              }
               <div class="text">
-                <p>{{ list.opener }}</p>
+                <p class="opener">{{ list.opener }}</p>
                 @for (row of list.items; track row.id) {
                   <button type="button" role="checkbox" class="finish" [attr.aria-checked]="row.done" (click)="store.finish(row.id, !row.done)">
                     <ion-icon aria-hidden="true" [name]="row.done ? 'checkmark-circle' : 'ellipse-outline'" />

@@ -5,7 +5,7 @@ import type { IncomingMessage } from "./core/input";
 import { sendQueued } from "./core/send";
 import { rollPastRepeats, sendDueReminders } from "./core/reminders";
 import { markPraise } from "./praise";
-import { clearOldWording, deleteInactiveUsers, deleteOldLinks, deleteOldSendLocks, deleteOldSignIns, deletePastEvents, listPendingTexts, recordDelivery } from "./core/store";
+import { clearOldWording, deleteDoneEvents, deleteInactiveUsers, deleteOldLinks, deleteOldSendLocks, deleteOldSignIns, deletePastEvents, listPendingTexts, recordDelivery } from "./core/store";
 import { toLocal } from "./core/time";
 import { bandwidthConfig } from "./integrations/bandwidth/client";
 import { canvasConnect, canvasPage } from "./integrations/canvas/connect";
@@ -20,6 +20,7 @@ import { textOnlyPage } from "./textOnly";
 import { ICON_256, ICON_32 } from "./icons";
 import { parseSignature, sendDueReports } from "./schoolReport";
 import { SESSION_MS, signInApi } from "./signIn";
+import { appApi } from "./appApi";
 import { newSettingsLink, settingsPage, settingsUrl } from "./settings";
 import { invitePage, inviteTexts, joinWord } from "./invite";
 import { sendWinbackInvite } from "./winback";
@@ -105,8 +106,10 @@ export default {
       jobs.push(deleteOldSendLocks(due.db, new Date(due.now.getTime() - 7 * DAY).toISOString().slice(0, 10)));
       jobs.push(deleteOldLinks(due.db, new Date(due.now.getTime() - 30 * DAY)));
       jobs.push(deleteOldSignIns(due.db, due.now, new Date(due.now.getTime() - SESSION_MS)));
-      // Once a day, at 8:00 UTC (3 or 4 AM Eastern, before any list): accounts unused for 2 years are deleted.
+      // Once a day, at 8:00 UTC (3 or 4 AM Eastern, before any list): what was checked off in the app and accounts unused
+      // for 2 years are deleted.
       if (due.now.getUTCHours() === 8) {
+        jobs.push(deleteDoneEvents(due.db));
         jobs.push(
           deleteInactiveUsers(due.db, new Date(due.now.getTime() - 730 * DAY)).then((count) => {
             if (count) console.log(`Deleted ${count} accounts unused for 2 years`);
@@ -310,6 +313,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     const allow = async () => (await env.SIGN_IN_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "none" })).success;
     const signIn = await signInApi(request, { db: env.DB, output: outputsOf(env).Bandwidth, now: new Date(), allow });
     if (signIn) return signIn;
+    const app = await appApi(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0] });
+    if (app) return app;
     // The Canvas link's preview card (see canvas/connect.ts), from the website's files.
     if (url.pathname === "/site/img/og-canvas.png") return env.ASSETS.fetch(request);
     const settings = await settingsPage(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0] });

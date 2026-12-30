@@ -20,10 +20,10 @@ export function eventLine(event: StoredEvent, timeZone: string, now = new Date()
 
 // The title, plus the class of a pulled item: "Essay 2 (ENC1101)" (decided 2026-10-28). Lists also mark a quiz,
 // "Quiz: Chapter 5 (MAC 1105)" (decided 2026-11-03); replies leave it out, as "Hidden: Fri, Nov 6: Club fair".
+// One picked in the app shows its kind the same way, "Exam: Biology" (#1335).
 function named(event: StoredEvent, withType = false): string {
-  const type = withType && event.externalId ? typeLabel(event.externalId, event.title) : null;
-  const shown = event.externalId ? withoutClass(lockdownShort(event.title), event.course) : event.title;
-  const title = type ? `${type}: ${shown}` : shown;
+  const type = withType && shownType(event);
+  const title = type ? `${type}: ${shownTitle(event)}` : shownTitle(event);
   return event.course ? `${title} (${event.course})` : title;
 }
 
@@ -49,6 +49,14 @@ function withoutClass(title: string, course: string | null | undefined): string 
 // A class as lists and replies show it: the school's short form when it has one ("MAC 1105"), or the full code.
 export function classLabel(course: Course): string {
   return course.label ?? course.code;
+}
+
+export function shownType(event: StoredEvent): string | null {
+  return event.externalId ? typeLabel(event.externalId, event.title) : (event.type ?? null);
+}
+
+export function shownTitle(event: StoredEvent): string {
+  return event.externalId ? withoutClass(lockdownShort(event.title), event.course) : event.title;
 }
 
 // How a user's daily lists open, like legacy's: "Yo Sam", or "Yo" with no name (roadmap step 9, decided 2026-10-29).
@@ -128,18 +136,11 @@ export function pullFailedText(sources: string[], list: string | undefined): str
 // The daily list also stops at `maxItems`, counting in list order (dated items, then to-dos), and ends "+3 more. Reply
 // MORE to see them." (see moreLine), and leaves a pulled item's class off when `showClass` is false (roadmap step 9,
 // decided 2026-10-30, like legacy's maxAssignments and includeClass).
-export function digestText({
-  upcoming: allUpcoming,
-  todos: allTodos,
-  timeZone,
-  days,
-  now,
-  hello,
-  maxItems = null,
-  showClass = true,
-  headsUp,
-  next,
-}: {
+export function digestText(list: DigestList): string {
+  return partsText(digestParts(list));
+}
+
+interface DigestList {
   upcoming: StoredEvent[];
   todos: StoredEvent[];
   timeZone: string;
@@ -150,13 +151,23 @@ export function digestText({
   showClass?: boolean;
   headsUp?: string; // the exam heads-up, right under the opener (see exams.ts)
   next?: StoredEvent; // with nothing dated in range, the next thing after it, named like an empty list's "Next up"
-}): string {
+}
+
+// A list in parts, so the app can show it as it's texted with each item its own button (#1335).
+export interface DigestParts {
+  opener: string; // everything above the items
+  items: { event: StoredEvent; when: string; text: string }[];
+  todos: { event: StoredEvent; text: string }[];
+  more: string;
+}
+
+export function digestParts({ upcoming: allUpcoming, todos: allTodos, timeZone, days, now, hello, maxItems = null, showClass = true, headsUp, next }: DigestList): DigestParts {
   const upcoming = maxItems === null ? allUpcoming : allUpcoming.slice(0, maxItems);
   const todos = maxItems === null ? allTodos : allTodos.slice(0, maxItems - upcoming.length);
   const more = allUpcoming.length + allTodos.length - upcoming.length - todos.length;
-  if (!upcoming.length && !todos.length) return greeted(hello, days === "all" ? "All clear: nothing coming up." : `All clear: nothing ${inRange(days)}.`);
-
-  const sections: string[] = [];
+  if (!upcoming.length && !todos.length) {
+    return { opener: greeted(hello, days === "all" ? "All clear: nothing coming up." : `All clear: nothing ${inRange(days)}.`), items: [], todos: [], more: "" };
+  }
 
   const lines = [
     hello
@@ -165,21 +176,30 @@ export function digestText({
   ];
   if (headsUp) lines.push(headsUp);
   if (!upcoming.length) lines.push(next && days !== "all" ? `Nothing ${inRange(days)}. Next up: ${eventLine(next, timeZone)}.` : "Nothing coming up.");
-  for (const event of upcoming) {
-    const date = new Date(event.dateTime!);
-    // A reply ("what's coming up", "show everything") shows a later year's; the daily list, a week ahead, doesn't need it.
-    const withYear = !hello && laterYear(date, now, timeZone);
-    const when = event.allDay ? formatDayForUser(date, timeZone, withYear) : formatForUser(date, timeZone, withYear);
-    const shown = showClass ? event : { ...event, course: null };
-    lines.push("", `${dayTag(date, now, timeZone)}${when}`, `${named(shown, true)}${event.done ? " (done)" : ""}`);
-  }
-  sections.push(lines.join("\n"));
+  const text = (event: StoredEvent) => named(showClass ? event : { ...event, course: null }, true);
+  return {
+    opener: lines.join("\n"),
+    items: upcoming.map((event) => {
+      const date = new Date(event.dateTime!);
+      // A reply ("what's coming up", "show everything") shows a later year's; the daily list, a week ahead, doesn't need it.
+      const withYear = !hello && laterYear(date, now, timeZone);
+      const when = event.allDay ? formatDayForUser(date, timeZone, withYear) : formatForUser(date, timeZone, withYear);
+      return { event, when: `${dayTag(date, now, timeZone)}${when}`, text: `${text(event)}${event.done ? " (done)" : ""}` };
+    }),
+    todos: todos.map((event) => ({ event, text: text(event) })),
+    more: more ? moreLine(more) : "",
+  };
+}
 
+export function partsText({ opener, items, todos, more }: DigestParts): string {
   // One to-do a line (Mr. Levine, 2026-11-12, after a user with 8 to-dos asked for "no spaces in between"), each
   // starting "- " right under "To do:", so a long one that wraps still reads as one item (Mr. Levine, 2026-11-13).
-  if (todos.length) sections.push(`To do:\n${todos.map((event) => `- ${event.title}`).join("\n")}`);
-  if (more) sections.push(moreLine(more));
-  return sections.join("\n\n");
+  return [
+    opener,
+    ...items.map(({ when, text }) => `${when}\n${text}`),
+    ...(todos.length ? [`To do:\n${todos.map(({ text }) => `- ${text}`).join("\n")}`] : []),
+    ...(more ? [more] : []),
+  ].join("\n\n");
 }
 
 // The daily list's last line when it stops at its cap: reply MORE for only the rest (Mr. Levine, 2026-11-20; it said
@@ -198,7 +218,7 @@ export function moreText(upcoming: StoredEvent[], todos: StoredEvent[], timeZone
     const when = event.allDay ? formatDayForUser(date, timeZone, laterYear(date, now, timeZone)) : formatForUser(date, timeZone, laterYear(date, now, timeZone));
     return `${dayTag(date, now, timeZone)}${when}\n${named(event, true)}`;
   });
-  if (todos.length) items.push(`To do:\n${todos.map((event) => `- ${event.title}`).join("\n")}`);
+  if (todos.length) items.push(`To do:\n${todos.map((event) => `- ${named(event, true)}`).join("\n")}`);
   return items.join("\n\n");
 }
 

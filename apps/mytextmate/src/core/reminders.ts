@@ -18,6 +18,14 @@ export function autoRemindAt(dateTime: Date, user: store.User, now: Date): Date 
   return (!digest || dateTime < digest) && remindAt > now ? remindAt : null;
 }
 
+// The reminder of an event moved to `dateTime`: one asked for at its time moves with it, a repeat keeps its own as early
+// as before, and any other gets a fresh automatic one, or none if the next digest shows it first. Undefined leaves it.
+export function movedRemindAt(event: store.StoredEvent, dateTime: Date, user: store.User, now: Date): Date | null | undefined {
+  if (event.repeat === "daily" || (event.remindAt !== null && event.remindAt === event.dateTime)) return dateTime;
+  if (!event.repeat) return autoRemindAt(dateTime, user, now);
+  return event.remindAt && event.dateTime ? new Date(dateTime.getTime() - (Date.parse(event.dateTime) - Date.parse(event.remindAt))) : undefined;
+}
+
 // Runs every minute, next to the digest: sends each due reminder once. A user's reminders due at the same minute go
 // out as one text, so 3 tasks at 6 AM don't mean 3 texts at 5 AM (decided 2026-10-27).
 // `outputs` maps an output name (e.g. "Bandwidth") to the output that sends through it.

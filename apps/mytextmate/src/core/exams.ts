@@ -8,6 +8,7 @@ import { localDate } from "./schedule";
 //   "Exams: BSC 1010 tomorrow, CHM 1045 in 3 days."
 // An exam is a title with "exam", "midterm" or "test" as a whole word, but not a review, study guide or the like (61 of
 // 829 partner-school "exam" titles were). Canvas items are named by their class, texted events by their title.
+// One marked as an exam in the app is one, whatever its title (#1335).
 
 export const EXAM_DAYS = 7;
 const MAX_NAMED = 3;
@@ -29,7 +30,7 @@ export function examHeadsUp(events: StoredEvent[], now: Date, timeZone: string, 
   const seen = new Set<string>();
   const exams: { name: string; days: number }[] = [];
   for (const event of events) {
-    if (!event.dateTime || event.done || !isExam(event.title)) continue;
+    if (!event.dateTime || event.done || !(event.type === "Exam" || isExam(event.title))) continue;
     const days = Math.round((Date.parse(localDate(new Date(event.dateTime), timeZone)) - today) / DAY);
     if (days < 0 || days > EXAM_DAYS) continue;
     const name = (showClass && event.course) || event.title;
