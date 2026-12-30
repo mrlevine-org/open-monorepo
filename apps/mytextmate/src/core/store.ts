@@ -604,7 +604,7 @@ export async function lastOutBodySince(db: D1Database, userId: string, since: Da
 export async function listUnscheduledUsers(db: D1Database): Promise<User[]> {
   const { results } = await db
     .prepare(
-      `SELECT ${USER_COLUMNS} FROM users WHERE optedOut = 0 AND pausedAt IS NULL AND nextSendAt IS NULL
+      `SELECT ${USER_COLUMNS} FROM users WHERE optedOut = 0 AND pausedAt IS NULL AND nextSendAt IS NULL AND source IS NOT '${GUEST}'
         AND (importedAt IS NULL OR EXISTS (SELECT 1 FROM messages AS m WHERE m.userId = users.id)) LIMIT 100`,
     )
     .all<UserRow>();
@@ -617,7 +617,7 @@ export async function claimDueDigests(db: D1Database, now: Date, staleBefore: Da
   const { results } = await db
     .prepare(
       `UPDATE users SET queuedFor = nextSendAt
-      WHERE optedOut = 0 AND pausedAt IS NULL AND nextSendAt <= ? AND (queuedFor IS NULL OR queuedFor <> nextSendAt OR nextSendAt <= ?)
+      WHERE optedOut = 0 AND pausedAt IS NULL AND source IS NOT '${GUEST}' AND nextSendAt <= ? AND (queuedFor IS NULL OR queuedFor <> nextSendAt OR nextSendAt <= ?)
       RETURNING id AS userId, nextSendAt AS dueAt`,
     )
     .bind(now.toISOString(), staleBefore.toISOString())
@@ -847,7 +847,7 @@ export async function listDueReminders(db: D1Database, now: Date): Promise<DueRe
       `SELECT events.id AS eventId, events.userId, events.title, events.dateTime, events.remindAt, events.repeat,
         COALESCE(users.timeZone, ?) AS timeZone FROM events
         JOIN users ON users.id = events.userId
-      WHERE events.remindedAt IS NULL AND events.remindAt <= ? AND events.done = 0 AND events.hidden = 0 AND users.optedOut = 0
+      WHERE events.remindedAt IS NULL AND events.remindAt <= ? AND events.done = 0 AND events.hidden = 0 AND users.optedOut = 0 AND users.source IS NOT '${GUEST}'
       LIMIT 100`,
     )
     .bind(DEFAULT_TIME_ZONE, now.toISOString())
@@ -1465,6 +1465,40 @@ export async function deleteSession(db: D1Database, token: string) {
 
 export async function deleteOtherSessions(db: D1Database, userId: string, token: string) {
   await db.prepare("DELETE FROM sessions WHERE userId = ? AND tokenHash != ?").bind(userId, await tokenHash(token)).run();
+}
+
+// --- Guests: someone setting up, who gives their number at the end of it (#1373) ---
+
+// A guest is a user with this as their source and no contact, so nothing can text them. Their number makes them a person;
+// without one, they're deleted after a day.
+export const GUEST = "guest";
+
+// The new guest's ID, or null when `max` others came since `since`.
+export async function addGuest(db: D1Database, timeZone: string | null, now: Date, { since, max }: { since: Date; max: number }): Promise<string | null> {
+  const id = crypto.randomUUID();
+  const { meta } = await db
+    .prepare("INSERT INTO users (id, source, timeZone, createdAt) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM users WHERE source = ?2 AND createdAt > ?5) < ?6")
+    .bind(id, GUEST, timeZone, now.toISOString(), since.toISOString(), max)
+    .run();
+  return meta.changes ? id : null;
+}
+
+export async function isGuest(db: D1Database, userId: string): Promise<boolean> {
+  return !!(await db.prepare("SELECT 1 FROM users WHERE id = ? AND source = ?").bind(userId, GUEST).first());
+}
+
+// Gives a guest their number. False when it already has its own account, and nothing changes.
+export async function nameGuest(db: D1Database, userId: string, output: string, address: string): Promise<boolean> {
+  const [added] = await db.batch([
+    db.prepare("INSERT INTO contacts (userId, output, address) VALUES (?, ?, ?) ON CONFLICT (output, address) DO NOTHING").bind(userId, output, address),
+    db.prepare("UPDATE users SET source = NULL WHERE id = ?1 AND source = ?2 AND EXISTS (SELECT 1 FROM contacts WHERE userId = ?1)").bind(userId, GUEST),
+  ]);
+  return added.meta.changes > 0;
+}
+
+export async function deleteOldGuests(db: D1Database, before: Date) {
+  const old = "SELECT id FROM users WHERE source = ?1 AND createdAt < ?2";
+  await db.batch([...USER_TABLES.map((table) => `DELETE FROM ${table} WHERE userId IN (${old})`), `DELETE FROM users WHERE id IN (${old})`].map((sql) => db.prepare(sql).bind(GUEST, before.toISOString())));
 }
 
 // Moves a person to a new number, which starts with a clean record. False when it's someone else's already.

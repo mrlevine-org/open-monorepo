@@ -34,6 +34,7 @@ MyTextMate collects only what it needs to send each student their reminders.
 | Messages in and out | To deliver the service, support students, and find and fix the service's mistakes | Wording deleted after 30 days |
 | Sign-in codes for the app | To check that a phone number is the person's own | Only scrambled (SHA-256); deleted after a day |
 | Which phones are signed in to the app | To keep the person signed in | Until they sign out, or 90 days unused |
+| What someone puts in while setting up, before giving their number | To show them their own list first | A day, unless they give their number |
 | Whether someone subscribes, and Stripe's ID for them (once subscriptions start) | To know who has paid; the card and receipts stay with Stripe | While the account is in use |
 | Web request logs (Canvas connection pages) | Security and troubleshooting | Cloudflare's log retention |
 

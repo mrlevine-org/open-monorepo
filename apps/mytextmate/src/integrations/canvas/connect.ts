@@ -140,7 +140,8 @@ async function connect(
     expiresAt: tokens.expires_in ? new Date(now.getTime() + tokens.expires_in * 1000).toISOString() : null,
   });
   const user = await store.findUser(db, userId);
-  if (user) await textUser(db, outputs, { userId, kind: "notice", body: connectedText(user.sendTime, user.skipDays), actions: "connected" }); // connecting counts as active (src/core/active.ts)
+  const guest = await store.isGuest(db, userId); // setting up, with no number to text yet
+  if (user && !guest) await textUser(db, outputs, { userId, kind: "notice", body: connectedText(user.sendTime, user.skipDays), actions: "connected" }); // connecting counts as active (src/core/active.ts)
   if (domain === partner()?.domain) await saveSchoolProfile(db, userId, domain, tokens.access_token);
   // The first pull right away, so "what's coming up" shows assignments before the next digest. Canvas once refused the
   // first request with a 403 less than a second after the login was made, and the same login worked minutes later
@@ -151,7 +152,7 @@ async function connect(
     await new Promise((resolve) => setTimeout(resolve, FIRST_PULL_RETRY_MS));
     await pull(db, userId, now).catch((again) => console.error(failed(again)));
   });
-  return page(connectedPage(settingsLink && (await settingsLink(userId).catch(() => null))));
+  return page(connectedPage(guest ? null : settingsLink && (await settingsLink(userId).catch(() => null))));
 }
 
 // Our partner school's weekly usage report lists each student by legal name and school email (school reports,
