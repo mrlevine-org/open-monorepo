@@ -1,14 +1,11 @@
-// Subscriptions (#1338, ADR 0005): $2 a month or $20 a year after 30 days free, for people who join once they start.
+// Subscriptions (#1338, ADR 0006): $2 a month or $20 a year, for people who join once they start, with no free trial.
 // Everyone here before that is free for good, and so are students whose school pays.
 // The Worker secret SUBSCRIPTIONS turns them on, as JSON (see .dev.vars.example). Without it everyone is free and nothing
 // here can charge anyone. Paying happens on Stripe's own pages, so no card number ever reaches us, and Stripe tells us
 // what changed at /webhooks/stripe. Buying in the phone apps goes through the stores (#1339).
 
 import * as store from "./core/store";
-import { localDate } from "./core/schedule";
 
-const DAY = 86_400_000;
-const FREE_DAYS = 30;
 const PAGE = "https://app.mytextmate.com/account/subscription";
 const API = "https://api.stripe.com/v1/";
 const VERSION = "2024-06-20"; // of Stripe's API, so a change there waits until we choose it
@@ -16,7 +13,7 @@ const MAX_AGE_S = 300; // a webhook older than this is refused, so a copied one 
 const MAX_BODY = 200_000;
 
 export interface Selling {
-  start: string; // the first day, "2027-02-01": who joins from then on pays after 30 days
+  start: string; // the first day, "2027-02-01": who joins from then on pays
   key: string;
   webhookSecret: string;
   monthly: string; // Stripe's price IDs
@@ -24,9 +21,8 @@ export interface Selling {
 }
 
 export interface Subscription {
-  status: "free" | "trial" | "active" | "pastDue" | "paused" | "ended";
+  status: "free" | "none" | "active" | "pastDue" | "paused";
   paidBy: string | null; // the school that pays, or null
-  trialEnds: string | null; // the first day that isn't free, in their time zone
 }
 
 export function sellingFrom(saved: string | undefined): Selling | null {
@@ -43,40 +39,34 @@ export function sellingFrom(saved: string | undefined): Selling | null {
 }
 
 const live = (saved: store.SavedSubscription | null) => !!saved && saved.status !== "ended";
-const freeUntil = (joined: string) => new Date(Date.parse(joined) + FREE_DAYS * DAY);
 
 // Whether they're paid up. `payer` is the school that pays for its students.
-export async function subscriptionOf(db: D1Database, user: store.User, selling: Selling | null, payer: { name: string; domain: string } | null, now: Date): Promise<Subscription> {
-  const is = (status: Subscription["status"], more: Partial<Subscription> = {}): Subscription => ({ status, paidBy: null, trialEnds: null, ...more });
+export async function subscriptionOf(db: D1Database, user: store.User, selling: Selling | null, payer: { name: string; domain: string } | null): Promise<Subscription> {
+  const is = (status: Subscription["status"], paidBy: string | null = null): Subscription => ({ status, paidBy });
   if (!selling) return is("free");
   const { joined, domain, saved } = await store.findSubscription(db, user.id);
-  if (saved && live(saved)) return is(saved.status);
+  if (saved && saved.status !== "ended") return is(saved.status);
   if (Date.parse(joined) < Date.parse(selling.start)) return is("free");
-  if (payer && domain === payer.domain) return is("active", { paidBy: payer.name });
-  const end = freeUntil(joined);
-  return now < end ? is("trial", { trialEnds: localDate(end, user.timeZone) }) : is("ended");
+  if (payer && domain === payer.domain) return is("active", payer.name);
+  return is("none");
 }
 
 // The page on Stripe where they subscribe, or null when there's nothing for them to pay.
 export async function checkoutPage(db: D1Database, user: store.User, selling: Selling, payer: Parameters<typeof subscriptionOf>[3], plan: "monthly" | "yearly", now: Date): Promise<string | null> {
-  const { status } = await subscriptionOf(db, user, selling, payer, now);
-  if (status !== "trial" && status !== "ended") return null;
-  const { joined, saved } = await store.findSubscription(db, user.id);
-  // Subscribing early never costs them free days. Stripe wants a first payment at least 2 days off, or right away.
-  const end = freeUntil(joined);
-  const later = end.getTime() - now.getTime() > 2 * DAY + 3_600_000 ? String(Math.floor(end.getTime() / 1000)) : "";
+  const { status } = await subscriptionOf(db, user, selling, payer);
+  if (status !== "none") return null;
+  const { saved } = await store.findSubscription(db, user.id);
   const asked = {
     mode: "subscription",
     "line_items[0][price]": selling[plan],
     "line_items[0][quantity]": "1",
     "subscription_data[metadata][mytextmateUser]": user.id,
-    ...(later && { "subscription_data[trial_end]": later }),
     ...(saved?.customerId && { customer: saved.customerId }),
     success_url: PAGE,
     cancel_url: PAGE,
   };
   // Asking twice in a day opens the same page, which can only be paid once, so two taps never make two subscriptions.
-  const once = [user.id, plan, saved?.subscriptionId ?? "first", later, now.toISOString().slice(0, 10)].join(":");
+  const once = [user.id, plan, saved?.subscriptionId ?? "first", now.toISOString().slice(0, 10)].join(":");
   return (await stripe<{ url: string }>(selling, "POST", "checkout/sessions", asked, once)).url;
 }
 
@@ -149,7 +139,7 @@ interface StripeSubscription {
 function statusOf({ status, pause_collection: paused }: StripeSubscription): store.SavedSubscription["status"] | null {
   switch (status) {
     case "active":
-    case "trialing": // paid up until their free days end
+    case "trialing": // a gift given in Stripe
       return paused ? "paused" : "active";
     case "paused":
       return "paused";

@@ -3,7 +3,6 @@ import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, Ion
 import { Api, type Plan, Problem as Refused } from "./api";
 import { Loading, Problem } from "./parts";
 import { Store } from "./store";
-import { formatDay } from "./time";
 
 @Component({
   selector: "app-subscription",
@@ -12,9 +11,9 @@ import { formatDay } from "./time";
     <ion-content>
       <div class="container">
         @if (subscription(); as subscription) {
-          @if (subscription.status === "trial" || subscription.status === "ended") {
+          @if (subscription.status === "none") {
             <h1 class="heading">Subscribe</h1>
-            <p>{{ subscription.trialEnds && subscription.status === "trial" ? "MyTextMate is free for you until " + formatDay(subscription.trialEnds) + "." : "Your free 30 days are over." }}</p>
+            <p>Your list, texted to you every day. Cancel any time.</p>
             @if (problem(); as text) { <app-problem [text]="text" /> }
             <ion-segment aria-label="Plan" [value]="plan()" (ionChange)="plan.set($any($event.detail.value))">
               <ion-segment-button value="monthly"><ion-label>Monthly</ion-label></ion-segment-button>
@@ -62,7 +61,6 @@ export class SubscriptionPage {
   protected readonly plan = signal<Plan>("yearly");
   protected readonly busy = signal(false);
   protected readonly problem = signal("");
-  protected readonly formatDay = formatDay;
 
   protected async go(asked: Promise<string | null>): Promise<void> {
     this.problem.set("");

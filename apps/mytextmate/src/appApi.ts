@@ -143,7 +143,7 @@ async function payments({ selling, allow }: Deps, page: (selling: Selling) => Pr
 
 async function account(user: store.User, { db, now, selling, payer }: Deps): Promise<Response> {
   const [subscription, contacts, connection, { courses, groups }, calendars, dated, hidden, todos] = await Promise.all([
-    subscriptionOf(db, user, selling, payer, now),
+    subscriptionOf(db, user, selling, payer),
     store.listContacts(db, user.id),
     store.findConnection(db, user.id, "canvas"),
     store.listCourses(db, user.id),
