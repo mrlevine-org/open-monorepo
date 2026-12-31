@@ -45,6 +45,7 @@ Decisions for the whole repo, one short page each: what was decided, why, and th
 | [0039](0039-open-once-in-a-new-repo.md) | Open once, in a new repo, and never rewrite it again (finishes 0002) | 2026-12-28 |
 | [0040](0040-no-daily-limit-for-the-agent.md) | The agent has no daily limit (changes 0033, 0038) | 2026-12-28 |
 | [0041](0041-shared-parts-own-looks-one-editor.md) | Websites share parts, keep their own looks, and are edited where they live (will replace heyyy as a product in 0013) | 2026-12-29 |
+| [0042](0042-how-a-page-is-edited-online.md) | How a page is edited online: drafts, notes, publishing and undo (settles part of 0041) | 2026-12-30 |
 
 Recorded in closed issues instead, all 2026-11-30:
 

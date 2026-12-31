@@ -26,5 +26,5 @@ The trade-offs: an owner can't change colors or layout alone. MyTextMate's site 
 ## Still to decide
 
 - How one sign-in works across sites on different domains. Student records stay in classroom ([0018](0018-one-mr-levine-brand.md)).
-- How the editor publishes a change, and how an owner undoes one.
+- How the editor publishes a change, and how an owner undoes one. Settled in [0042](0042-how-a-page-is-edited-online.md) on 2026-12-30.
 - Whether the request box goes before the editor is online, or after.
