@@ -396,8 +396,6 @@ then `wrangler d1 delete mytextmate-drill --skip-confirmation`. First drill: 5 s
   syllabus or OCR needed) is active. US 11,444,898 (narrower: claim 1 needs syllabus reminders by API or OCR) expired
   2026-09-13. Weigh the patents when choosing the open-source license (Apache 2.0, for one, grants a patent license with
   the code).
-- The fictitious name MyTextMate (owned by Lazy Texts, LLC, Florida registration G21000084245) expires 2026-12-31:
-  Mr. Levine renews it on sunbiz.org before then.
 - Ideas from move day (2026-11-02), for a reflect to weigh: (1) a list a carrier refuses for a fixable reason (too long)
   is resent shorter on its own, from the delivery report, instead of waiting for a reflect to spot it; (2) `npm run
   test:ai` retries a miss once and reports only misses that happen twice, since about 3% of runs miss at random and each
