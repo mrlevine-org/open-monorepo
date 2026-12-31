@@ -13,3 +13,12 @@ photo 164105e3832ca6ed
 photo 100cf358513ffa96
 photo 151265eb5302a7e1
 photo 55d20953df00eaf7
+# The home page's pictures with their words taken out (#1430). They show the made-up name Olivia and five schools' names,
+# already on the live site. Mr. Levine's OK, 2026-12-30.
+photo 79ab986498e30382
+photo cce29e5123e7638f
+photo a59b106e7f703a83
+photo f4b2e1bef95fef0a
+photo b7cd668dd1bed394
+photo 78ca83957c4e1edc
+photo 58b23450bfc01d8e
