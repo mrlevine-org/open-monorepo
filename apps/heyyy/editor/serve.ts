@@ -42,8 +42,7 @@ const address = (file: string) => `/${file.replace(/(_?index)?\.md$/, "").replac
 let saves: Promise<unknown> = Promise.resolve();
 // When several pages change in one build, Hugo can show one's old words cut up by its new ones (seen in 0.166), and it
 // stays that way. So changes from outside wait their turn, behind the page's own saves, and each gets its own build.
-watch(content, { recursive: true }, (_, file) => {
-  if (!file || file.endsWith(".saving")) return;
+const outside = (file: string) => {
   saves = saves.then(async () => {
     try {
       if (refreshCopy(file)) await built(address(file), hash(readFileSync(join(content, file), "utf8")), 3000);
@@ -51,7 +50,25 @@ watch(content, { recursive: true }, (_, file) => {
       // The file is mid-change; its next event brings it up to date.
     }
   });
-});
+};
+// Each folder is watched, not each file: a save swaps the file for a new one, and on Linux a watch stays with the old one.
+const watched = new Set<string>();
+function watchFolder(folder: string) {
+  if (watched.has(folder)) return;
+  watched.add(folder);
+  watch(join(content, folder), (_, name) => {
+    if (!name || name.endsWith(".saving")) return;
+    const file = join(folder, name);
+    if (!statSync(join(content, file), { throwIfNoEntry: false })?.isDirectory()) {
+      watched.delete(file); // a folder that's gone, so it's watched again if it comes back
+      return outside(file);
+    }
+    watchFolder(file);
+    for (const inside of readdirSync(join(content, file))) outside(join(file, inside));
+  }).on("error", () => watched.delete(folder));
+}
+watchFolder("");
+for (const entry of readdirSync(content, { recursive: true }) as string[]) if (statSync(join(content, entry)).isDirectory()) watchFolder(entry);
 
 const origin = `http://127.0.0.1:${HUGO}`;
 const hugo = spawn(
