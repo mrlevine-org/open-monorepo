@@ -127,7 +127,7 @@ Charlie Levine, Founder, Lazy Texts, LLC (d/b/a MyTextMate), charlie@mytextmate.
 | 1.3.5 Identify Input Purpose (Level AA) | Supports | The fields asking for the user's own details, their phone number and name, are marked as such (autocomplete) so browsers can fill them. |
 | 1.4.3 Contrast (Minimum) (Level AA) | Supports | Text meets 4.5:1 (3:1 for large text), in light and dark mode on the Canvas pages. |
 | 1.4.4 Resize Text (Level AA) | Supports | At 200% zoom, nothing is cut off and there is no sideways scrolling. Texts follow the phone's text size. |
-| 1.4.5 Images of Text (Level AA) | Partially Supports | Two home page illustrations show words as part of the picture (a sample text message, and a "before and after" image); their text alternatives give those words in full. All other text is real text. |
+| 1.4.5 Images of Text (Level AA) | Supports | Words are real text, including those on the home page's pictures (December 30, 2026). What's left is part of a picture of something else: a phone's or the app's own screen, a calendar and a name tag. |
 | 1.4.10 Reflow (Level AA) | Supports | Every page reads at 320 pixels wide with no sideways scrolling. |
 | 1.4.11 Non-text Contrast (Level AA) | Supports | Fields, buttons and focus rings meet 3:1. The carousels' numbered buttons were measured at 3.8:1 or more against the page at phone, tablet and desktop widths (December 30, 2026). |
 | 1.4.12 Text Spacing (Level AA) | Supports | With WCAG's increased line, letter, word and paragraph spacing, no text is cut off or overlaps. |
