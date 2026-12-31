@@ -16,7 +16,7 @@
 .w-slider-arrow-right:focus-visible,
 .w-slider-dot:focus-visible { outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 4px #43608c; }
 
-/* The home page's "WCAG 2.1 Compliant" opens the accessibility report (Mr. Levine, 2026-11-06), looking like the
+/* The home page's "Built to meet WCAG 2.1 AA" opens the accessibility report (Mr. Levine, 2026-11-06), looking like the
    words it was, plus an underline so it reads as a link. */
 .wcag-link {
   color: inherit;
