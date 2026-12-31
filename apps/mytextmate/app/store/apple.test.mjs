@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { appStore } from "./apple.mjs";
-import { notes, words } from "./words.mjs";
+import { ageRating, notes, words } from "./words.mjs";
 
 const folder = mkdtempSync(join(tmpdir(), "pictures-"));
 for (const name of ["iphone-1-preview.jpg", "iphone-2-events.jpg", "ipad-1-preview.jpg"]) writeFileSync(join(folder, name), name);
@@ -19,6 +19,7 @@ function pretend(versions, more = {}) {
     "GET apps/app/appStoreVersions": versions.map(([id, versionString, appVersionState]) => ({ id, attributes: { versionString, appVersionState } })),
     "GET apps/app/appInfos": [{ id: "old", attributes: { state: "READY_FOR_DISTRIBUTION" } }, { id: "info", attributes: { state: "PREPARE_FOR_SUBMISSION" } }],
     "GET appInfos/info/appInfoLocalizations": [{ id: "name" }],
+    "GET appInfos/info/ageRatingDeclaration": { id: "age" },
     "GET appStoreVersions/live/appStoreReviewDetail": { id: "d1", attributes: { contactFirstName: "Pat", contactEmail: "kept" } },
     "GET reviewSubmissions": [],
     ...more,
@@ -53,6 +54,7 @@ test("filling makes the version, and sends nothing to the reviewers", async () =
   assert.equal(version.relationships.build.data.id, "build");
   assert.equal(of("PATCH appStoreVersionLocalizations/page")[0].attributes.description, words.description);
   assert.equal(of("PATCH appInfoLocalizations/name")[0].attributes.subtitle, words.subtitle);
+  assert.deepEqual(of("PATCH ageRatingDeclarations/age")[0].attributes, ageRating);
   const [detail] = of("POST appStoreReviewDetails");
   assert.equal(detail.attributes.demoAccountName, "5555550100");
   assert.equal(detail.attributes.contactEmail, "kept");

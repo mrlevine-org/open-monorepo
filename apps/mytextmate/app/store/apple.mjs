@@ -8,7 +8,7 @@ import { createHash, createPrivateKey, sign } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { notes, words } from "./words.mjs";
+import { ageRating, notes, words } from "./words.mjs";
 
 const API = "https://api.appstoreconnect.apple.com/v1/";
 const LOCALE = "en-US";
@@ -66,6 +66,9 @@ export function appStore(token, { fetch = globalThis.fetch, wait = (ms) => new P
     const [name] = (await ask("GET", `appInfos/${info.id}/appInfoLocalizations?filter[locale]=${LOCALE}`)).data;
     await ask("PATCH", `appInfoLocalizations/${name.id}`, { type: "appInfoLocalizations", id: name.id, attributes: { subtitle } });
     log("Its words are in.");
+    const { data: age } = await ask("GET", `appInfos/${info.id}/ageRatingDeclaration`);
+    await ask("PATCH", `ageRatingDeclarations/${age.id}`, { type: "ageRatingDeclarations", id: age.id, attributes: ageRating });
+    log("Its age questions are answered.");
 
     // The reviewer's sign-in. Who Apple calls stays as it was on the last version, and never shows here.
     const detailOf = async (id) => (await ask("GET", `appStoreVersions/${id}/appStoreReviewDetail`)).data;
