@@ -1,0 +1,57 @@
+# MyTextMate's App Store page, without the clicking (#1339, apps/mytextmate/app/store). Started by hand on main, one step at
+# a time, and each needs Mr. Levine's go: fill makes the version, submit sends it to Apple's reviewers, and release gives an
+# approved one to everyone. phone.yml makes the build first.
+# Secrets, in the "stores" environment: the 3 for Apple in phone.yml, and STORE_REVIEW, the demo account as JSON:
+# {"phone":"","code":""}, the same as the Worker's.
+name: store
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        type: choice
+        options: [fill, submit, release]
+        required: true
+      build:
+        description: The build number, to fill
+        type: string
+permissions:
+  contents: read
+concurrency: store
+defaults:
+  run:
+    working-directory: apps/mytextmate/app
+jobs:
+  apple:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: stores
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Take the pictures
+        if: inputs.step == 'fill'
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm start > "$RUNNER_TEMP/app.log" 2>&1 &
+          curl --silent --output /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://localhost:8100 || { cat "$RUNNER_TEMP/app.log"; exit 1; }
+          node store/pictures.mjs "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@v5
+        if: inputs.step == 'fill'
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: error
+      - name: Tell Apple
+        env:
+          KEY: ${{ secrets.APPLE_KEY }}
+          KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          STORE_REVIEW: ${{ inputs.step == 'fill' && secrets.STORE_REVIEW || '' }}
+          STEP: ${{ inputs.step }}
+          NUMBER: ${{ inputs.build }}
+        run: node store/apple.mjs "$STEP" "$NUMBER" "$RUNNER_TEMP/pictures"
