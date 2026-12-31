@@ -44,3 +44,17 @@ The demo account never gets texts. To see what a text looks like, tap Home, then
 To delete an account: Account, then Profile, then Delete Account.
 Connecting a school opens that school's own Canvas login, which needs a student account there. Everything else works without it.
 The app is free today, and nothing is sold in it. The Subscription tab says so. A few people still have a subscription from the old version, which they can cancel in their iPhone's Settings. We plan to add a paid plan later. When we do, we will first send an update that uses In-App Purchase for your review.`;
+
+// Apple's age questions, answered for what's in the app. Change one here when the app changes.
+export const ageRating = {
+  advertising: false,
+  ageAssurance: false,
+  datingAndRelationships: false,
+  gunsOrOtherWeapons: "NONE",
+  healthOrWellnessTopics: false,
+  messagingAndChat: false, // between people; texts with MyTextMate aren't in the app
+  parentalControls: false,
+  sharedLocation: false,
+  socialMedia: false,
+  userGeneratedContent: false, // shown to others; what someone adds is only on their own list
+};
