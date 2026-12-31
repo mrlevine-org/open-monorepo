@@ -6,7 +6,7 @@
   "scripts": {
     "start": "ng serve --host 0.0.0.0",
     "build": "ng build",
-    "test": "node test/screens.mjs",
+    "test": "node --test store/*.test.mjs && node test/screens.mjs",
     "phone": "ng build --configuration production,live && node scripts/phone.mjs",
     "live": "ng serve --configuration live --host 0.0.0.0"
   },
