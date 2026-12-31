@@ -27,3 +27,4 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0021](0021-one-theme-in-the-monorepo.md) | heyyy's theme is one folder in the monorepo, with everything in it; PaperMod updates adopted by hand (replaces 0018 and the theme parts of 0006) | 2026-12-09 |
 | [0022](0022-workers-ai-agent-with-previews.md) | heyyy's own Workers AI agent answers requests, and owners approve a preview (replaces the Claude Code parts of 0020) | 2026-12-11 |
 | [0023](0023-photos-in-requests.md) | Owners send photos with a request, and every photo has alt text | 2026-12-12 |
+| [0024](0024-edit-on-the-page.md) | Edit on the page: tap a page's words to change them | 2026-12-26 |

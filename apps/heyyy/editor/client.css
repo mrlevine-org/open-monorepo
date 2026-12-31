@@ -1,0 +1,104 @@
+#tap-to-edit { position: fixed; z-index: 1000; inset: auto 0 0; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; padding: 0 16px max(16px, env(safe-area-inset-bottom)); pointer-events: none; color: #fff; font: 500 16px/1.3 system-ui, sans-serif; }
+#tap-to-edit [hidden], #tap-to-edit .message:empty { display: none !important; }
+#tap-to-edit > * { pointer-events: auto; }
+#tap-to-edit { transform: translateY(var(--tap-to-edit-lift, 0)); }
+#tap-to-edit button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+#tap-to-edit button[aria-pressed="true"] { background: #ffffff38; }
+#tap-to-edit button:focus-visible, #tap-to-edit input:focus-visible { outline: 3px solid #8ab4ff; outline-offset: 1px; }
+#tap-to-edit button[aria-disabled="true"] { opacity: .35; cursor: default; }
+#tap-to-edit .corner { display: flex; align-items: center; gap: 10px; }
+#tap-to-edit .saves { display: flex; gap: 2px; padding: 4px; border-radius: 26px; background: #2b2b31; box-shadow: 0 4px 16px #0007; }
+#tap-to-edit .pencil { width: 56px; height: 56px; background: #2f6fed; box-shadow: 0 4px 16px #0007; }
+#tap-to-edit .pencil.is-on { background: #1d7a46; }
+#tap-to-edit .message { order: -1; max-width: min(320px, 100%); padding: 10px 16px; border-radius: 20px; background: #2b2b31; box-shadow: 0 4px 16px #0007; }
+#tap-to-edit .message.bad { background: #8c1d18; }
+#tap-to-edit .bar { align-self: center; box-sizing: border-box; max-width: 100%; padding: 6px; border-radius: 28px; background: #2b2b31; box-shadow: 0 4px 20px #0008, 0 0 0 1px #ffffff26; }
+#tap-to-edit .tools, #tap-to-edit .links { display: flex; align-items: center; justify-content: center; gap: 6px; }
+#tap-to-edit .links { width: min(420px, calc(100vw - 44px)); margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #ffffff26; }
+#tap-to-edit input { flex: 1; min-width: 0; height: 44px; box-sizing: border-box; margin: 0; padding: 0 14px; border: 0; border-radius: 22px; background: #16161a; color: #fff; font: inherit; }
+#tap-to-edit input::placeholder { color: #b5b5bd; }
+/* Eight buttons fit the narrowest phone. */
+#tap-to-edit .tools { gap: 2px; }
+#tap-to-edit .tools button { flex: 0 1 44px; min-width: 28px; }
+#tap-to-edit .tools .save { flex: none; margin-left: 4px; width: 56px; border-radius: 22px; background: #1d7a46; }
+@media (hover: hover) {
+  #tap-to-edit button:not([aria-disabled="true"]):hover { background: #ffffff26; }
+  #tap-to-edit .pencil:hover, #tap-to-edit .pencil.is-on:hover, #tap-to-edit .tools .save:hover { filter: brightness(1.15); }
+  #tap-to-edit .pencil:hover { background: #2f6fed; }
+  #tap-to-edit .pencil.is-on:hover, #tap-to-edit .tools .save:hover { background: #1d7a46; }
+  .tap-to-edit-on [data-edit]:not(.tap-to-edit-open):hover { background: #5b8def2e; }
+}
+/* The site's own button for going back to the top shares this corner. */
+.top-link { bottom: 92px !important; right: 24px !important; }
+.tap-to-edit-on .top-link { display: none !important; }
+#tap-to-edit .found { display: flex; flex-direction: column; margin-bottom: 6px; }
+#tap-to-edit .found button { width: 100%; padding: 0 14px; border-radius: 12px; place-items: center start; font: inherit; }
+.tap-to-edit-on [data-edit] { scroll-margin: 80px 0 120px; cursor: text; border-radius: 4px; box-shadow: 0 0 0 4px #5b8def14; background: #5b8def14; }
+/* A step and a table hold blocks of their own, so only an edge shows they can be tapped. */
+.tap-to-edit-on li.step[data-edit], .tap-to-edit-on table[data-edit] { background: none; box-shadow: 0 0 0 2px #5b8def55; cursor: pointer; }
+.tap-to-edit-on li.step[data-edit] { border-radius: 8px; }
+.tap-to-edit-on :is(td, th)[data-edit] { box-shadow: none; border-radius: 0; min-width: 44px; }
+.tap-to-edit-on :is(td, th)[data-edit]:empty::after { content: "\00a0"; }
+.tap-to-edit-on :is(p, blockquote, figure, .highlight, pre)[data-edit]:has(img, video, code) { cursor: pointer; }
+.tap-to-edit-on [data-edit][data-tap-to-edit-note] { box-shadow: -4px 0 0 4px #d98a00; }
+/* The + between blocks: a thin line, as wide as the page, so it's easy to hit. */
+.tap-to-edit-add { display: block !important; counter-increment: none !important; list-style: none; margin: 6px 0 !important; padding: 0 !important; }
+.tap-to-edit-add::before, .tap-to-edit-add::after { content: none !important; }
+.tap-to-edit-add button { display: flex; align-items: center; justify-content: center; width: 100%; height: 32px; margin: 0; padding: 0; border: 0; color: #7ea6f4; cursor: pointer; background: linear-gradient(#5b8def66, #5b8def66) center / 100% 1px no-repeat; }
+.tap-to-edit-add svg { box-sizing: border-box; width: 28px; height: 28px; padding: 4px; border-radius: 50%; background: #24477f; color: #fff; }
+.tap-to-edit-add button:has(span) svg { border-radius: 14px 0 0 14px; }
+.tap-to-edit-add span { box-sizing: border-box; height: 28px; padding: 0 12px 0 2px; border-radius: 0 14px 14px 0; background: #24477f; color: #fff; font: 600 14px/28px system-ui, sans-serif; }
+.tap-to-edit-add button:focus-visible { outline: 3px solid #5b8def; }
+.tap-to-edit-total { margin: 8px 0; font-size: 16px; color: var(--secondary, #666); }
+.tap-to-edit-total.over { color: #c2410c; font-weight: 600; }
+:root[data-theme="dark"] .tap-to-edit-total.over { color: #fdba74; }
+.tap-to-edit-new { margin-block: 8px; min-height: 1.6em; }
+
+.tap-to-edit-sheet { box-sizing: border-box; position: fixed; inset: auto 0 0; width: min(560px, 100%); max-width: 100%; max-height: calc(var(--tap-to-edit-seen, 100dvh) - 24px); margin: 0 auto; padding: 8px 16px max(20px, env(safe-area-inset-bottom)); border: 0; border-radius: 20px 20px 0 0; overflow: auto; overscroll-behavior: contain; transform: translateY(var(--tap-to-edit-lift, 0)); background: #232329; color: #fff; font: 500 16px/1.4 system-ui, sans-serif; }
+.tap-to-edit-sheet::backdrop { background: #0008; }
+.tap-to-edit-sheet .top { display: flex; align-items: center; justify-content: space-between; }
+.tap-to-edit-sheet h2, .tap-to-edit-sheet h3 { margin: 0; font-size: 20px; line-height: 1.3; color: #fff; }
+.tap-to-edit-sheet h2:focus { outline: none; }
+.tap-to-edit-sheet h3 { margin: 24px 0 8px; font-size: 16px; color: #c9c9d1; }
+.tap-to-edit-sheet p { margin: 0 0 12px; color: #fff; }
+.tap-to-edit-sheet button { min-height: 44px; border: 0; border-radius: 12px; background: #3a3a43; color: #fff; font: inherit; cursor: pointer; }
+.tap-to-edit-sheet .top button { display: grid; place-items: center; width: 44px; margin-right: -8px; border-radius: 50%; background: none; }
+.tap-to-edit-sheet :is(button, input, textarea):focus-visible { outline: 3px solid #8ab4ff; outline-offset: 1px; }
+.tap-to-edit-sheet [hidden] { display: none !important; }
+.tap-to-edit-sheet .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+.tap-to-edit-sheet .choices button { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; text-align: left; }
+.tap-to-edit-sheet .choices svg { flex: none; }
+.tap-to-edit-sheet .choices span { overflow: hidden; overflow-wrap: anywhere; }
+.tap-to-edit-sheet .choices .bad { color: #ffb4ab; }
+.tap-to-edit-sheet button:disabled { opacity: .4; cursor: default; }
+.tap-to-edit-sheet .field { margin: 0 0 18px; }
+.tap-to-edit-sheet .field > label { display: block; margin-bottom: 4px; font-weight: 600; color: #fff; }
+.tap-to-edit-sheet small { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 400; color: #c9c9d1; }
+.tap-to-edit-sheet label small { display: inline; }
+.tap-to-edit-sheet :is(input[type="text"], textarea) { box-sizing: border-box; display: block; width: 100%; min-height: 48px; margin: 0; padding: 10px 14px; border: 1px solid #8a8a94; border-radius: 12px; background: #16161a; color: #fff; font: inherit; font-size: 16px; }
+.tap-to-edit-sheet ::placeholder { color: #b5b5bd; opacity: 1; }
+.tap-to-edit-sheet textarea.code { font-family: ui-monospace, monospace; white-space: pre; overflow-x: auto; }
+.tap-to-edit-sheet input[type="file"] { width: 100%; min-height: 44px; font: inherit; color: #fff; }
+.tap-to-edit-sheet .field img { display: block; max-width: 100%; max-height: 220px; margin: 0 0 10px; border-radius: 8px; background: #fff; }
+.tap-to-edit-sheet .picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.tap-to-edit-sheet .pick { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 22px; background: #3a3a43; color: #fff; cursor: pointer; }
+.tap-to-edit-sheet .pick:has(:checked) { background: #2456b8; }
+.tap-to-edit-sheet .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.tap-to-edit-sheet .chip { padding: 0 14px; margin-bottom: 8px; border-radius: 22px; background: #2456b8; }
+.tap-to-edit-sheet .chip::after { content: " ×"; }
+.tap-to-edit-sheet .found { display: grid; gap: 4px; margin-top: 8px; }
+.tap-to-edit-sheet .found button { padding: 8px 14px; text-align: left; background: #2f2f37; }
+.tap-to-edit-sheet .wrong { color: #ffb4ab; }
+.tap-to-edit-sheet .wrong:empty { display: none; }
+.tap-to-edit-sheet .send { width: 100%; min-height: 52px; border-radius: 26px; background: #1d7a46; font-weight: 600; }
+.tap-to-edit-on .tap-to-edit-open { background: none; box-shadow: none; outline: 2px solid #5b8def !important; outline-offset: 6px; white-space: pre-wrap; overflow-wrap: break-word; }
+/* An open answer clips what's outside it, which would cut the outline off. */
+.tap-to-edit-on details[open]::details-content { overflow: visible; }
+.tap-to-edit-on details::details-content { transition: none; }
+.tap-to-edit-gone { opacity: .25; pointer-events: none; }
+.tap-to-edit-open li > p { margin: 0 !important; }
+.tap-to-edit-failed { max-width: min(520px, calc(100vw - 32px)); margin: auto; padding: 20px; border: 0; border-radius: 12px; background: #fff; color: #1f1f23; font: 16px/1.5 system-ui, sans-serif; }
+.tap-to-edit-failed::backdrop { background: #0009; }
+.tap-to-edit-failed h2 { margin: 0 0 8px; font-size: 20px; }
+.tap-to-edit-failed textarea { width: 100%; box-sizing: border-box; min-height: 120px; margin: 12px 0; padding: 8px; font: inherit; }
+.tap-to-edit-failed button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: #1f1f23; color: #fff; font: inherit; }

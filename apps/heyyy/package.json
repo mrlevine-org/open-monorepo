@@ -6,13 +6,25 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "check": "tsc --noEmit",
-    "test": "tsc --noEmit && node --test \"test/*.test.ts\""
+    "check": "tsc --noEmit && tsc --noEmit -p editor",
+    "test": "tsc --noEmit && tsc --noEmit -p editor && node --test \"test/*.test.ts\"",
+    "edit": "node editor/serve.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261129.1",
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^24.19.4",
     "aws4fetch": "^1.0.20",
+    "esbuild": "^0.28.2",
+    "markdown-it": "^15.2.1",
+    "prosemirror-commands": "^1.7.3",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-markdown": "^1.14.3",
+    "prosemirror-model": "^1.26.0",
+    "prosemirror-schema-list": "^1.6.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-view": "^1.45.0",
     "typescript": "^7.0.2",
     "wrangler": "^4.170.0"
   },
