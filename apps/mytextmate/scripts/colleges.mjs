@@ -1,7 +1,8 @@
 // The college list behind "Find your college" (#1447): every U.S. college with its fall headcount, its tuition and its
 // Canvas address, when we can match one.
 //
-//   node scripts/colleges.mjs        writes public/site/data/colleges.json
+//   node scripts/colleges.mjs        writes public/site/data/colleges.json, and each one's website in college-sites.json,
+//                                  which src/colleges.ts compares with a signer's address
 //
 // Headcount is everyone taking classes for credit in the fall, full-time or part-time, counted once. Tuition is a year's
 // in-state tuition and fees. Both are from IPEDS, the federal college survey; addresses are from Canvas's public school
@@ -54,7 +55,7 @@ async function canvasSchools() {
 
 const plain = (name) => name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ").replace(/\b(the|at|of|in|main campus|campus)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
 // "https://www.ucf.edu/about" is "ucf.edu".
-const site = (address) => address.toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").split(".").slice(-2).join(".");
+const site = (address) => address.toLowerCase().replace(/^https?:\/\//, "").replace(/\.?(\/.*)?$/, "").split(".").slice(-2).join(".");
 
 const [colleges, enrollment, costs, schools] = await Promise.all([survey(`HD${YEAR}`), survey(`EF${YEAR}A`), survey(`IC${YEAR}_AY`), canvasSchools()]);
 const students = new Map(enrollment.filter((row) => row.EFALEVEL === "1").map((row) => [row.UNITID, Number(row.EFTOTLT)]));
@@ -75,10 +76,11 @@ const sites = group(list, (college) => college.site);
 const rows = list
   .map(({ name, state, students, tuition, site, key }) => {
     const domain = (names.get(key).length === 1 && only(byName.get(key))) || (sites.get(site)?.length === 1 && only(bySite.get(site))) || "";
-    return [name, state, students, tuition, domain];
+    return [name, state, students, tuition, domain, site];
   })
   .sort((a, b) => b[2] - a[2]);
 
 mkdirSync("public/site/data", { recursive: true });
-writeFileSync("public/site/data/colleges.json", JSON.stringify({ year: YEAR, colleges: rows }).replaceAll("],[", "],\n["));
+writeFileSync("public/site/data/colleges.json", JSON.stringify({ year: YEAR, colleges: rows.map((row) => row.slice(0, 5)) }).replaceAll("],[", "],\n["));
+writeFileSync("public/site/data/college-sites.json", JSON.stringify(rows.map((row) => [row[0], row[5]])).replaceAll("],[", "],\n["));
 console.log(`${rows.length} colleges, ${rows.filter((row) => row[4]).length} with a Canvas address, ${rows.filter((row) => row[3]).length} with tuition`);
