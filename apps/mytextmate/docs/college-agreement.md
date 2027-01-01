@@ -28,7 +28,6 @@ This agreement is between Lazy Texts, LLC, a Florida company that runs MyTextMat
 ## Renewing
 
 - Nothing renews on its own. We ask before the end, and you decide.
-- If more than half of your students use MyTextMate, we look at the price together before you renew.
 
 ## What we don't promise
 
