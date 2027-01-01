@@ -23,7 +23,7 @@ import { parseSignature, sendDueReports } from "./schoolReport";
 import { appleLinks, forPhoneApp } from "./phoneApp";
 import { reviewFrom, SESSION_MS, signInApi } from "./signIn";
 import { appApi } from "./appApi";
-import { collegesApi, deleteOldQuotes } from "./colleges";
+import { collegesApi, deleteOldQuotes, sitesIn, visitorCode } from "./colleges";
 import { canvasKey } from "./integrations/canvas/key";
 import { payingSchools } from "./partner";
 import { newSettingsLink, settingsPage, settingsUrl } from "./settings";
@@ -314,9 +314,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     // A college signing itself up (see colleges.ts). Until COLLEGES_OPEN is "true", the pages aren't there.
     const open = (env as { COLLEGES_OPEN?: string }).COLLEGES_OPEN === "true";
     if (!open && /^\/(colleges|legal\/college-agreement)(\.html)?\/?$/.test(url.pathname)) return sitePage(await env.ASSETS.fetch(new Request(new URL("/colleges/none", url))));
-    const allow = async () => (await env.COLLEGE_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "none" })).success;
-    const college = open && (await collegesApi(request, { db: env.DB, email: env.EMAIL, now: new Date(), allow, keyOf: canvasKey, later: (work) => ctx.waitUntil(work) }));
-    if (college) return college;
+    if (open && url.pathname.startsWith("/api/quote")) {
+      const visitor = request.headers.get("CF-Connecting-IP") ?? "none", now = new Date();
+      const allow = async () => (await env.COLLEGE_LIMIT.limit({ key: visitor })).success;
+      const sitesOf = async (name: string) => sitesIn(await (await env.ASSETS.fetch(new Request(new URL("/site/data/college-sites.json", url)))).json(), name);
+      const college = await collegesApi(request, { db: env.DB, email: env.EMAIL, now, allow, from: await visitorCode(visitor, env.CONNECTIONS_KEY, now), keyOf: canvasKey, sitesOf, later: (work) => ctx.waitUntil(work) });
+      if (college) return college;
+    }
     return sitePage(await withRanges(request, await env.ASSETS.fetch(request)));
   }
 

@@ -3,7 +3,7 @@
 //   npm run test:colleges
 
 import { readFileSync } from "node:fs";
-import { AGREEMENT, collegesApi, deleteOldQuotes, priceOf } from "../../src/colleges.ts";
+import { AGREEMENT, collegesApi, deleteOldQuotes, priceOf, sitesIn, visitorCode } from "../../src/colleges.ts";
 import { canvasKey, type KeyStatus } from "../../src/integrations/canvas/key.ts";
 import { payingSchools } from "../../src/partner.ts";
 import { env } from "../cloudflare.mjs";
@@ -15,7 +15,7 @@ const SIGNER = { name: "Sam Sample", email: "sam@sample.example", start: "Fall 2
 function setUp() {
   const { db, sqlite } = fakeD1();
   const emails: { to: unknown; subject: string; text: string }[] = [];
-  const at = { ms: 0, allow: true, key: "off" as KeyStatus, asked: 0 };
+  const at = { ms: 0, allow: true, key: "off" as KeyStatus, asked: 0, from: "one", sites: [["Sample State University", "sample.example"]] as [string, string][] };
   const ask = async (method: string, path: string, body?: unknown, token?: string) => {
     const request = new Request(`https://www.mytextmate.com${path}`, { method, headers: { ...(token && { Authorization: `Bearer ${token}` }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
     const response = await collegesApi(request, {
@@ -23,6 +23,8 @@ function setUp() {
       email: { send: async (message: never) => (emails.push(message), { messageId: "1" }) } as never,
       now: new Date(Date.parse("2027-01-04T15:00:00Z") + at.ms),
       allow: async () => at.allow,
+      from: at.from,
+      sitesOf: async (college) => sitesIn(at.sites, college),
       keyOf: async () => (at.asked++, at.key),
       later: () => {},
     });
@@ -94,10 +96,53 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
     name: "200 quotes a day, then tomorrow",
     run: async () => {
       const t = setUp();
-      for (let i = 0; i < 200; i++) await t.begin();
+      for (let i = 0; i < 200; i++) await ((t.at.from = `visitor ${i}`), t.begin());
+      t.at.from = "another";
       const over = (await t.begin()).which;
       t.at.ms = 86_400_001;
       return [["over", over, "full"], ["tomorrow", (await t.begin()).status, 201]];
+    },
+  },
+  {
+    name: "one internet address starts 5 quotes a day, kept only as a code that's cleared after a day",
+    run: async () => {
+      const t = setUp();
+      for (let i = 0; i < 5; i++) await t.begin();
+      const sixth = (await t.begin()).which;
+      t.at.from = "two";
+      const other = (await t.begin()).status;
+      const code = (address: string, day = "2027-01-04") => visitorCode(address, "secret", new Date(`${day}T15:00:00Z`));
+      const kept = async (day: string) => (await deleteOldQuotes(t.db, new Date(day)), t.count("SELECT COUNT(*) FROM quotes WHERE startedFrom IS NOT NULL"));
+      return [
+        ["sixth", sixth, "full"],
+        ["another address", other, 201],
+        ["the same address all day", (await code("203.0.113.7")) === (await code("203.0.113.7")), true],
+        ["a new code tomorrow", (await code("203.0.113.7")) === (await code("203.0.113.7", "2027-01-05")), false],
+        ["one home's IPv6", (await code("2001:db8:1:2:3:4:5:6")) === (await code("2001:db8:1:2:9:9:9:9")), true],
+        ["another home's", (await code("2001:db8:1:2:3:4:5:6")) === (await code("2001:db8:1:3:3:4:5:6")), false],
+        ["the address isn't in it", (await code("203.0.113.7")).includes("203.0.113.7"), false],
+        ["an hour on", await kept("2027-01-04T16:00:00Z"), 6],
+        ["a day on", await kept("2027-01-05T16:00:00Z"), 0],
+      ];
+    },
+  },
+  {
+    name: "Mr. Levine's email says when the signer may not be from the college",
+    run: async () => {
+      const signed = async (email: string, college = COLLEGE.college) => {
+        const t = setUp();
+        const { token } = await t.begin({ college });
+        await t.ask("POST", "/api/quote/sign", { ...SIGNER, email }, token);
+        const { subject, text } = t.emails.at(-1)!;
+        return [subject.includes("check who signed"), /isn't at|isn't in our list/.exec(text)?.[0] ?? ""];
+      };
+      return [
+        ["at the college", await signed("sam@sample.example"), [false, ""]],
+        ["at a part of it", await signed("sam@mail.SAMPLE.example"), [false, ""]],
+        ["somewhere else", await signed("sam@elsewhere.example"), [true, "isn't at"]],
+        ["a lookalike", await signed("sam@notsample.example"), [true, "isn't at"]],
+        ["a college typed in by hand", await signed("sam@sample.example", "Made Up College"), [true, "isn't in our list"]],
+      ];
     },
   },
   {

@@ -16,6 +16,7 @@ import type { KeyStatus } from "./integrations/canvas/key";
 export const AGREEMENT = "2026-12-31";
 const DAY = 86_400_000;
 const PER_DAY = 200; // new quotes, all together, so a stranger can't fill the database or Mr. Levine's inbox
+const PER_VISITOR = 5; // of those, from one internet address (#1461)
 const MOST_STUDENTS = 500_000;
 const FROM = { email: "reports@mytextmate.com", name: "MyTextMate" };
 const TO = "charlie@mytextmate.com";
@@ -41,7 +42,9 @@ interface Deps {
   email: Pick<SendEmail, "send">;
   now: Date;
   allow: () => Promise<boolean>; // false when this internet address has asked too much this minute
+  from: string; // a code for the internet address asking (visitorCode)
   keyOf: (domain: string) => Promise<KeyStatus>;
+  sitesOf: (college: string) => Promise<string[]>; // the websites of colleges with this name, like "ucf.edu"; none when it isn't in our list
   later: (work: Promise<unknown>) => void; // finishes after the answer
 }
 
@@ -102,10 +105,10 @@ async function start(body: Body | null, deps: Deps): Promise<Response> {
   const at = now.toISOString();
   const saved = await db
     .prepare(
-      `INSERT INTO quotes (tokenHash, college, domain, students, term, price, createdAt, updatedAt)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM quotes WHERE createdAt >= ?) < ?`,
+      `INSERT INTO quotes (tokenHash, college, domain, students, term, price, createdAt, updatedAt, startedFrom)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM quotes WHERE createdAt >= ?) < ? AND (SELECT COUNT(*) FROM quotes WHERE startedFrom = ?) < ?`,
     )
-    .bind(await tokenHash(token), college, domain, students, term, priceOf(students, term), at, at, new Date(now.getTime() - DAY).toISOString(), PER_DAY)
+    .bind(await tokenHash(token), college, domain, students, term, priceOf(students, term), at, at, deps.from, new Date(now.getTime() - DAY).toISOString(), PER_DAY, deps.from, PER_VISITOR)
     .run();
   if (saved.meta.changes !== 1) return problem("full");
   const row = (await find(db, token))!;
@@ -193,16 +196,40 @@ async function sign(row: Row, body: Body | null, token: string, deps: Deps): Pro
   ]);
   if (signed.meta.changes !== 1) return problem("signed");
   const saved = (await find(db, token))!;
-  tell(deps, saved, token, "signed the agreement", `${name} (${email}) signed. Sign it too, then send them the signed copy and the W-9.`);
+  const doubt = await doubts(email, saved.college, deps);
+  tell(deps, saved, token, `signed the agreement${doubt ? " (check who signed)" : ""}`, `${name} (${email}) signed. ${doubt}Anyone can type any name and address, so hear back from them at the college's own address first. Then sign it too, and send them the signed copy and the W-9.`);
   return json({ quote: shown(saved) });
 }
 
-// A quote nobody signed is deleted once it's gone 2 years without a change (docs/security-and-privacy.md).
+// Why the signer may not be from the college, for Mr. Levine's email: their address isn't at its website, or we can't tell.
+async function doubts(email: string, college: string, deps: Deps): Promise<string> {
+  const at = email.toLowerCase().split("@")[1];
+  const sites = await deps.sitesOf(college).catch(() => null);
+  if (!sites) return "We couldn't look up the college's website to compare. ";
+  if (!sites.length) return "This college isn't in our list, so we can't tell if that address is really theirs. ";
+  return sites.some((site) => at === site || at.endsWith(`.${site}`)) ? "" : `That address isn't at the college's website, ${sites.join(" or ")}. `;
+}
+
+// The websites of every college with this name, from the list scripts/colleges.mjs makes.
+export const sitesIn = (list: [string, string][], college: string): string[] => [...new Set(list.filter(([name, site]) => site && name.toLowerCase() === college.toLowerCase()).map(([, site]) => site))];
+
+// A code for an internet address that only works for one day and can't be turned back into the address without the secret.
+// An IPv6 address counts by its first half, since one home or phone has all of the second.
+export async function visitorCode(address: string, secret: string, now: Date): Promise<string> {
+  const who = address.includes(":") ? address.split("::")[0].split(":").slice(0, 4).join(":") : address;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const code = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`quote ${now.toISOString().slice(0, 10)} ${who}`));
+  return [...new Uint8Array(code)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// A quote nobody signed is deleted once it's gone 2 years without a change (docs/security-and-privacy.md). The
+// code for who started one is cleared after a day.
 export async function deleteOldQuotes(db: D1Database, now: Date): Promise<void> {
   await db
     .prepare("DELETE FROM quotes WHERE updatedAt < ? AND NOT EXISTS (SELECT 1 FROM signatures WHERE quote = quotes.number)")
     .bind(new Date(now.getTime() - 2 * 365 * DAY).toISOString())
     .run();
+  await db.prepare("UPDATE quotes SET startedFrom = NULL WHERE startedFrom IS NOT NULL AND createdAt < ?").bind(new Date(now.getTime() - DAY).toISOString()).run();
 }
 
 const TERM = /^(Spring|Summer|Fall) 20\d\d$/;
