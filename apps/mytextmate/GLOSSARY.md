@@ -10,4 +10,12 @@ MyTextMate's nouns. Use them in chat and in new code. The tables still have thei
 | **Text** | `messages` | Every text in and out. |
 | **Source** | `connections` | Where items come from, other than texts: Canvas now, calendars next. |
 
+For a college joining ([ADR 0007](docs/adr/0007-a-college-signs-itself-up.md)):
+
+| Noun | Table | Means |
+|---|---|---|
+| **College** | `schools` | A school that pays, or may pay, for all of its students. |
+| **Quote** | none yet | One college's price for its headcount, for one semester or a full year. |
+| **Checklist** | none yet | The one page a college shares to finish joining: five steps, each done or waiting. |
+
 Words to avoid: user (say person), event (say item), message (say text), connection (say source). A one-time web link, for connecting Canvas or opening settings, is plumbing: it has a table but isn't a noun here.
