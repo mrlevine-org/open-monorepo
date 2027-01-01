@@ -74,7 +74,8 @@
  <div class="cv list"><h3>Ready to review</h3><ul>
   <li><a class="row" href="mailto:info@mytextmate.com?subject=HECVAT%20for%20our%20IT%20review"><span><strong>HECVAT</strong><small>Security questions, answered</small></span><b>Ask for it</b></a></li>
   <li><a class="row" href="/legal/accessibility" target="_blank"><span><strong>VPAT</strong><small>Accessibility report</small></span><b>Open<span class="sr"> in a new tab</span></b></a></li>
-  <li><a class="row" href="/legal/security" target="_blank"><span><strong>Security and privacy</strong><small>What we store, and for how long</small></span><b>Open<span class="sr"> in a new tab</span></b></a></li></ul></div>
+  <li><a class="row" href="/legal/security" target="_blank"><span><strong>Security and privacy</strong><small>What we store, and for how long</small></span><b>Open<span class="sr"> in a new tab</span></b></a></li>
+  <li><a class="row agreement" href="/legal/college-agreement" target="_blank"><span><strong>Agreement</strong><small>With your price filled in</small></span><b>Open<span class="sr"> in a new tab</span></b></a></li></ul></div>
  <p class="note">We filled these out ourselves. An outside review comes later.</p>
  <button class="line" id="reviewed">Our IT review is done</button>
 </article>
@@ -89,6 +90,23 @@
  <p id="key-note" role="status"></p>
  <button class="line" id="key-said" hidden>We turned it on</button>
  <p class="note">Turning it on doesn’t commit you to pay.</p>
+</article>
+<article class="set" tabindex="0" aria-labelledby="t9"><h2 id="t9">Sign the agreement.</h2>
+ <div class="cv card-note"><strong data-quote="college"></strong><span data-quote="order"></span></div>
+ <a class="line agreement" href="/legal/college-agreement" target="_blank">Read the agreement<span class="sr"> in a new tab</span></a>
+ <p id="signed" role="status" hidden></p>
+ <form id="sign" class="stack" novalidate>
+  <div><label for="start">Students start:</label><select id="start"></select></div>
+  <div><label for="name">Your full name:</label><input id="name" autocomplete="name"></div>
+  <div><label for="email">Work email, for your signed copy:</label><input id="email" type="email" autocomplete="email"></div>
+  <label class="tick"><input id="may" type="checkbox"><span>I’ve read the agreement, and I’m allowed to sign for my college.</span></label></form>
+</article>
+<article class="set" tabindex="0" aria-labelledby="t10"><h2 id="t10">Ask for a purchase order.</h2>
+ <p>Paste this into your purchasing request:</p>
+ <div class="cv card-note" id="request"></div>
+ <button class="line" data-copy="request">Copy it</button>
+ <p>Your W-9 comes with the signed agreement. Purchasing can send the order to info@mytextmate.com. We send the invoice after it arrives.</p>
+ <div><label for="po">PO number, if you have it:</label><input id="po" autocomplete="off"></div>
 </article>
 </div>
 <div class="foot"><p id="say" role="status"></p><button id="next" class="go" hidden>Next</button><button id="other" class="link" hidden></button></div>

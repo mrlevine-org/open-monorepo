@@ -4,6 +4,7 @@
 //   GET   /api/quote                                            the quote a token stands for
 //   PATCH /api/quote        {college, domain, students, term, start, reviewed, keyOn, po}, any of them
 //   POST  /api/quote/key                                        checks the college's Canvas key
+//   POST  /api/quote/sign   {name, email, start, may}           signs the agreement
 // The price formula is public, here and in the page (Mr. Levine, 2026-12-31), so the page shows a price at once. The one
 // here is the one that counts.
 
@@ -11,6 +12,8 @@ import { newToken, TOKEN_PATTERN, tokenHash } from "./core/connect";
 import { DOMAIN_PATTERN } from "./integrations/canvas/connect";
 import type { KeyStatus } from "./integrations/canvas/key";
 
+// The date on docs/college-agreement.md. Change both together, so a signature says which words it agreed to.
+export const AGREEMENT = "2026-12-31";
 const DAY = 86_400_000;
 const PER_DAY = 200; // new quotes, all together, so a stranger can't fill the database or Mr. Levine's inbox
 const MOST_STUDENTS = 500_000;
@@ -23,8 +26,12 @@ const PROBLEMS = {
   college: [400, "Add your college's name."],
   students: [400, "Add how many students you have."],
   domain: [400, "That doesn't look like a Canvas address. It's what you see at the top of the page in Canvas, like canvas.college.edu."],
+  name: [400, "Add your name to sign."],
+  email: [400, "Add your work email, so your copy reaches you."],
+  may: [400, "Check the box if you're allowed to sign. If not, choose \"Someone else signs for us.\""],
   link: [404, "This link doesn't work. Check that you copied all of it, or start again."],
   done: [409, "This agreement is signed by both of us. To change it, email info@mytextmate.com."],
+  signed: [409, "This agreement is already signed."],
   busy: [429, "That's a lot of changes at once. Wait a minute, then try again."],
   full: [429, "We can't start a new quote right now. Email info@mytextmate.com and we'll send yours."],
 } as const;
@@ -75,6 +82,8 @@ export async function collegesApi(request: Request, deps: Deps): Promise<Respons
       return change(row, await read(request), token, deps);
     case "POST /api/quote/key":
       return checkKey(row, token, deps);
+    case "POST /api/quote/sign":
+      return sign(row, await read(request), token, deps);
     default:
       return problem("request");
   }
@@ -158,6 +167,34 @@ async function checkKey(row: Row, token: string, deps: Deps): Promise<Response> 
     tell(deps, row, token, "turned on its Canvas key");
   }
   return json({ key, quote: shown(row) });
+}
+
+async function sign(row: Row, body: Body | null, token: string, deps: Deps): Promise<Response> {
+  const name = clean(body?.name, 100);
+  const email = clean(body?.email, 200);
+  const start = clean(body?.start, 20);
+  if (!name) return problem("name");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return problem("email");
+  if (body?.may !== true) return problem("may");
+  if (!TERM.test(start)) return problem("request");
+  const { db, now } = deps;
+  const at = now.toISOString();
+  // Only one signature at a time, and only on the price this page showed.
+  if (body.price !== row.price) return problem("request");
+  const [signed] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO signatures (quote, name, email, agreement, college, students, term, price, start, signedAt)
+         SELECT number, ?, ?, ?, college, students, term, price, ?, ? FROM quotes
+         WHERE number = ? AND price = ? AND NOT EXISTS (SELECT 1 FROM signatures WHERE quote = quotes.number AND endedAt IS NULL)`,
+      )
+      .bind(name, email, AGREEMENT, start, at, row.number, row.price),
+    db.prepare("UPDATE quotes SET start = (SELECT start FROM signatures WHERE quote = number AND endedAt IS NULL), updatedAt = ? WHERE number = ?").bind(at, row.number),
+  ]);
+  if (signed.meta.changes !== 1) return problem("signed");
+  const saved = (await find(db, token))!;
+  tell(deps, saved, token, "signed the agreement", `${name} (${email}) signed. Sign it too, then send them the signed copy and the W-9.`);
+  return json({ quote: shown(saved) });
 }
 
 // A quote nobody signed is deleted once it's gone 2 years without a change (docs/security-and-privacy.md).

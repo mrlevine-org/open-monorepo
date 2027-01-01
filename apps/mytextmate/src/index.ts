@@ -311,9 +311,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (invite) return sitePage(invite);
     // The app's files sit beside the website's, but it opens only at its own address.
     if (/^\/app(\/|$)/.test(url.pathname)) return Response.redirect("https://app.mytextmate.com/home", 302);
-    // A college signing itself up (see colleges.ts). Until COLLEGES_OPEN is "true", the page isn't there.
+    // A college signing itself up (see colleges.ts). Until COLLEGES_OPEN is "true", the pages aren't there.
     const open = (env as { COLLEGES_OPEN?: string }).COLLEGES_OPEN === "true";
-    if (!open && /^\/colleges(\.html)?\/?$/.test(url.pathname)) return sitePage(await env.ASSETS.fetch(new Request(new URL("/colleges/none", url))));
+    if (!open && /^\/(colleges|legal\/college-agreement)(\.html)?\/?$/.test(url.pathname)) return sitePage(await env.ASSETS.fetch(new Request(new URL("/colleges/none", url))));
     const allow = async () => (await env.COLLEGE_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "none" })).success;
     const college = open && (await collegesApi(request, { db: env.DB, email: env.EMAIL, now: new Date(), allow, keyOf: canvasKey, later: (work) => ctx.waitUntil(work) }));
     if (college) return college;
