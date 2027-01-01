@@ -5,6 +5,8 @@
 import { readFileSync } from "node:fs";
 import { AGREEMENT, collegesApi, deleteOldQuotes, priceOf } from "../../src/colleges.ts";
 import { canvasKey, type KeyStatus } from "../../src/integrations/canvas/key.ts";
+import { payingSchools } from "../../src/partner.ts";
+import { env } from "../cloudflare.mjs";
 import { fakeD1 } from "../digest/fakeD1.ts";
 
 const COLLEGE = { college: "Sample State University", domain: "sample.instructure.com", students: 5000, term: "semester" };
@@ -207,6 +209,30 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
       await t.ask("POST", "/api/quote/sign", SIGNER, token);
       const after = async (day: string) => (await deleteOldQuotes(t.db, new Date(day)), t.count("SELECT COUNT(*) FROM quotes"));
       return [["a year on", await after("2028-01-04"), 2], ["over two", await after("2029-01-06"), 1]];
+    },
+  },
+  {
+    name: "a college that launches pays like our partner school, and a bad one never costs it anything",
+    run: async () => {
+      const names = (value?: string) => {
+        Object.assign(env, { PAYING_COLLEGES: value });
+        return payingSchools().map(({ name }) => name);
+      };
+      const college = { name: "Sample", keyword: "SAMPLE", domain: "sample.instructure.com" };
+      const noise = console.error;
+      console.error = () => {};
+      const seen = [
+        ["none", names(), ["RVSU"]],
+        ["one", names(JSON.stringify([college])), ["RVSU", "Sample"]],
+        ["its keyword is lowercase", payingSchools()[1].keyword, "sample"],
+        ["our partner's keyword stays its own", names(JSON.stringify([{ ...college, keyword: "rvsu" }])), ["RVSU"]],
+        ["an unsafe one", names(JSON.stringify([{ ...college, domain: "a' OR 1" }, null, 5])), ["RVSU"]],
+        ["a typo", names("[{oops"), ["RVSU"]],
+        ["not a list", names("5"), ["RVSU"]],
+      ];
+      names();
+      console.error = noise;
+      return seen;
     },
   },
   {

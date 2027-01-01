@@ -25,7 +25,7 @@ import { reviewFrom, SESSION_MS, signInApi } from "./signIn";
 import { appApi } from "./appApi";
 import { collegesApi, deleteOldQuotes } from "./colleges";
 import { canvasKey } from "./integrations/canvas/key";
-import { partner } from "./partner";
+import { payingSchools } from "./partner";
 import { newSettingsLink, settingsPage, settingsUrl } from "./settings";
 import { cancelStopped, sellingFrom, stripeWebhook, unpaidFrom } from "./subscriptions";
 import { invitePage, inviteTexts, joinWord } from "./invite";
@@ -198,7 +198,7 @@ async function retryText(textId: string, env: Env): Promise<void> {
 
 // Who hasn't paid, once subscriptions are on. Null while everyone is free.
 function unpaidOf(env: Env) {
-  return unpaidFrom(env.DB, sellingFrom((env as { SUBSCRIPTIONS?: string }).SUBSCRIPTIONS), partner());
+  return unpaidFrom(env.DB, sellingFrom((env as { SUBSCRIPTIONS?: string }).SUBSCRIPTIONS), payingSchools());
 }
 
 // Inputs that bring a user's events up to date before each digest.
@@ -344,7 +344,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     const allow = async () => (await env.SIGN_IN_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "none" })).success;
     const signIn = await signInApi(request, { db: env.DB, output: outputsOf(env).Bandwidth, now: new Date(), allow, unpaid: unpaidOf(env), review: reviewFrom((env as { STORE_REVIEW?: string }).STORE_REVIEW) });
     if (signIn) return signIn;
-    const app = await appApi(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0], connectionsKey: env.CONNECTIONS_KEY, selling, payer: partner(), allow });
+    const app = await appApi(request, { db: env.DB, now: new Date(), pull: pullsOf(env)[0], connectionsKey: env.CONNECTIONS_KEY, selling, payers: payingSchools(), allow });
     if (app) return app;
     // The Canvas link's preview card (see canvas/connect.ts), from the website's files.
     if (url.pathname === "/site/img/og-canvas.png") return env.ASSETS.fetch(request);

@@ -22,6 +22,9 @@ REPORT_SIGNATURE=
 # Our partner school (src/partner.ts), as JSON, kept out of the code: {"name":"","keyword":"","domain":"","minimum":0}. Optional:
 # without it there's no keyword, win-back invite or weekly report.
 PARTNER_SCHOOL=
+# Colleges that signed themselves up and launched (src/partner.ts), as a JSON list of the same settings: [{"name":"","keyword":"","domain":""}].
+# Optional.
+PAYING_COLLEGES=
 # Subscriptions (src/subscriptions.ts), as JSON: {"start":"2027-02-01","key":"","webhookSecret":"","monthly":"","yearly":""}.
 # Optional: without it everyone is free and nobody can be charged. The key is a restricted Stripe one that can write
 # Checkout Sessions, Customer portal and Subscriptions; monthly and yearly are Stripe's price IDs.

@@ -38,7 +38,7 @@ async function setUp() {
   const allow = { ok: true };
   const ask = async (method: string, path: string, body?: object, token = TOKEN) => {
     const request = new Request(`https://app.mytextmate.com/api/${path}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, ...(body && { body: JSON.stringify(body) }) });
-    const response = (await appApi(request, { db, now: NOW, pull: async () => {}, connectionsKey: KEY, selling: null, payer: null, allow: async () => allow.ok }))!;
+    const response = (await appApi(request, { db, now: NOW, pull: async () => {}, connectionsKey: KEY, selling: null, payers: [], allow: async () => allow.ok }))!;
     return { status: response.status, ...((await response.json()) as Record<string, any>) };
   };
   const titles = () => sqlite.prepare("SELECT title FROM events ORDER BY dateTime").all().map((row: any) => row.title);

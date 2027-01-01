@@ -48,7 +48,7 @@ async function setUp(selling: Selling | null = SELLING) {
   const ask = async (who: string, method: string, path: string, body?: object) => {
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${who.length === 22 ? who : who.padEnd(22, "x")}` };
     const request = new Request(`https://app.mytextmate.com/api/${path}`, { method, headers, ...(body && { body: JSON.stringify(body) }) });
-    const response = (await appApi(request, { db, now: new Date(NOW + at.ms), pull: async () => {}, connectionsKey: "", selling, payer: PAYER, allow: async () => true }))!;
+    const response = (await appApi(request, { db, now: new Date(NOW + at.ms), pull: async () => {}, connectionsKey: "", selling, payers: [PAYER], allow: async () => true }))!;
     return { code: response.status, ...((await response.json()) as Record<string, any>) } as Record<string, any>;
   };
   const status = async (who: string) => (await ask(who, "GET", "account")).person.subscription;
@@ -69,7 +69,7 @@ async function setUp(selling: Selling | null = SELLING) {
 // The same people, texting on the real clock, with the AI always hearing a to-do, "dentist".
 async function texting() {
   const t = await setUp();
-  const unpaid = unpaidFrom(t.db, { ...SELLING, start: "2026-12-02" }, PAYER)!; // after early joined, before today
+  const unpaid = unpaidFrom(t.db, { ...SELLING, start: "2026-12-02" }, [PAYER])!; // after early joined, before today
   const sent: string[] = [];
   const links: string[] = [];
   const output = { name: "Bandwidth", send: async (_to: string, body: string) => (sent.push(body), { id: `t${sent.length}` }) };

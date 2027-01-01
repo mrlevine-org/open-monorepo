@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const story = $("story"), track = $("track"), slides = [...track.children], last = slides.length;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const PRICE = 6, PAPERS = 7, CANVAS = 8, SIGN = 9, ORDER = 10;
+  const PRICE = 6, PAPERS = 7, CANVAS = 8, SIGN = 9, ORDER = 10, LIST = 11;
   const STEPS = { papers: PAPERS, canvas: CANVAS, sign: SIGN, order: ORDER };
   let step = 0, open = PRICE; // how far they can go: each step opens the next
   let token = "", quote = null, term = "semester", picked = null; // picked: the college's row in the list
@@ -111,7 +111,31 @@
     }
     lines("request", ["Vendor: Lazy Texts, LLC", `For: MyTextMate, ${span()}, all ${number(quote.students)} students`, `Starts: ${$("start").value}`, `Amount: ${dollars(quote.price)}`, `Quote: ${quote.number}`]);
     if (document.activeElement !== $("po")) $("po").value = quote.po;
+    checklist();
     foot();
+  }
+
+  function checklist() {
+    const steps = [
+      [PRICE, "Your price", order(), true],
+      [PAPERS, "IT review", quote.reviewed ? "Done" : handed.has(PAPERS) ? "With your IT office" : "Send them the papers", quote.reviewed],
+      [CANVAS, "Canvas switch", quote.keyOn ? "On" : handed.has(CANVAS) ? "With your Canvas admin" : "Turn it on after IT approves", quote.keyOn],
+      [SIGN, "Agreement", quote.countersigned ? "Signed by both of us" : quote.signed ? "Signed. We sign next." : handed.has(SIGN) ? "With the person who signs" : "Not signed yet", quote.signed],
+      [ORDER, "Purchase order", quote.po ? `Number ${quote.po}` : "With your purchasing office", !!quote.po],
+    ];
+    const left = steps.filter(([, , , done]) => !done).length;
+    $("t11").textContent = left ? "You’ve done your part." : "You’re ready to launch.";
+    $("left").textContent = left ? `${left} ${left > 1 ? "things" : "thing"} left for your college. Then your students can start.` : "We’ll email you to start your students.";
+    $("checklist").replaceChildren(...steps.map(([n, name, words, done]) => {
+      const ring = make("span", "", `ring${done ? " on" : ""}`), text = make("span"), button = make("button", "", "row"), item = make("li");
+      ring.setAttribute("role", "img");
+      ring.setAttribute("aria-label", done ? "Done" : "Waiting");
+      text.append(make("strong", name), make("small", words));
+      button.append(ring, text);
+      button.onclick = () => go(n);
+      item.append(button);
+      return item;
+    }));
   }
 
   // ---- Find your college
@@ -283,11 +307,13 @@
     lines("handoff-note", [...words(), link(to)]);
     slides[step - 1].append($("handoff"));
     $("handoff").hidden = false;
+    checklist();
     foot();
     $("handoff").scrollIntoView({ behavior: calm.matches ? "instant" : "smooth", block: "end", inline: "nearest" });
   };
   const copy = (text) => Promise.resolve(navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => say("Copied."), () => say("Copying is blocked here. Select the words instead."));
   for (const button of document.querySelectorAll("[data-copy]")) button.onclick = () => copy([...$(button.dataset.copy).children].map((each) => each.textContent).join("\n"));
+  $("link").onclick = () => copy(link());
 
   // ---- The buttons at the bottom
   function foot() {
@@ -331,7 +357,7 @@
       lock();
       show();
       list();
-      go(STEPS[to] ?? PRICE, "instant");
+      go(STEPS[to] ?? LIST, "instant");
     });
   }
 }
