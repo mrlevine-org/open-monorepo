@@ -23,7 +23,7 @@ import { formatForUser, localToUtc, toLocal } from "./core/time";
 import { addCalendar, BadLink } from "./integrations/calendar/pull";
 import { canvasLogin, KNOWN_SCHOOLS, schoolOf } from "./integrations/canvas/connect";
 import { appSettings, nextList, saveAppSettings } from "./settings";
-import { cancelFor, checkoutPage, managePage, type Payer, type Selling, subscriptionOf } from "./subscriptions";
+import { cancelFor, checkoutPage, managePage, type Payers, type Selling, subscriptionOf } from "./subscriptions";
 import { type Body, json, LINK_ONLY, read, SIGNED_OUT, signedIn } from "./signIn";
 
 const MAX_BODY = 20_000;
@@ -60,7 +60,7 @@ interface Deps {
   pull: Pull; // Canvas's
   connectionsKey: string;
   selling: Selling | null; // null while everyone is free
-  payer: Payer;
+  payers: Payers;
   allow: () => Promise<boolean>; // false when this internet address has asked too much this minute
 }
 
@@ -113,7 +113,7 @@ export async function appApi(request: Request, deps: Deps): Promise<Response | n
     case "GET list":
       return list(db, user, now);
     case "POST subscription":
-      return body.plan === "monthly" || body.plan === "yearly" ? payments(deps, (selling) => checkoutPage(db, user, selling, deps.payer, body.plan as "monthly" | "yearly", now)) : problem("request");
+      return body.plan === "monthly" || body.plan === "yearly" ? payments(deps, (selling) => checkoutPage(db, user, selling, deps.payers, body.plan as "monthly" | "yearly", now)) : problem("request");
     // It shows their card's last digits and receipts, so a forwarded text can't open it.
     case "POST manage":
       return person.byLink ? problem("linkOnly") : payments(deps, (selling) => managePage(db, user.id, selling));
@@ -141,9 +141,9 @@ async function payments({ selling, allow }: Deps, page: (selling: Selling) => Pr
   }
 }
 
-async function account(user: store.User, { db, now, selling, payer }: Deps): Promise<Response> {
+async function account(user: store.User, { db, now, selling, payers }: Deps): Promise<Response> {
   const [subscription, contacts, connection, { courses, groups }, calendars, dated, hidden, todos] = await Promise.all([
-    subscriptionOf(db, user, selling, payer),
+    subscriptionOf(db, user, selling, payers),
     store.listContacts(db, user.id),
     store.findConnection(db, user.id, "canvas"),
     store.listCourses(db, user.id),

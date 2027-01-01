@@ -9,7 +9,7 @@
 // until then); rare, and support can help (Mr. Levine, 2026-11-10).
 
 import * as store from "./core/store";
-import { partner } from "./partner";
+import { payingSchools } from "./partner";
 import { phoneWords } from "./textOnly";
 
 const LINK = "mytextmate.com/i/";
@@ -56,9 +56,9 @@ export async function invitePage(
   // Simple and quick to take in (Mr. Levine, 2026-11-10): a headline, two short lines, one button that fits on one line,
   // and the fine print. The number shows only on a computer, which can't open a texting app from the button.
   const word = inviter ? code : "START";
-  // Our partner school's students are free because it pays, not because of the beta (Mr. Levine, 2026-11-10).
-  const paying = partner();
-  const free = school && school === paying?.domain ? `Free for ${paying.name} students.` : "Free while in beta.";
+  // A paying school's students are free because it pays, not because of the beta (Mr. Levine, 2026-11-10).
+  const paying = payingSchools().find(({ domain }) => domain === school);
+  const free = paying ? `Free for ${paying.name} students.` : "Free while in beta.";
   const title = school ? "Get your Canvas deadlines by text" : "Never forget what's coming up";
   const about = school
     ? `<p>A friend invited you. Every morning, one text with what's due. ${free}</p>`

@@ -25,6 +25,7 @@
     "leads": "node scripts/leads.mjs",
     "touch": "node scripts/touch.mjs",
     "invite": "node scripts/invite.mjs",
+    "quotes": "node scripts/quotes.mjs",
     "hecvat": "node scripts/hecvat.mjs",
     "test:colleges": "node --import ./tests/register.mjs tests/colleges/run.ts",
     "test:report": "node --import ./tests/register.mjs tests/report/run.ts",

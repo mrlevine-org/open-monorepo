@@ -815,6 +815,25 @@ const cases: { name: string; run: () => Promise<string | undefined> }[] = [
     },
   },
   {
+    // A college that signed itself up and launched has its own keyword (ADR 0007, 2026-12-31).
+    name: "a launched college's keyword opens its own Canvas link, beside our partner school's",
+    async run() {
+      const settings = env as { PAYING_COLLEGES?: string };
+      try {
+        settings.PAYING_COLLEGES = '[{"name":"Sample","keyword":"sample","domain":"sample.instructure.com"}]';
+        const problems: string[] = [];
+        for (const keyword of ["sample", "rvsu"]) {
+          const fake = fakeD1();
+          const page = (await (await visit(fake, `/canvas/${tokenOf(await text(fake, keyword.toUpperCase()))}`))?.text()) ?? "";
+          if (!page.includes(`Continue with ${keyword}.instructure.com`)) problems.push(keyword);
+        }
+        return problems.join(", ") || undefined;
+      } finally {
+        delete settings.PAYING_COLLEGES;
+      }
+    },
+  },
+  {
     // Someone else's copy has no partner school, and a mistyped secret must never stop texts (2026-12-27).
     name: "with no partner school, or an unreadable one, its keyword is only a text, and CANVAS and START still work",
     async run() {

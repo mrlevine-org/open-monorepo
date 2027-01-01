@@ -41,33 +41,34 @@ export function sellingFrom(saved: string | undefined): Selling | null {
 
 const live = (saved: store.SavedSubscription | null) => !!saved && saved.status !== "ended";
 
-// The school that pays for its students (see partner.ts): they start with its keyword, or connect its Canvas.
-export type Payer = { name: string; keyword: string; domain: string } | null;
+// The schools that pay for their students (see partner.ts): they start with its keyword, or connect its Canvas.
+export type Payers = { name: string; keyword: string; domain: string }[];
 
 // Whether they're paid up.
-export async function subscriptionOf(db: D1Database, user: store.User, selling: Selling | null, payer: Payer): Promise<Subscription> {
+export async function subscriptionOf(db: D1Database, user: store.User, selling: Selling | null, payers: Payers): Promise<Subscription> {
   const is = (status: Subscription["status"], paidBy: string | null = null): Subscription => ({ status, paidBy });
   if (!selling) return is("free");
   const { joined, source, domain, saved } = await store.findSubscription(db, user.id);
   if (saved && saved.status !== "ended") return is(saved.status);
   if (Date.parse(joined) < Date.parse(selling.start)) return is("free");
-  if (payer && (domain === payer.domain || source === payer.keyword)) return is("active", payer.name);
+  const payer = payers.find((school) => domain === school.domain || source === school.keyword);
+  if (payer) return is("active", payer.name);
   return is("none");
 }
 
 // For the texts: someone new who hasn't paid, and where setup is for them. Null while subscriptions are off (#1368).
-export function unpaidFrom(db: D1Database, selling: Selling | null, payer: Payer): Unpaid | null {
+export function unpaidFrom(db: D1Database, selling: Selling | null, payers: Payers): Unpaid | null {
   if (!selling) return null;
   return {
-    is: async (user) => (await subscriptionOf(db, user, selling, payer)).status === "none",
-    isFree: (domain) => !!payer && domain === payer.domain,
+    is: async (user) => (await subscriptionOf(db, user, selling, payers)).status === "none",
+    isFree: (domain) => payers.some((school) => domain === school.domain),
     url: (token, step) => `https://app.mytextmate.com/start/${token}${step ? `?step=${step}` : ""}`,
   };
 }
 
 // The page on Stripe where they subscribe, or null when there's nothing for them to pay.
-export async function checkoutPage(db: D1Database, user: store.User, selling: Selling, payer: Payer, plan: "monthly" | "yearly", now: Date): Promise<string | null> {
-  const { status } = await subscriptionOf(db, user, selling, payer);
+export async function checkoutPage(db: D1Database, user: store.User, selling: Selling, payers: Payers, plan: "monthly" | "yearly", now: Date): Promise<string | null> {
+  const { status } = await subscriptionOf(db, user, selling, payers);
   if (status !== "none") return null;
   const { saved } = await store.findSubscription(db, user.id);
   const asked = {

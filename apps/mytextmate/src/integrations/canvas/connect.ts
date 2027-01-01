@@ -6,7 +6,7 @@ import { textUser } from "../../core/send";
 import * as store from "../../core/store";
 import { connectedText, connectedUnpaidText } from "../../core/format";
 import { ICON_LINKS } from "../../icons";
-import { partner } from "../../partner";
+import { partner, payingSchools } from "../../partner";
 
 // Connecting a student's Canvas with the developer key inherited from legacy (roadmap step 8).
 // Texting "canvas" gets a link to a school picker, which sends the student to their school's Canvas login.
@@ -58,8 +58,7 @@ export const canvasConnect: Connect = {
   label: "Canvas",
   url: (token) => `${RETURN}/canvas/${token}`,
   get places() {
-    const school = partner();
-    return school ? { [school.keyword]: school.domain } : {};
+    return Object.fromEntries(payingSchools().map(({ keyword, domain }) => [keyword, domain]));
   },
 };
 
@@ -143,7 +142,7 @@ async function connect(
   const user = await store.findUser(db, userId);
   const guest = await store.isGuest(db, userId); // setting up, with no number to text yet
   if (user && !guest) await textUser(db, outputs, { userId, kind: "notice", body: unpaid && (await unpaid.is(user)) ? connectedUnpaidText(canvasConnect.label, await setupLink(db, unpaid, userId, now, PRICE_STEP)) : connectedText(user.sendTime, user.skipDays), actions: "connected" }); // connecting counts as active (src/core/active.ts)
-  if (domain === partner()?.domain) await saveSchoolProfile(db, userId, domain, tokens.access_token);
+  if (payingSchools().some((school) => school.domain === domain)) await saveSchoolProfile(db, userId, domain, tokens.access_token);
   // The first pull right away, so "what's coming up" shows assignments before the next digest. Canvas once refused the
   // first request with a 403 less than a second after the login was made, and the same login worked minutes later
   // (2026-10-29), so a failed first pull gets one more try a few seconds on.
