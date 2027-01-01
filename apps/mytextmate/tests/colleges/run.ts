@@ -3,11 +3,12 @@
 //   npm run test:colleges
 
 import { readFileSync } from "node:fs";
-import { collegesApi, priceOf } from "../../src/colleges.ts";
+import { AGREEMENT, collegesApi, deleteOldQuotes, priceOf } from "../../src/colleges.ts";
 import { canvasKey, type KeyStatus } from "../../src/integrations/canvas/key.ts";
 import { fakeD1 } from "../digest/fakeD1.ts";
 
 const COLLEGE = { college: "Sample State University", domain: "sample.instructure.com", students: 5000, term: "semester" };
+const SIGNER = { name: "Sam Sample", email: "sam@sample.example", start: "Fall 2027", may: true, price: 12500 };
 
 function setUp() {
   const { db, sqlite } = fakeD1();
@@ -98,6 +99,50 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
     },
   },
   {
+    name: "signing needs a name, a work email, a yes and the price on the page",
+    run: async () => {
+      const t = setUp();
+      const { token } = await t.begin();
+      const tryIt = async (more: object) => (await t.ask("POST", "/api/quote/sign", { ...SIGNER, ...more }, token))!;
+      return [
+        ["name", (await tryIt({ name: " " })).which, "name"],
+        ["email", (await tryIt({ email: "sam" })).which, "email"],
+        ["may", (await tryIt({ may: "yes" })).which, "may"],
+        ["start", (await tryIt({ start: "Soon" })).which, "request"],
+        ["an old price", (await tryIt({ price: 12000 })).which, "request"],
+        ["nothing signed", t.count("SELECT COUNT(*) FROM signatures"), 0],
+        ["signed", (await tryIt({})).quote.signed, true],
+        ["twice", (await tryIt({})).which, "signed"],
+        ["saved with its words", { ...t.sqlite.prepare("SELECT agreement, price, students, term, start FROM signatures").get() }, { agreement: AGREEMENT, price: 12500, students: 5000, term: "semester", start: "Fall 2027" }],
+      ];
+    },
+  },
+  {
+    name: "a new price or start ends the signature, and nothing else does; after both sign, neither can change",
+    run: async () => {
+      const t = setUp();
+      const { token } = await t.begin();
+      const change = async (body: object) => (await t.ask("PATCH", "/api/quote", body, token))!;
+      const sign = (more = {}) => t.ask("POST", "/api/quote/sign", { ...SIGNER, ...more }, token);
+      await sign();
+      const po = await change({ po: "PO 77", reviewed: true, term: "semester" });
+      const year = await change({ term: "year" });
+      await sign({ price: 25000 });
+      const start = await change({ start: "Spring 2028" });
+      await sign({ price: 25000, start: "Spring 2028" });
+      t.sqlite.exec("UPDATE signatures SET countersignedAt = '2027-01-05' WHERE endedAt IS NULL");
+      const late = await change({ students: 9 });
+      return [
+        ["a PO keeps it", [po.quote.signed, po.quote.po, po.quote.reviewed], [true, "PO 77", true]],
+        ["a year ends it", [year.quote.signed, year.quote.price], [false, 25000]],
+        ["a new start ends it", start.quote.signed, false],
+        ["both signed", late.which, "done"],
+        ["every signature is kept", t.count("SELECT COUNT(*) FROM signatures"), 3],
+        ["a PO still saves", (await change({ po: "PO 78" })).quote.po, "PO 78"],
+      ];
+    },
+  },
+  {
     name: "the Canvas key is checked, or said to be on, and a new college starts over",
     run: async () => {
       const t = setUp();
@@ -122,6 +167,22 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
     },
   },
   {
+    name: "the last step says all five are done",
+    run: async () => {
+      const t = setUp();
+      const { token } = await t.begin();
+      await t.ask("PATCH", "/api/quote", { reviewed: true, keyOn: true }, token);
+      await t.ask("POST", "/api/quote/sign", SIGNER, token);
+      await t.ask("PATCH", "/api/quote", { po: "1" }, token);
+      return [
+        ["subject", t.emails.at(-1)!.subject, "Sample State University added its purchase order, 1 (all five done)"],
+        ["emails", t.emails.length, 5],
+        ["only to Mr. Levine", new Set(t.emails.map((e) => e.to)).size, 1],
+        ["a line break can't reach a subject", (await t.begin({ college: "A\r\nBcc: x" })).quote.college, "A Bcc: x"],
+      ];
+    },
+  },
+  {
     name: "Canvas's answers read right: on, off, and a school that sends everyone to its login page",
     run: async () => {
       const canvas = (answer: (id: string) => string | null) => (async (address: string) => {
@@ -135,6 +196,24 @@ const cases: { name: string; run: () => Promise<unknown[][]> }[] = [
         ["any key", await canvasKey("a.b", canvas(() => "https://a.b/login")), "unknown"],
         ["down", await canvasKey("a.b", (async () => Promise.reject(new Error("down"))) as unknown as typeof fetch), "unknown"],
       ];
+    },
+  },
+  {
+    name: "an unsigned quote goes after 2 years untouched, and a signed one stays",
+    run: async () => {
+      const t = setUp();
+      await t.begin();
+      const { token } = await t.begin();
+      await t.ask("POST", "/api/quote/sign", SIGNER, token);
+      const after = async (day: string) => (await deleteOldQuotes(t.db, new Date(day)), t.count("SELECT COUNT(*) FROM quotes"));
+      return [["a year on", await after("2028-01-04"), 2], ["over two", await after("2029-01-06"), 1]];
+    },
+  },
+  {
+    name: "a signature names the agreement's own date",
+    run: async () => {
+      const date = new Date(readFileSync("docs/college-agreement.md", "utf8").match(/^Date: (.+)$/m)![1] + " UTC").toISOString().slice(0, 10);
+      return [["date", date, AGREEMENT]];
     },
   },
 ];

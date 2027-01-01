@@ -1,13 +1,14 @@
 // Builds a college's papers as website pages, in the design of the other legal pages, so a page and its paper never drift
-// apart: the accessibility report, and the security and privacy program. Run after any change to
+// apart: the accessibility report, the security and privacy program, and the college agreement. Run after any change to
 // one of the papers in docs/:
 //   node scripts/vpat-page.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 
-// Each paper in docs/ and its page in public/legal/.
+// Each paper in docs/, its page in public/legal/, and its page's own script.
 const PAPERS = [
   ["vpat", "accessibility"],
   ["security-and-privacy", "security"],
+  ["college-agreement", "college-agreement", "/site/js/agreement.js"],
 ];
 const template = readFileSync("public/legal/ai.html", "utf8");
 
@@ -17,9 +18,11 @@ const inline = (text) =>
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/`([^`]+)`/g, "$1") // the site styles code as a dark box; addresses read better as plain text
     .replace(/([\w.]+@mytextmate\.com)/g, '<a href="mailto:$1">$1</a>')
-    .replace(/\bmytextmate\.com(\/legal\/\w+)/g, '<a href="$1">mytextmate.com$1</a>');
+    .replace(/\bmytextmate\.com(\/legal\/\w+)/g, '<a href="$1">mytextmate.com$1</a>')
+    // A blank the agreement's script fills in from the college's quote.
+    .replace(/\{(\w+)\}/g, '<span data-quote="$1">your quote fills this in</span>');
 
-for (const [paper, name] of PAPERS) {
+for (const [paper, name, script] of PAPERS) {
   const lines = readFileSync(`docs/${paper}.md`, "utf8").split("\n");
   let title = "";
   const html = [];
@@ -65,7 +68,9 @@ for (const [paper, name] of PAPERS) {
   const page = (template.slice(0, start) + `<h1 class="blog-post-title">${escape(title)}</h1><div class="w-richtext">${html.join("")}` + template.slice(end))
     .replaceAll("How MyTextMate Uses AI | MyTextMate", pageTitle)
     .replace('<link href="/legal/ai" rel="canonical"/>', `<link href="/legal/${name}" rel="canonical"/>`)
-    .replace("</head>", `<link href="/site/css/report.css" rel="stylesheet" type="text/css">\n</head>`);
+    // The site's pages lowercase their whole address, which would break the college's link in the agreement's.
+    .replace('<script src="/site/js/inline-6bc1e9712b9b.js"></script>\n', (lowercase) => (script ? "" : lowercase))
+    .replace("</head>", `<link href="/site/css/report.css" rel="stylesheet" type="text/css">\n${script ? `<script src="${script}" defer></script>\n` : ""}</head>`);
   writeFileSync(`public/legal/${name}.html`, page);
   console.log(`public/legal/${name}.html: ${html.length} blocks`);
 }

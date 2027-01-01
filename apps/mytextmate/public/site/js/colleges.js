@@ -5,10 +5,11 @@
   const $ = (id) => document.getElementById(id);
   const story = $("story"), track = $("track"), slides = [...track.children], last = slides.length;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const PRICE = 6, PAPERS = 7, CANVAS = 8;
-  const STEPS = { papers: PAPERS, canvas: CANVAS };
+  const PRICE = 6, PAPERS = 7, CANVAS = 8, SIGN = 9, ORDER = 10;
+  const STEPS = { papers: PAPERS, canvas: CANVAS, sign: SIGN, order: ORDER };
   let step = 0, open = PRICE; // how far they can go: each step opens the next
   let token = "", quote = null, term = "semester", picked = null; // picked: the college's row in the list
+  const handed = new Set();
 
   // ---- Moving between slides
   const more = () => { // the bottom edge shows when a slide goes on below it
@@ -59,7 +60,7 @@
     $("say").textContent = words;
     if (field) $(field).focus();
   };
-  const FIELDS = { college: "college", students: "students", domain: "domain" };
+  const FIELDS = { college: "college", students: "students", domain: "domain", name: "name", email: "email", may: "may" };
   // One at a time, so a slow answer never lands on top of a newer one. Gives the answer, or null after saying why not.
   let line = Promise.resolve();
   const ask = (method, path, body) => (line = line.then(async () => {
@@ -83,13 +84,16 @@
   // ---- Words
   const number = (n) => Math.round(n).toLocaleString("en-US");
   const dollars = (n) => `$${number(n)}`;
-  const span = (t) => (t === "semester" ? "one semester" : "a full year");
+  const span = (t = quote.term) => (t === "semester" ? "one semester" : "a full year");
   const make = (tag, text, className) => Object.assign(document.createElement(tag), { textContent: text ?? "", className: className ?? "" });
   const lines = (id, words) => $(id).replaceChildren(...words.map((each) => make("p", each)));
+  const order = () => `${dollars(quote.price)} for ${span()}, all ${number(quote.students)} students`;
 
   // Everything the quote fills in, before its slide comes into view.
   function show() {
     price();
+    for (const blank of document.querySelectorAll("[data-quote]")) blank.textContent = blank.dataset.quote === "order" ? order() : quote[blank.dataset.quote];
+    for (const each of document.querySelectorAll("a.agreement")) each.href = `/legal/college-agreement#${token}`;
     $("reviewed").disabled = quote.reviewed;
     $("reviewed").textContent = quote.reviewed ? "IT review done" : "Our IT review is done";
     if (document.activeElement !== $("domain")) $("domain").value = quote.domain ?? "";
@@ -98,6 +102,15 @@
       $("key-said").hidden = true;
       $("key-note").textContent = "It’s on. Students can connect their Canvas once you start.";
     }
+    $("sign").hidden = quote.signed;
+    $("signed").hidden = !quote.signed;
+    $("signed").textContent = quote.countersigned ? "Signed by both of us." : "Signed. We sign next, then email the signed copy and our W-9.";
+    if (quote.start) {
+      if (![...$("start").options].some((each) => each.value === quote.start)) $("start").prepend(new Option(quote.start, quote.start));
+      $("start").value = quote.start;
+    }
+    lines("request", ["Vendor: Lazy Texts, LLC", `For: MyTextMate, ${span()}, all ${number(quote.students)} students`, `Starts: ${$("start").value}`, `Amount: ${dollars(quote.price)}`, `Quote: ${quote.number}`]);
+    if (document.activeElement !== $("po")) $("po").value = quote.po;
     foot();
   }
 
@@ -239,14 +252,33 @@
     $("key-said").hidden = answer.key !== "unknown";
   };
   $("key-said").onclick = () => save({ keyOn: true });
+  const signing = async () => {
+    for (const [id, words] of [["name", "Add your name to sign."], ["email", "Add your work email, so your copy reaches you."]]) if (!$(id).value.trim()) return say(words, id), false;
+    if (!$("may").checked) return say("Check the box if you’re allowed to sign. If not, choose “Someone else signs for us.”", "may"), false;
+    return !!(await ask("POST", "/sign", { name: $("name").value, email: $("email").value, start: $("start").value, may: true, price: quote.price }));
+  };
+  $("sign").onsubmit = (event) => {
+    event.preventDefault();
+    $("next").click();
+  };
+  // The next four terms that start at least a month from now, with the first fall chosen.
+  {
+    const from = new Date(Date.now() + 30 * 86_400_000), now = from.getFullYear();
+    const terms = [now, now + 1, now + 2].flatMap((y) => [["Spring", 0], ["Summer", 4], ["Fall", 7]].map(([name, month]) => [`${name} ${y}`, new Date(y, month, 15)])).filter(([, day]) => day > from).slice(0, 4).map(([name]) => name);
+    $("start").replaceChildren(...terms.map((name) => new Option(name, name)));
+    $("start").value = terms.find((name) => name.startsWith("Fall"));
+  }
+
   // ---- Handing a step to someone else
   const HAND = {
-    [PAPERS]: ["Send these to IT", "For your IT office:", "papers", () => [`${quote.college} is looking at MyTextMate, which texts students one list a day of what’s due in Canvas.`, "The VPAT and the security and privacy paper are at the link, with a button to ask for the HECVAT. Could you start the review?"]],
+    [PAPERS]: ["Send these to IT", "For your IT office:", "papers", () => [`${quote.college} is looking at MyTextMate, which texts students one list a day of what’s due in Canvas.`, "The VPAT, security and privacy paper and agreement are at the link, with a button to ask for the HECVAT. Could you start the review?"]],
     [CANVAS]: ["Someone else runs our Canvas", "For your Canvas admin:", "canvas", () => ["After IT approves MyTextMate, could you turn on its key?", "In Canvas: Admin, Developer Keys, Inherited. Search for MyTextMate, choose Show All Keys, then switch it on. The link checks that it worked."]],
+    [SIGN]: ["Someone else signs for us", "For the person who signs:", "sign", () => [`This is for MyTextMate: ${order()} at ${quote.college}.`, "Could you read the agreement and sign it at the link?"]],
   };
   const link = (to) => `${location.origin}/colleges#${token}${to ? `/${to}` : ""}`;
   $("other").onclick = () => {
     const [, who, to, words] = HAND[step];
+    handed.add(step);
     $("handoff-for").textContent = who;
     lines("handoff-note", [...words(), link(to)]);
     slides[step - 1].append($("handoff"));
@@ -259,11 +291,11 @@
 
   // ---- The buttons at the bottom
   function foot() {
-    const hand = HAND[step];
+    const hand = HAND[step], toSign = step === SIGN && !quote?.signed && !handed.has(SIGN);
     $("back").hidden = step === 1;
     $("next").hidden = step === last;
-    $("next").textContent = step === 5 ? "See it for your college" : "Next";
-    $("other").hidden = !hand;
+    $("next").textContent = step === 5 ? "See it for your college" : toSign ? "Sign" : step === ORDER ? "Finish" : "Next";
+    $("other").hidden = !hand || (step === SIGN && !!quote?.signed);
     if (hand) $("other").textContent = hand[0];
   }
   $("next").onclick = async () => {
@@ -276,6 +308,8 @@
       if (!current()) return;
     }
     if (from === CANVAS && $("domain").value.trim() && !(await address())) return;
+    if (from === SIGN && !quote.signed && !handed.has(SIGN) && !(await signing())) return;
+    if (from === ORDER && $("po").value.trim() !== quote.po && !(await save({ po: $("po").value }))) return;
     open = Math.max(open, Math.min(last, from + 1));
     lock();
     if (step === from) go(from + 1);
