@@ -7,6 +7,7 @@ interface __BaseEnv_Env {
 	DIGESTS: Queue;
 	TEXTS: Queue;
 	SIGN_IN_LIMIT: RateLimit;
+	COLLEGE_LIMIT: RateLimit;
 	AI: Ai;
 	ASSETS: Fetcher;
 	BANDWIDTH_ACCOUNT_ID: string;

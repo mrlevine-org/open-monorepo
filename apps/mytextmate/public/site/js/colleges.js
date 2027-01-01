@@ -1,35 +1,40 @@
-// A college signing itself up (public/colleges.html, ADR 0007): five slides of story.
+// A college signing itself up (public/colleges.html, ADR 0007): five slides of story, then its price. Its
+// answers are saved as it goes (src/colleges.ts). Its link is this page with "#" and a token.
 {
   const $ = (id) => document.getElementById(id);
   const story = $("story"), track = $("track"), slides = [...track.children], last = slides.length;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  let step = 0;
+  const PRICE = 6;
+  let step = 0, open = PRICE; // how far they can go: each step opens the next
+  let token = "", quote = null, term = "semester", picked = null; // picked: the college's row in the list
 
   // ---- Moving between slides
   const more = () => { // the bottom edge shows when a slide goes on below it
     const slide = slides[step - 1];
     story.classList.toggle("more", slide.scrollHeight - slide.clientHeight - slide.scrollTop > 6);
   };
-  const lock = () => slides.forEach((slide, i) => { slide.inert = i !== step - 1; });
+  const lock = () => slides.forEach((slide, i) => { slide.hidden = i >= open; slide.inert = i !== step - 1; });
   const paint = (n) => {
     const focused = document.activeElement;
     step = n;
     story.dataset.step = n;
     $("fill").style.width = `${Math.min(100, n * 10)}%`;
     $("count").textContent = `Step ${n} of ${last}: ${slides[n - 1].querySelector("h1, h2").textContent}`;
+    $("say").textContent = "";
     foot();
     lock();
     // A button that just went away hands its place to one still here.
     if (focused.hidden) $(n === last ? "back" : "next").focus({ preventScroll: true });
     more();
+    if (n >= 4) list();
   };
   const go = (n, how = calm.matches ? "instant" : "smooth") => {
-    if (n < 1 || n > last) return;
+    if (n < 1 || n > open) return;
     slides[n - 1].scrollTop = 0;
     track.scrollTo({ left: (n - 1) * track.clientWidth, behavior: how });
   };
   track.addEventListener("scroll", () => {
-    const n = Math.min(last, Math.round(track.scrollLeft / track.clientWidth) + 1);
+    const n = Math.min(open, Math.round(track.scrollLeft / track.clientWidth) + 1);
     if (n !== step) paint(n);
   }, { passive: true });
   $("back").onclick = () => go(step - 1);
@@ -46,12 +51,197 @@
     for (const part of [slide, ...slide.children]) sizes.observe(part);
   }
 
+  // ---- Saving
+  const say = (words, field) => {
+    $("say").textContent = words;
+    if (field) $(field).focus();
+  };
+  const FIELDS = { college: "college", students: "students" };
+  // One at a time, so a slow answer never lands on top of a newer one. Gives the answer, or null after saying why not.
+  let line = Promise.resolve();
+  const ask = (method, path, body) => (line = line.then(async () => {
+    try {
+      const response = await fetch(`/api/quote${path}`, { method, headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) }, ...(body && { body: JSON.stringify(body) }) });
+      const answer = await response.json();
+      if (!response.ok) return say(answer.problem, FIELDS[answer.which]), null;
+      if (answer.token) {
+        token = answer.token;
+        history.replaceState(null, "", `#${token}`);
+      }
+      quote = answer.quote;
+      show();
+      return answer;
+    } catch {
+      return say("That didn’t save. Check your connection, then try again."), null;
+    }
+  }));
+  const save = (changes) => ask(token ? "PATCH" : "POST", "", changes);
+
+  // ---- Words
+  const number = (n) => Math.round(n).toLocaleString("en-US");
+  const dollars = (n) => `$${number(n)}`;
+  const span = (t) => (t === "semester" ? "one semester" : "a full year");
+  const make = (tag, text, className) => Object.assign(document.createElement(tag), { textContent: text ?? "", className: className ?? "" });
+
+  // Everything the quote fills in, before its slide comes into view.
+  function show() {
+    price();
+    foot();
+  }
+
+  // ---- Find your college
+  let colleges = null, year = "", loading = null, shown = [], active = -1;
+  function list() {
+    return (loading ??= fetch("/site/data/colleges.json").then((response) => response.json()).then((data) => {
+      ({ colleges, year } = data);
+      if (quote) picked = colleges.find(([name]) => name === quote.college) ?? null;
+      price();
+      if (document.activeElement === $("college")) suggest();
+    }).catch(() => (loading = null)));
+  }
+  const shut = () => {
+    $("options").hidden = true;
+    $("college").setAttribute("aria-expanded", "false");
+    $("college").removeAttribute("aria-activedescendant");
+    active = -1;
+  };
+  const mark = () => {
+    [...$("options").children].forEach((option, i) => option.setAttribute("aria-selected", i === active));
+    if (active < 0) $("college").removeAttribute("aria-activedescendant");
+    else $("college").setAttribute("aria-activedescendant", `option-${active}`);
+  };
+  function suggest() {
+    const typed = $("college").value.trim(), wanted = typed.toLowerCase();
+    if (!typed) return shut();
+    // The list runs biggest first. Names that start with what they typed lead, as does a short name in a Canvas address, like
+    // "ucf".
+    const rank = ([name, , , , domain]) => (name.toLowerCase().startsWith(wanted) || domain.split(".").includes(wanted) ? 0 : name.toLowerCase().includes(wanted) ? 1 : 2);
+    shown = (colleges ?? []).map((row) => [rank(row), row]).filter(([at]) => at < 2).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, row]) => row);
+    if (!shown.some(([name]) => name.toLowerCase() === wanted)) shown.push([typed]);
+    $("options").replaceChildren(...shown.map(([name, state, students], i) => {
+      const option = make("li");
+      option.id = `option-${i}`;
+      option.setAttribute("role", "option");
+      option.append(make("span", students ? `${name}, ${state}` : `Use “${name}”`), make("small", students ? `${number(students)} students` : "Not listed"));
+      return option;
+    }));
+    $("options").hidden = false;
+    $("college").setAttribute("aria-expanded", "true");
+    active = -1;
+    mark();
+  }
+  const take = (i) => {
+    const [name, , students, , domain] = shown[i];
+    picked = students ? shown[i] : null;
+    $("college").value = name;
+    $("students").value = students ?? "";
+    say("");
+    shut();
+    $("rest").hidden = false;
+    price();
+    if (students) save({ college: name, students, term, domain });
+    else $("students").focus();
+  };
+  $("college").oninput = () => {
+    $("rest").hidden = true;
+    suggest();
+  };
+  $("college").onkeydown = (event) => {
+    const up = !$("options").hidden;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!up) suggest();
+      if ($("options").hidden) return;
+      active = event.key === "ArrowDown" ? (active + 1) % shown.length : (active < 1 ? shown.length : active) - 1;
+      mark();
+    } else if (event.key === "Enter" && up) {
+      event.preventDefault();
+      take(Math.max(0, active));
+    } else if (event.key === "Escape") shut();
+  };
+  $("college").onblur = shut;
+  $("options").onmousedown = (event) => event.preventDefault(); // keeps the box focused, so a tap on a name isn't lost
+  $("options").onclick = (event) => {
+    const option = event.target.closest("li");
+    if (option) take([...$("options").children].indexOf(option));
+  };
+
+  // ---- The price
+  const counted = () => Math.floor(Number($("students").value)) || 0;
+  const current = () => quote && quote.students === counted() && quote.college === $("college").value.trim();
+  // The same line as priceOf in src/colleges.ts, whose price is the one that counts.
+  const priceOf = (students, term) => (Math.ceil((15000 + 2 * students) / 1000) * 1000) / (term === "semester" ? 2 : 1);
+  function price() {
+    const students = counted(), tuition = picked?.[3], cost = current() ? quote.prices[term] : students && priceOf(students, term);
+    for (const button of document.querySelectorAll("[data-term]")) button.setAttribute("aria-pressed", button.dataset.term === term);
+    $("amount").textContent = cost ? dollars(cost) : "Your price";
+    $("per").textContent = cost ? `For ${span(term)}, all ${number(students)} students` : "Shows here once you add your students";
+    $("count-note").textContent = `${picked ? "From federal data: everyone" : "Count everyone"} taking classes for credit in the fall${picked ? ` of ${year}` : ""}, full-time or part-time.${picked ? " Fix it if it’s off." : ""}`;
+    $("deal").textContent = term === "semester" ? "Try it with everyone first. If you keep going, this counts toward your first year." : "One flat price for the year, however many students use it.";
+    const stay = cost && tuition ? Math.ceil(cost / tuition) : 0;
+    $("worth").hidden = !stay;
+    if (!stay) return;
+    $("worth-it").textContent = `Pays for itself if ${number(stay)} ${stay > 1 ? "students stay" : "student stays"} another year`;
+    $("worth-how").textContent = `Tuition and fees here are ${dollars(tuition)} a year, in state (${year}). ${number(stay)} × ${dollars(tuition)} is ${dollars(stay * tuition)}.`;
+  }
+  let typing;
+  const counting = async () => {
+    clearTimeout(typing);
+    await line;
+    if (!counted() || current()) return;
+    // A college typed by hand has no Canvas address until the Canvas step asks for one.
+    const moved = quote && quote.college !== $("college").value.trim();
+    await save({ college: $("college").value.trim(), students: counted(), term, ...(moved && !picked && { domain: "" }) });
+  };
+  $("students").oninput = () => {
+    price();
+    clearTimeout(typing);
+    typing = setTimeout(counting, 700);
+  };
+  document.querySelector(".term").onclick = (event) => {
+    if (!event.target.dataset.term || event.target.dataset.term === term) return;
+    term = event.target.dataset.term;
+    price();
+    if (token) save({ term });
+  };
+
   // ---- The buttons at the bottom
   function foot() {
     $("back").hidden = step === 1;
     $("next").hidden = step === last;
+    $("next").textContent = step === 5 ? "See it for your college" : "Next";
   }
-  $("next").onclick = () => go(step + 1);
+  $("next").onclick = async () => {
+    const from = step;
+    say("");
+    if (from === PRICE) {
+      if ($("rest").hidden) return say("Type your college, then pick it from the list.", "college");
+      if (!counted()) return say("Add how many students you have.", "students");
+      await counting();
+      if (!current()) return;
+    }
+    open = Math.max(open, Math.min(last, from + 1));
+    lock();
+    if (step === from) go(from + 1);
+  };
 
+  // ---- Opening a college's link
+  const [saved] = location.hash.slice(1).split("/");
   paint(1);
+  if (saved) {
+    token = saved;
+    // Shown with its own college and count already in the boxes, so its price is current.
+    ask("GET", "").then((answer) => {
+      if (!answer) return void (token = "");
+      term = quote.term;
+      $("college").value = quote.college;
+      $("students").value = quote.students;
+      $("rest").hidden = false;
+      open = last;
+      lock();
+      show();
+      list();
+      go(PRICE, "instant");
+    });
+  }
 }
