@@ -5,8 +5,8 @@
   const $ = (id) => document.getElementById(id);
   const story = $("story"), track = $("track"), slides = [...track.children], last = slides.length;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const PRICE = 6, PAPERS = 7;
-  const STEPS = { papers: PAPERS };
+  const PRICE = 6, PAPERS = 7, CANVAS = 8;
+  const STEPS = { papers: PAPERS, canvas: CANVAS };
   let step = 0, open = PRICE; // how far they can go: each step opens the next
   let token = "", quote = null, term = "semester", picked = null; // picked: the college's row in the list
 
@@ -59,7 +59,7 @@
     $("say").textContent = words;
     if (field) $(field).focus();
   };
-  const FIELDS = { college: "college", students: "students" };
+  const FIELDS = { college: "college", students: "students", domain: "domain" };
   // One at a time, so a slow answer never lands on top of a newer one. Gives the answer, or null after saying why not.
   let line = Promise.resolve();
   const ask = (method, path, body) => (line = line.then(async () => {
@@ -92,6 +92,12 @@
     price();
     $("reviewed").disabled = quote.reviewed;
     $("reviewed").textContent = quote.reviewed ? "IT review done" : "Our IT review is done";
+    if (document.activeElement !== $("domain")) $("domain").value = quote.domain ?? "";
+    $("check").hidden = quote.keyOn;
+    if (quote.keyOn) {
+      $("key-said").hidden = true;
+      $("key-note").textContent = "It’s on. Students can connect their Canvas once you start.";
+    }
     foot();
   }
 
@@ -213,10 +219,30 @@
 
   // ---- The other steps
   $("reviewed").onclick = () => save({ reviewed: true });
-
+  $("switch").onclick = () => {
+    const on = $("switch").getAttribute("aria-checked") !== "true";
+    $("switch").setAttribute("aria-checked", on);
+    $("switch-note").textContent = on ? "That’s all it takes. Now do it in your Canvas." : "This one is for practice.";
+  };
+  const address = async () => {
+    const typed = $("domain").value.trim();
+    return typed === (quote.domain ?? "") || !!(await save({ domain: typed }));
+  };
+  $("check").onclick = async () => {
+    say("");
+    if (!$("domain").value.trim()) return say("Add your Canvas address first.", "domain");
+    $("key-note").textContent = "Checking your Canvas…";
+    const answer = (await address()) && (await ask("POST", "/key"));
+    if (!answer) return void ($("key-note").textContent = "");
+    if (answer.key === "off") $("key-note").textContent = "It’s not on yet.";
+    if (answer.key === "unknown") $("key-note").textContent = "We can’t tell from here. If you turned it on, tell us:";
+    $("key-said").hidden = answer.key !== "unknown";
+  };
+  $("key-said").onclick = () => save({ keyOn: true });
   // ---- Handing a step to someone else
   const HAND = {
     [PAPERS]: ["Send these to IT", "For your IT office:", "papers", () => [`${quote.college} is looking at MyTextMate, which texts students one list a day of what’s due in Canvas.`, "The VPAT and the security and privacy paper are at the link, with a button to ask for the HECVAT. Could you start the review?"]],
+    [CANVAS]: ["Someone else runs our Canvas", "For your Canvas admin:", "canvas", () => ["After IT approves MyTextMate, could you turn on its key?", "In Canvas: Admin, Developer Keys, Inherited. Search for MyTextMate, choose Show All Keys, then switch it on. The link checks that it worked."]],
   };
   const link = (to) => `${location.origin}/colleges#${token}${to ? `/${to}` : ""}`;
   $("other").onclick = () => {
@@ -249,6 +275,7 @@
       await counting();
       if (!current()) return;
     }
+    if (from === CANVAS && $("domain").value.trim() && !(await address())) return;
     open = Math.max(open, Math.min(last, from + 1));
     lock();
     if (step === from) go(from + 1);

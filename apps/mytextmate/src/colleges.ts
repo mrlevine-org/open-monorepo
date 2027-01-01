@@ -3,11 +3,13 @@
 //   POST  /api/quote        {college, domain, students, term}   starts a quote: gives {token, quote}
 //   GET   /api/quote                                            the quote a token stands for
 //   PATCH /api/quote        {college, domain, students, term, start, reviewed, keyOn, po}, any of them
+//   POST  /api/quote/key                                        checks the college's Canvas key
 // The price formula is public, here and in the page (Mr. Levine, 2026-12-31), so the page shows a price at once. The one
 // here is the one that counts.
 
 import { newToken, TOKEN_PATTERN, tokenHash } from "./core/connect";
 import { DOMAIN_PATTERN } from "./integrations/canvas/connect";
+import type { KeyStatus } from "./integrations/canvas/key";
 
 const DAY = 86_400_000;
 const PER_DAY = 200; // new quotes, all together, so a stranger can't fill the database or Mr. Levine's inbox
@@ -32,6 +34,7 @@ interface Deps {
   email: Pick<SendEmail, "send">;
   now: Date;
   allow: () => Promise<boolean>; // false when this internet address has asked too much this minute
+  keyOf: (domain: string) => Promise<KeyStatus>;
   later: (work: Promise<unknown>) => void; // finishes after the answer
 }
 
@@ -70,6 +73,8 @@ export async function collegesApi(request: Request, deps: Deps): Promise<Respons
       return json({ quote: shown(row) });
     case "PATCH /api/quote":
       return change(row, await read(request), token, deps);
+    case "POST /api/quote/key":
+      return checkKey(row, token, deps);
     default:
       return problem("request");
   }
@@ -141,6 +146,18 @@ async function change(row: Row, body: Body | null, token: string, deps: Deps): P
   const saved = (await find(db, token))!;
   for (const what of news) tell(deps, saved, token, what);
   return json({ quote: shown(saved) });
+}
+
+async function checkKey(row: Row, token: string, deps: Deps): Promise<Response> {
+  if (!row.domain) return problem("domain");
+  const key = row.keyOnAt ? "on" : await deps.keyOf(row.domain);
+  if (key === "on" && !row.keyOnAt) {
+    const at = deps.now.toISOString();
+    await deps.db.prepare("UPDATE quotes SET keyOnAt = ?, keySeen = 1, updatedAt = ? WHERE number = ? AND domain = ?").bind(at, at, row.number, row.domain).run();
+    row = (await find(deps.db, token))!;
+    tell(deps, row, token, "turned on its Canvas key");
+  }
+  return json({ key, quote: shown(row) });
 }
 
 // A quote nobody signed is deleted once it's gone 2 years without a change (docs/security-and-privacy.md).

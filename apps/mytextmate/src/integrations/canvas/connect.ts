@@ -25,7 +25,7 @@ function returnFor(url: URL): string {
 // (found 2026-10-30, after every pull from the Worker failed). Its token requests don't check, but get it too.
 export const USER_AGENT = "MyTextMate (https://app.mytextmate.com)";
 // The same scopes legacy requests (legacy's controllers/connect/canvas/scopes.ts). The key refuses a login without them.
-const SCOPES = [
+export const SCOPES = [
   "url:GET|/api/v1/planner/items",
   "url:GET|/api/v1/courses",
   "url:GET|/api/v1/users/:user_id/profile",

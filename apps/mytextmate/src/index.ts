@@ -24,6 +24,7 @@ import { appleLinks, forPhoneApp } from "./phoneApp";
 import { reviewFrom, SESSION_MS, signInApi } from "./signIn";
 import { appApi } from "./appApi";
 import { collegesApi, deleteOldQuotes } from "./colleges";
+import { canvasKey } from "./integrations/canvas/key";
 import { partner } from "./partner";
 import { newSettingsLink, settingsPage, settingsUrl } from "./settings";
 import { cancelStopped, sellingFrom, stripeWebhook, unpaidFrom } from "./subscriptions";
@@ -314,7 +315,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     const open = (env as { COLLEGES_OPEN?: string }).COLLEGES_OPEN === "true";
     if (!open && /^\/colleges(\.html)?\/?$/.test(url.pathname)) return sitePage(await env.ASSETS.fetch(new Request(new URL("/colleges/none", url))));
     const allow = async () => (await env.COLLEGE_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "none" })).success;
-    const college = open && (await collegesApi(request, { db: env.DB, email: env.EMAIL, now: new Date(), allow, later: (work) => ctx.waitUntil(work) }));
+    const college = open && (await collegesApi(request, { db: env.DB, email: env.EMAIL, now: new Date(), allow, keyOf: canvasKey, later: (work) => ctx.waitUntil(work) }));
     if (college) return college;
     return sitePage(await withRanges(request, await env.ASSETS.fetch(request)));
   }
