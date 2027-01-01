@@ -4,6 +4,7 @@ What MyTextMate does and why, with the date and reason for each decision. It cam
 
 ## Where it's going (Mr. Levine, 2026-11-10)
 - International within 3 years, with the same simple idea, and still niche: one daily text with what's coming up, for people who'd otherwise forget.
+- Grow college by college, each one signing itself up, from a one-minute story to a purchase order, with no meeting (Mr. Levine, 2026-12-31, [ADR 0007](adr/0007-a-college-signs-itself-up.md)). The goal is one new paying college live by fall 2027.
 
 ## MVP (current goal)
 
