@@ -10,7 +10,7 @@ Mr. Levine. Keep it true: change this file in the same pull request that changes
 
 # Privacy Policy
 
-Last updated: December 31, 2026
+Last updated: January 1, 2027
 
 ## Intro: mrlevine.org
 
@@ -44,6 +44,7 @@ MyTextMate, from Lazy Texts, LLC, texts you a short daily list of what's coming 
 - **Uses:** to send your list, reminders and replies, and to find where we got something wrong. An AI reads each text you send, and every reply says what was done, so you can correct it.
 - **Helpers:** Bandwidth (texts), Instructure (Canvas, under your school's agreement), Stripe or Apple (payments), and Google (Firebase), our older system, which holds some older accounts' information until it's deleted.
 - **Colleges that join:** what your staff enter (the college, its student count and how far along it is) and the signer's name and work email, only to give your price and to sign and keep the agreement. Anyone with your college's link can see and change its steps, so share it only with people who need it.
+- **College staff we write to:** your name, job, work email and college, from your college's public website, only to tell you about MyTextMate. Tell us to stop and we do, and keep only your email so we don't write again.
 - **Schools** that pay see who signed up, when, and whether they still get texts; never your list or your texts.
 - **Text messaging:** We collect your mobile phone number and the messages you send us only to provide the MyTextMate reminder service. No mobile information will be shared with third parties or affiliates for marketing or promotional purposes. Text messaging originator opt-in data and consent will not be shared with any third parties. One list a day at the time you choose, plus our replies and any reminders you ask for. Reply STOP to stop all texts, START to start again, or HELP for help. Message and data rates may apply.
 - **Keeps:** the words of each text 30 days; feedback with your account; things you text us to remember until they pass or you mark them done or delete them; Canvas items until they pass; accounts with no texts either way for 2 years are deleted (after STOP, we keep only your number, so we never text it again); everything else until you ask. A school's data is returned on request and deleted within 30 days of its contract ending.
