@@ -8,7 +8,7 @@ MyTextMate, the service as of December 2026
 
 ## Report Date
 
-December 31, 2026 (says this is our own self-assessment; on December 30 the settings page became the app's screens; first published November 6, 2026)
+December 31, 2026 (added the colleges page; on December 30 the settings page became the app's screens; first published November 6, 2026)
 
 ## Product Description
 
@@ -25,6 +25,8 @@ support it:
 - **Text-only page**: tells visitors to the old web app that everything now happens by text.
 - **Website** (`mytextmate.com`): 14 pages describing the service, plus a "page not found" page, and an invite page
   (`mytextmate.com/i/<code>`) a student's friend opens from a forwarded text, with one button to start by text.
+- **Colleges page** (`mytextmate.com/colleges`): a short story in slides, then six steps a college takes to join, with a
+  list to find itself in, a form to sign, and a checklist.
 
 ## Contact Information
 
