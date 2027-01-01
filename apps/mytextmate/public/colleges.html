@@ -78,6 +78,18 @@
  <p class="note">We filled these out ourselves. An outside review comes later.</p>
  <button class="line" id="reviewed">Our IT review is done</button>
 </article>
+<article class="set" tabindex="0" aria-labelledby="t8"><h2 id="t8">Flip one switch in Canvas.</h2>
+ <p>After IT approves, a Canvas admin does this once for the whole college. Try it here:</p>
+ <div class="cv keys"><p class="crumb">Admin › Developer Keys</p><p class="tabs"><span>Account</span><b>Inherited</b></p>
+  <div class="key"><img alt="" src="/site/img/67dcc1a80ce1a50342f155bf_mytextmate-icon-256.png"><span id="key-name">MyTextMate</span><button id="switch" role="switch" aria-checked="false" aria-labelledby="key-name"><i></i></button></div></div>
+ <p id="switch-note" class="note" role="status">This one is for practice.</p>
+ <ol><li>In Canvas, open <strong>Admin</strong>, <strong>Developer Keys</strong>, then <strong>Inherited</strong>.</li><li>Search for <strong>MyTextMate</strong> and choose <strong>Show All Keys</strong>.</li><li>Switch it on.</li></ol>
+ <div><label for="domain">Your Canvas address:</label><input id="domain" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="canvas.college.edu"></div>
+ <button class="line" id="check">Check if it’s on</button>
+ <p id="key-note" role="status"></p>
+ <button class="line" id="key-said" hidden>We turned it on</button>
+ <p class="note">Turning it on doesn’t commit you to pay.</p>
+</article>
 </div>
 <div class="foot"><p id="say" role="status"></p><button id="next" class="go" hidden>Next</button><button id="other" class="link" hidden></button></div>
 <div id="handoff" class="stack" hidden><p id="handoff-for"></p><div class="cv card-note" id="handoff-note"></div><button class="line" data-copy="handoff-note">Copy this note</button></div>
