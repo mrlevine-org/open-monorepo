@@ -1,10 +1,12 @@
-// A college signing itself up (public/colleges.html, ADR 0007): five slides of story, then its price. Its
-// answers are saved as it goes (src/colleges.ts). Its link is this page with "#" and a token.
+// A college signing itself up (public/colleges.html, ADR 0007): five slides of story, then six steps it can finish or hand
+// to someone else. Its answers are saved as it goes (src/colleges.ts). Its link is this page with "#" and a token; a note
+// for one office adds which step is theirs, like "#<token>/canvas".
 {
   const $ = (id) => document.getElementById(id);
   const story = $("story"), track = $("track"), slides = [...track.children], last = slides.length;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const PRICE = 6;
+  const PRICE = 6, PAPERS = 7;
+  const STEPS = { papers: PAPERS };
   let step = 0, open = PRICE; // how far they can go: each step opens the next
   let token = "", quote = null, term = "semester", picked = null; // picked: the college's row in the list
 
@@ -21,6 +23,7 @@
     $("fill").style.width = `${Math.min(100, n * 10)}%`;
     $("count").textContent = `Step ${n} of ${last}: ${slides[n - 1].querySelector("h1, h2").textContent}`;
     $("say").textContent = "";
+    $("handoff").hidden = true;
     foot();
     lock();
     // A button that just went away hands its place to one still here.
@@ -82,10 +85,13 @@
   const dollars = (n) => `$${number(n)}`;
   const span = (t) => (t === "semester" ? "one semester" : "a full year");
   const make = (tag, text, className) => Object.assign(document.createElement(tag), { textContent: text ?? "", className: className ?? "" });
+  const lines = (id, words) => $(id).replaceChildren(...words.map((each) => make("p", each)));
 
   // Everything the quote fills in, before its slide comes into view.
   function show() {
     price();
+    $("reviewed").disabled = quote.reviewed;
+    $("reviewed").textContent = quote.reviewed ? "IT review done" : "Our IT review is done";
     foot();
   }
 
@@ -205,11 +211,34 @@
     if (token) save({ term });
   };
 
+  // ---- The other steps
+  $("reviewed").onclick = () => save({ reviewed: true });
+
+  // ---- Handing a step to someone else
+  const HAND = {
+    [PAPERS]: ["Send these to IT", "For your IT office:", "papers", () => [`${quote.college} is looking at MyTextMate, which texts students one list a day of what’s due in Canvas.`, "The VPAT and the security and privacy paper are at the link, with a button to ask for the HECVAT. Could you start the review?"]],
+  };
+  const link = (to) => `${location.origin}/colleges#${token}${to ? `/${to}` : ""}`;
+  $("other").onclick = () => {
+    const [, who, to, words] = HAND[step];
+    $("handoff-for").textContent = who;
+    lines("handoff-note", [...words(), link(to)]);
+    slides[step - 1].append($("handoff"));
+    $("handoff").hidden = false;
+    foot();
+    $("handoff").scrollIntoView({ behavior: calm.matches ? "instant" : "smooth", block: "end", inline: "nearest" });
+  };
+  const copy = (text) => Promise.resolve(navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => say("Copied."), () => say("Copying is blocked here. Select the words instead."));
+  for (const button of document.querySelectorAll("[data-copy]")) button.onclick = () => copy([...$(button.dataset.copy).children].map((each) => each.textContent).join("\n"));
+
   // ---- The buttons at the bottom
   function foot() {
+    const hand = HAND[step];
     $("back").hidden = step === 1;
     $("next").hidden = step === last;
     $("next").textContent = step === 5 ? "See it for your college" : "Next";
+    $("other").hidden = !hand;
+    if (hand) $("other").textContent = hand[0];
   }
   $("next").onclick = async () => {
     const from = step;
@@ -226,7 +255,7 @@
   };
 
   // ---- Opening a college's link
-  const [saved] = location.hash.slice(1).split("/");
+  const [saved, to] = location.hash.slice(1).split("/");
   paint(1);
   if (saved) {
     token = saved;
@@ -241,7 +270,7 @@
       lock();
       show();
       list();
-      go(PRICE, "instant");
+      go(STEPS[to] ?? PRICE, "instant");
     });
   }
 }

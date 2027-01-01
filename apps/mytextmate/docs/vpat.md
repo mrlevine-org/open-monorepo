@@ -8,7 +8,7 @@ MyTextMate, the service as of December 2026
 
 ## Report Date
 
-December 30, 2026 (the settings page became the app's screens; first published November 6, 2026)
+December 31, 2026 (says this is our own self-assessment; on December 30 the settings page became the app's screens; first published November 6, 2026)
 
 ## Product Description
 
@@ -32,6 +32,7 @@ Charlie Levine, Founder, Lazy Texts, LLC (d/b/a MyTextMate), charlie@mytextmate.
 
 ## Notes
 
+- **This is our own self-assessment.** No outside reviewer has checked it yet.
 - **Text messages are the product.** They are plain text with no images, colors or emoji (the only links are the ones a
   student asks for to connect Canvas or open their settings), so
   every phone's own accessibility features apply: screen readers (VoiceOver, TalkBack), braille displays, voice

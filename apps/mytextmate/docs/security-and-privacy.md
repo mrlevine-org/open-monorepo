@@ -3,6 +3,8 @@
 Lazy Texts, LLC (d/b/a MyTextMate). Owner: Charlie Levine, Founder. Adopted: November 4, 2026. Reviewed every year,
 and whenever the service changes in a way that affects students' data.
 
+This is our own account of our practices. No outside reviewer has checked it yet.
+
 This program describes how MyTextMate protects students' data: what we collect, who can reach it, how changes are
 made, and what happens when something goes wrong. It follows the NIST Cybersecurity Framework 2.0, the NIST Privacy
 Framework, and the NIST AI Risk Management Framework (the mapping is at the end).
