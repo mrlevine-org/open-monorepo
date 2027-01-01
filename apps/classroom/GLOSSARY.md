@@ -7,11 +7,11 @@ classroom's nouns. Use them the same way in code, the database and chat. 209's l
 | **Game** | A short, replayable computer-science activity, such as List Tracer or Finish the Sentence (once called Next Word, and still `next-word` in the database): a page at www.mrlevine.com/games/. Each game has levels. |
 | **Level** | The part of a game for one lesson, linked from that lesson, such as List Tracer's loops. Its grade counts toward its unit's classwork. |
 | **Play's grade** | 0 to 100, worked out by the game when a play ends. |
-| **Good play** | A finished play with at least half right. |
+| **Good play** | A finished play: in List Tracer, with at least half right too. |
 | **Level's grade** | Its best play's grade, plus 10 for each other good play, up to 100. |
 | **Player** | Someone who signs in with Google to play. Known by their email. |
 | **Play** | One go at a game by a player. |
-| **Score** | What a player got in one play: List Tracer's is how many right out of its answers; Finish the Sentence's is points, up to 100 an answer, by the AI's rank of the word picked. |
+| **Score** | What a player got in one play: List Tracer's is how many right out of its answers; Finish the Sentence's is how many picks were the AI's favorite (points, up to 100 an answer, before 2026-12-31). |
 | **Student** | Someone on Mr. Levine's Canvas roster. Matched to a player by their school email. |
 | **Gradable** | Classwork, a quiz or a test: something that becomes a grade. Due at the end of its quarter. Not "ungradable". |
 | **Classwork** | One grade for a unit, its minutes finished ÷ all the minutes in its steps: games, Code.org and the Unit Journal (ADR 0012). 3 a quarter. Not "CW" in conversation; "CW" stays only in Canvas assignment names. |

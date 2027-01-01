@@ -1,6 +1,6 @@
 # 0011. Every play gets a grade; classwork is one grade per unit
 
-How a unit's grade is worked out, open here, is settled by [0012](0012-a-units-grade-by-minutes.md) on 2026-12-22.
+How a unit's grade is worked out, open here, is settled by [0012](0012-a-units-grade-by-minutes.md) on 2026-12-22. Next Word's grade was replaced by [0016](0016-finishing-is-100.md) on 2026-12-31.
 
 Date: 2026-12-21. Decided by Mr. Levine (#887, #888).
 

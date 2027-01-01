@@ -1,6 +1,6 @@
 # 0010. Next Word is multiple choice
 
-Its rounds and clock were replaced by [0015](0015-finish-the-sentence-adds-a-clue.md) on 2026-12-30.
+Its rounds and clock were replaced by [0015](0015-finish-the-sentence-adds-a-clue.md) on 2026-12-30, and its points and goal by [0016](0016-finishing-is-100.md) on 2026-12-31.
 
 Date: 2026-12-21. Decided by Mr. Levine, after play-testing Next Word (#842, #876, #877). Replaces [0009](0009-next-word.md)'s typing, scoring and clock; the rest of 0009 stands.
 
