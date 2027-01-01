@@ -308,6 +308,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (invite) return sitePage(invite);
     // The app's files sit beside the website's, but it opens only at its own address.
     if (/^\/app(\/|$)/.test(url.pathname)) return Response.redirect("https://app.mytextmate.com/home", 302);
+    // A college signing itself up (see public/colleges.html). Until COLLEGES_OPEN is "true", the page isn't there.
+    const open = (env as { COLLEGES_OPEN?: string }).COLLEGES_OPEN === "true";
+    if (!open && /^\/colleges(\.html)?\/?$/.test(url.pathname)) return sitePage(await env.ASSETS.fetch(new Request(new URL("/colleges/none", url))));
     return sitePage(await withRanges(request, await env.ASSETS.fetch(request)));
   }
 

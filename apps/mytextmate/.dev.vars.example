@@ -26,6 +26,8 @@ PARTNER_SCHOOL=
 # Optional: without it everyone is free and nobody can be charged. The key is a restricted Stripe one that can write
 # Checkout Sessions, Customer portal and Subscriptions; monthly and yearly are Stripe's price IDs.
 SUBSCRIPTIONS=
+# "true" shows the page where a college signs itself up (public/colleges.html). Optional: without it the page isn't there.
+COLLEGES_OPEN=true
 # The demo account for the stores' reviewers (src/signIn.ts), as JSON: {"phone":"","code":""}. A made-up number, area code
 # then 555-01 and 2 digits, and 6 digits. Optional: without it there's no demo account.
 STORE_REVIEW=
