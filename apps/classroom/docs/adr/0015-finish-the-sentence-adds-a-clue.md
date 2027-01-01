@@ -1,5 +1,7 @@
 # 0015. Finish the Sentence adds a clue
 
+Its line on why the best word won, and the points and goal it kept, were replaced by [0016](0016-finishing-is-100.md) on 2026-12-31.
+
 Date: 2026-12-30. Decided by Mr. Levine, after playing it ([#1390](https://github.com/mrlevine-org/open-monorepo/issues/1390)). Replaces [0010](0010-next-word-is-multiple-choice.md)'s rounds and clock; its 4 choices, points and goal stand. The game was called Next Word then.
 
 ## Decision
