@@ -22,3 +22,5 @@ photo f4b2e1bef95fef0a
 photo b7cd668dd1bed394
 photo 78ca83957c4e1edc
 photo 58b23450bfc01d8e
+# The Canvas guide's picture, without an old key's ID (#1441): no faces, no names.
+photo 43da25f674394078
