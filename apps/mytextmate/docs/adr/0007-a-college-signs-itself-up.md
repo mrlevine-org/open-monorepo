@@ -1,5 +1,7 @@
 # 0007. A college signs itself up, with no meeting
 
+"Colleges find it themselves for now" replaced by [0008](0008-write-to-colleges-now.md) on 2027-01-01.
+
 Date: 2026-12-31. Decided by Mr. Levine, while planning #1325.
 
 ## Decision
