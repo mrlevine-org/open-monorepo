@@ -23,6 +23,7 @@ import { parseSignature, sendDueReports } from "./schoolReport";
 import { appleLinks, forPhoneApp } from "./phoneApp";
 import { reviewFrom, SESSION_MS, signInApi } from "./signIn";
 import { appApi } from "./appApi";
+import { collegesApi, deleteOldQuotes } from "./colleges";
 import { partner } from "./partner";
 import { newSettingsLink, settingsPage, settingsUrl } from "./settings";
 import { cancelStopped, sellingFrom, stripeWebhook, unpaidFrom } from "./subscriptions";
@@ -112,6 +113,7 @@ export default {
       jobs.push(clearOldWording(due.db, new Date(due.now.getTime() - 30 * DAY)));
       jobs.push(deleteOldSendLocks(due.db, new Date(due.now.getTime() - 7 * DAY).toISOString().slice(0, 10)));
       jobs.push(deleteOldLinks(due.db, new Date(due.now.getTime() - 30 * DAY)));
+      jobs.push(deleteOldQuotes(due.db, due.now));
       jobs.push(deleteOldGuests(due.db, new Date(due.now.getTime() - DAY)));
       jobs.push(deleteOldSignIns(due.db, due.now, new Date(due.now.getTime() - SESSION_MS)));
       // Once a day, at 8:00 UTC (3 or 4 AM Eastern, before any list): what was checked off in the app and accounts unused
@@ -308,9 +310,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (invite) return sitePage(invite);
     // The app's files sit beside the website's, but it opens only at its own address.
     if (/^\/app(\/|$)/.test(url.pathname)) return Response.redirect("https://app.mytextmate.com/home", 302);
-    // A college signing itself up (see public/colleges.html). Until COLLEGES_OPEN is "true", the page isn't there.
+    // A college signing itself up (see colleges.ts). Until COLLEGES_OPEN is "true", the page isn't there.
     const open = (env as { COLLEGES_OPEN?: string }).COLLEGES_OPEN === "true";
     if (!open && /^\/colleges(\.html)?\/?$/.test(url.pathname)) return sitePage(await env.ASSETS.fetch(new Request(new URL("/colleges/none", url))));
+    const allow = async () => (await env.COLLEGE_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "none" })).success;
+    const college = open && (await collegesApi(request, { db: env.DB, email: env.EMAIL, now: new Date(), allow, later: (work) => ctx.waitUntil(work) }));
+    if (college) return college;
     return sitePage(await withRanges(request, await env.ASSETS.fetch(request)));
   }
 

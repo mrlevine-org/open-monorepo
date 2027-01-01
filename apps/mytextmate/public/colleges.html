@@ -56,7 +56,20 @@
  </tbody></table></div>
  <p class="small">Inspired by a real student’s words. Grades are made up.</p>
 </article>
+<article class="set" tabindex="0" aria-labelledby="t6"><h2 id="t6">Find your college.</h2>
+ <div class="combo"><label for="college">College name:</label>
+  <input id="college" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="options" autocomplete="off" placeholder="Start typing">
+  <ul id="options" role="listbox" aria-label="Colleges" hidden></ul></div>
+ <div id="rest" class="stack" hidden>
+  <div><label for="students">Students enrolled (headcount):</label><input id="students" type="number" inputmode="numeric" min="1" step="1" aria-describedby="count-note"><p id="count-note" class="note"></p></div>
+  <div class="term" role="group" aria-label="How long"><button data-term="semester" aria-pressed="true">One semester</button><button data-term="year" aria-pressed="false">Full year</button></div>
+  <div class="cv price"><div aria-live="polite"><p class="amount" id="amount"></p><p id="per"></p></div>
+   <ul><li>Every student, free for them</li><li>One text a day with what’s due in Canvas</li><li>A weekly report on how many use it</li></ul></div>
+  <div class="cv card-note" id="worth" hidden><strong id="worth-it"></strong><span id="worth-how"></span></div>
+  <p>Not every student will use it. It’s for the ones who forget.</p>
+  <p id="deal"></p></div>
+</article>
 </div>
-<div class="foot"><button id="next" class="go" hidden>Next</button></div>
+<div class="foot"><p id="say" role="status"></p><button id="next" class="go" hidden>Next</button></div>
 </main>
 </body></html>

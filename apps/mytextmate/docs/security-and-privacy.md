@@ -36,6 +36,7 @@ MyTextMate collects only what it needs to send each student their reminders.
 | Which phones are signed in to the app | To keep the person signed in | Until they sign out, or 90 days unused |
 | What someone puts in while setting up, before giving their number | To show them their own list first | A day, unless they give their number |
 | Whether someone subscribes, and Stripe's ID for them (once subscriptions start) | To know who has paid; the card and receipts stay with Stripe | While the account is in use |
+| What a college's staff enter to join: the college, its headcount and steps, and the signer's name and work email | To give its price, and sign and keep the agreement | While the college is a customer, then as long as its records are required; an unsigned quote, 2 years |
 | Web request logs (Canvas connection pages) | Security and troubleshooting | Cloudflare's log retention |
 
 A student can delete their whole account in the app, at once. After STOP, only the number is kept, so it's never texted

@@ -1,0 +1,234 @@
+// A college signing itself up, from its price to a purchase order (ADR 0007). The pages are public/colleges.html; this is
+// what they save. Whoever holds a college's link can do any step on it, so each office does its own.
+//   POST  /api/quote        {college, domain, students, term}   starts a quote: gives {token, quote}
+//   GET   /api/quote                                            the quote a token stands for
+//   PATCH /api/quote        {college, domain, students, term, start, reviewed, keyOn, po}, any of them
+// The price formula is public, here and in the page (Mr. Levine, 2026-12-31), so the page shows a price at once. The one
+// here is the one that counts.
+
+import { newToken, TOKEN_PATTERN, tokenHash } from "./core/connect";
+import { DOMAIN_PATTERN } from "./integrations/canvas/connect";
+
+const DAY = 86_400_000;
+const PER_DAY = 200; // new quotes, all together, so a stranger can't fill the database or Mr. Levine's inbox
+const MOST_STUDENTS = 500_000;
+const FROM = { email: "reports@mytextmate.com", name: "MyTextMate" };
+const TO = "charlie@mytextmate.com";
+const PAGE = "https://www.mytextmate.com/colleges";
+
+const PROBLEMS = {
+  request: [400, "Something was missing. Please try again."],
+  college: [400, "Add your college's name."],
+  students: [400, "Add how many students you have."],
+  domain: [400, "That doesn't look like a Canvas address. It's what you see at the top of the page in Canvas, like canvas.college.edu."],
+  link: [404, "This link doesn't work. Check that you copied all of it, or start again."],
+  done: [409, "This agreement is signed by both of us. To change it, email info@mytextmate.com."],
+  busy: [429, "That's a lot of changes at once. Wait a minute, then try again."],
+  full: [429, "We can't start a new quote right now. Email info@mytextmate.com and we'll send yours."],
+} as const;
+
+interface Deps {
+  db: D1Database;
+  email: Pick<SendEmail, "send">;
+  now: Date;
+  allow: () => Promise<boolean>; // false when this internet address has asked too much this minute
+  later: (work: Promise<unknown>) => void; // finishes after the answer
+}
+
+interface Row {
+  number: number;
+  college: string;
+  domain: string | null;
+  students: number;
+  term: "semester" | "year";
+  price: number;
+  start: string | null;
+  reviewedAt: string | null;
+  keyOnAt: string | null;
+  po: string | null;
+  signedBy: string | null;
+  countersignedAt: string | null;
+}
+type Body = Record<string, unknown>;
+
+// A year is $15,000 and $2 a student, rounded up to the next $1,000. A paid semester is half, and counts toward the first
+// year. public/site/js/colleges.js has the same line.
+export const priceOf = (students: number, term: Row["term"]): number => (Math.ceil((15000 + 2 * students) / 1000) * 1000) / (term === "semester" ? 2 : 1);
+
+export async function collegesApi(request: Request, deps: Deps): Promise<Response | null> {
+  const { pathname } = new URL(request.url);
+  if (!/^\/api\/quote(\/|$)/.test(pathname)) return null;
+  if (!(await deps.allow())) return problem("busy");
+  const asked = `${request.method} ${pathname}`;
+  if (asked === "POST /api/quote") return start(await read(request), deps);
+
+  const token = request.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1] ?? "";
+  const row = TOKEN_PATTERN.test(token) ? await find(deps.db, token) : null;
+  if (!row) return problem("link");
+  switch (asked) {
+    case "GET /api/quote":
+      return json({ quote: shown(row) });
+    case "PATCH /api/quote":
+      return change(row, await read(request), token, deps);
+    default:
+      return problem("request");
+  }
+}
+
+async function start(body: Body | null, deps: Deps): Promise<Response> {
+  if (!body) return problem("request");
+  const wanted = details(body);
+  if (typeof wanted === "string") return problem(wanted);
+  const { college, domain = null, students, term } = wanted;
+  if (!college) return problem("college");
+  if (!students) return problem("students");
+  if (!term) return problem("request");
+  const { db, now } = deps;
+  const token = newToken();
+  const at = now.toISOString();
+  const saved = await db
+    .prepare(
+      `INSERT INTO quotes (tokenHash, college, domain, students, term, price, createdAt, updatedAt)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM quotes WHERE createdAt >= ?) < ?`,
+    )
+    .bind(await tokenHash(token), college, domain, students, term, priceOf(students, term), at, at, new Date(now.getTime() - DAY).toISOString(), PER_DAY)
+    .run();
+  if (saved.meta.changes !== 1) return problem("full");
+  const row = (await find(db, token))!;
+  tell(deps, row, token, "opened a quote");
+  return json({ token, quote: shown(row) }, 201);
+}
+
+async function change(row: Row, body: Body | null, token: string, deps: Deps): Promise<Response> {
+  if (!body) return problem("request");
+  const wanted = details(body);
+  if (typeof wanted === "string") return problem(wanted);
+  const { db, now } = deps;
+  const at = now.toISOString();
+  // Only what changed is saved, so two offices working at once never undo each other.
+  const set: Record<string, string | number | null> = {};
+  for (const [key, value] of Object.entries(wanted)) if (value !== row[key as keyof Row]) set[key] = value;
+  // What a signature agreed to. A change to any of it ends the signature, and none is allowed once both have signed.
+  const terms = ["college", "students", "term", "start"].some((key) => key in set);
+  if (terms && row.countersignedAt) return problem("done");
+  if ("students" in set || "term" in set) set.price = priceOf(wanted.students ?? row.students, wanted.term ?? row.term);
+  // Another college, or another Canvas, starts its own steps over.
+  if ("college" in set || "domain" in set) set.keyOnAt = set.keySeen = null;
+  if ("college" in set) set.reviewedAt = set.po = null;
+  const news: string[] = [];
+  if (body.reviewed === true && !(row.reviewedAt && set.reviewedAt !== null)) {
+    set.reviewedAt = at;
+    news.push("finished its IT review");
+  }
+  if (body.keyOn === true && !(row.keyOnAt && set.keyOnAt !== null)) {
+    Object.assign(set, { keyOnAt: at, keySeen: 0 });
+    news.push("says its Canvas key is on");
+  }
+  if (typeof body.po === "string") {
+    const po = clean(body.po, 60) || null;
+    if (po !== row.po) set.po = po;
+    if (po && po !== row.po) news.push(`added its purchase order, ${po}`);
+  }
+  set.updatedAt = at;
+  // The names are this code's own, never the request's: details() passes on only the ones it knows.
+  const names = Object.keys(set);
+  const signedByBoth = "EXISTS (SELECT 1 FROM signatures WHERE quote = number AND endedAt IS NULL AND countersignedAt IS NOT NULL)";
+  const [updated] = await db.batch([
+    db.prepare(`UPDATE quotes SET ${names.map((name) => `${name} = ?`).join(", ")} WHERE number = ?${terms ? ` AND NOT ${signedByBoth}` : ""}`).bind(...Object.values(set), row.number),
+    ...(terms ? [db.prepare("UPDATE signatures SET endedAt = ? WHERE quote = ? AND endedAt IS NULL AND countersignedAt IS NULL").bind(at, row.number)] : []),
+  ]);
+  if (updated.meta.changes !== 1) return problem("done");
+  const saved = (await find(db, token))!;
+  for (const what of news) tell(deps, saved, token, what);
+  return json({ quote: shown(saved) });
+}
+
+// A quote nobody signed is deleted once it's gone 2 years without a change (docs/security-and-privacy.md).
+export async function deleteOldQuotes(db: D1Database, now: Date): Promise<void> {
+  await db
+    .prepare("DELETE FROM quotes WHERE updatedAt < ? AND NOT EXISTS (SELECT 1 FROM signatures WHERE quote = quotes.number)")
+    .bind(new Date(now.getTime() - 2 * 365 * DAY).toISOString())
+    .run();
+}
+
+const TERM = /^(Spring|Summer|Fall) 20\d\d$/;
+const clean = (value: unknown, most: number) => (typeof value === "string" ? value.replace(/[\p{Cc}\s]+/gu, " ").trim().slice(0, most) : "");
+
+// The parts of a quote a request names, or what's wrong with one.
+function details(body: Body): Partial<Pick<Row, "college" | "domain" | "students" | "term" | "start">> | "college" | "students" | "domain" | "request" {
+  const found: ReturnType<typeof details> = {};
+  if (body.college !== undefined && !(found.college = clean(body.college, 120))) return "college";
+  if (body.students !== undefined) {
+    const students = Number(body.students);
+    if (!Number.isInteger(students) || students < 1 || students > MOST_STUDENTS) return "students";
+    found.students = students;
+  }
+  if (body.term !== undefined) {
+    if (body.term !== "semester" && body.term !== "year") return "request";
+    found.term = body.term;
+  }
+  if (body.domain !== undefined) {
+    const domain = clean(body.domain, 200).toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    if (domain && !DOMAIN_PATTERN.test(domain)) return "domain";
+    found.domain = domain || null;
+  }
+  if (body.start !== undefined) {
+    const start = clean(body.start, 20);
+    if (!TERM.test(start)) return "request";
+    found.start = start;
+  }
+  return found;
+}
+
+async function find(db: D1Database, token: string): Promise<Row | null> {
+  return db
+    .prepare(
+      `SELECT q.number, q.college, q.domain, q.students, q.term, q.price, q.start, q.reviewedAt, q.keyOnAt, q.po, s.name AS signedBy, s.countersignedAt
+       FROM quotes AS q LEFT JOIN signatures AS s ON s.quote = q.number AND s.endedAt IS NULL WHERE q.tokenHash = ?`,
+    )
+    .bind(await tokenHash(token))
+    .first<Row>();
+}
+
+const named = (row: Row) => `MTM-${1000 + row.number}`;
+const steps = (row: Row) => ({ reviewed: !!row.reviewedAt, keyOn: !!row.keyOnAt, signed: !!row.signedBy, countersigned: !!row.countersignedAt, po: row.po ?? "" });
+
+// What the page gets. Both prices, so choosing a semester or a year shows at once.
+function shown(row: Row) {
+  const { college, domain, students, term, price, start } = row;
+  const prices = { semester: priceOf(students, "semester"), year: priceOf(students, "year"), [term]: price };
+  return { number: named(row), college, domain, students, term, price, prices, start, ...steps(row) };
+}
+
+// An email to Mr. Levine, the only address the binding allows. A failed one is logged, and never stops the college.
+function tell(deps: Deps, row: Row, token: string, what: string, more = ""): void {
+  const { reviewed, keyOn, signed, po } = steps(row);
+  const done = [["Price", true], ["IT review", reviewed], ["Canvas key", keyOn], ["Agreement", signed], ["Purchase order", !!po]] as const;
+  const all = done.every(([, is]) => is);
+  const text = [
+    `${row.college} ${what}.`,
+    ...(more ? [more] : []),
+    ...(all ? ["All five steps are done. Next: sign if you haven't, then launch them."] : []),
+    "",
+    `Quote ${named(row)}: $${row.price.toLocaleString("en-US")} for one ${row.term}, ${row.students.toLocaleString("en-US")} students`,
+    ...done.map(([step, is]) => `${is ? "Done" : "Waiting"}: ${step}`),
+    "",
+    `Their checklist: ${PAGE}#${token}`,
+  ].join("\n");
+  const subject = `${row.college} ${what}${all ? " (all five done)" : ""}`;
+  deps.later(deps.email.send({ to: TO, from: FROM, subject, text }).catch((error: unknown) => console.error(`Quote ${named(row)}'s email failed: ${error instanceof Error ? error.message : String(error)}`)));
+}
+
+async function read(request: Request): Promise<Body | null> {
+  try {
+    const body = (await request.json()) as unknown;
+    return body && typeof body === "object" && !Array.isArray(body) ? (body as Body) : null;
+  } catch {
+    return null;
+  }
+}
+const json = (body: object, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+function problem(which: keyof typeof PROBLEMS): Response {
+  const [status, words] = PROBLEMS[which];
+  return json({ problem: words, which }, status);
+}

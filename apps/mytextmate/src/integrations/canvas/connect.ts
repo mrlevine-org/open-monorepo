@@ -37,7 +37,7 @@ const SCOPES = [
 const FIRST_PULL_RETRY_MS = 3_000;
 // Canvas's public "find my school" search, which allows calls from any page.
 const SCHOOL_SEARCH = "https://canvas.instructure.com/api/v1/accounts/search";
-const DOMAIN_PATTERN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+export const DOMAIN_PATTERN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
 // What the Canvas pages need: the database, the time, the key's secret, the key that encrypts saved tokens, the
 // outputs that text the student, and the pull that brings in their assignments.
