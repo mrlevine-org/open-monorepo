@@ -17,7 +17,6 @@ This agreement is between Lazy Texts, LLC, a Florida company that runs MyTextMat
 
 - Every student at your college can use MyTextMate, free for them, for the length above.
 - Each student who signs up gets one text a day with what's due in Canvas, at the time they choose.
-- You get a weekly report on how many students use it.
 
 ## The price
 

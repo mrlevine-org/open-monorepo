@@ -9,7 +9,7 @@
 // Fridays still save the counts, which the park's Office bars read.
 
 import { toLocal } from "./core/time";
-import { type Partner, partner, payingSchools } from "./partner";
+import { type Partner, payingSchools } from "./partner";
 import { peakActive as peakOf, signalsSql, type Signal } from "./core/active";
 
 const TIME_ZONE = "America/New_York";
@@ -22,7 +22,7 @@ const BCC = "charlie@mytextmate.com";
 // The site logo with its white text made dark (public/site/img/mytextmate-logo-dark.png), since emails are white.
 const LOGO = "https://www.mytextmate.com/site/img/mytextmate-logo-dark.png";
 
-// Whether our partner school's Friday email goes out. A college that signed itself up always gets its own (ADR 0007).
+// Whether the Friday emails go out, for every paying school. No college's agreement promises one (Mr. Levine, 2026-12-31).
 export const FRIDAYS = { emailing: false };
 
 // Who signs the email (the Worker secret REPORT_SIGNATURE, as JSON), kept out of the code.
@@ -81,7 +81,7 @@ export async function sendDueReports(db: D1Database, email: SendEmail, signature
   }
   const local = toLocal(now, TIME_ZONE);
   if (local.getUTCDay() !== 5 || local.getUTCHours() < SEND_HOUR || now.getUTCMinutes() !== 0) return;
-  for (const report of reports) await runReport(db, email, signature, report, now, today, report.domain === partner()?.domain ? FRIDAYS.emailing : true);
+  for (const report of reports) await runReport(db, email, signature, report, now, today, FRIDAYS.emailing);
 }
 
 // Saves one school's counts for `date`, and emails the report if `emailing`, unless that's already done.

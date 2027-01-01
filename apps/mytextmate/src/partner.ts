@@ -26,7 +26,7 @@ export function partner(): Partner | null {
 
 // Every school that pays: our partner school, then each college that signed itself up and launched (ADR 0007), from the
 // Worker secret PAYING_COLLEGES, a JSON list of the same settings. It's a secret of its own, so a typo in a new college
-// never touches our partner school. Each gets its keyword and its weekly report, and its students are free; the park's
+// never touches our partner school. Each gets its keyword, and its students are free; the park's
 // counts and the win-back invites are still our partner school's alone.
 export function payingSchools(): Partner[] {
   const first = partner();
