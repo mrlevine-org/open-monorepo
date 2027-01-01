@@ -11,3 +11,4 @@ One short page each: what was decided, why, and the date. The whole repo's decis
 | [0005](0005-the-old-app-comes-back.md) | The old app comes back, on Cloudflare | 2026-12-30 |
 | [0006](0006-no-free-trial.md) | No free trial: a short setup shows the list, then the price | 2026-12-30 |
 | [0007](0007-a-college-signs-itself-up.md) | A college signs itself up, with no meeting | 2026-12-31 |
+| [0008](0008-write-to-colleges-now.md) | Write to colleges now, by hand first | 2027-01-01 |
